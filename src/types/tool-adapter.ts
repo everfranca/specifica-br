@@ -1,5 +1,5 @@
-import type { ToolSlug } from './config.js';
-import type { EffortLevel, ExecutarTasksOptions } from './executar-tasks.js';
+import type { RunOptions } from './process-runner.js';
+import type { EffortLevel, ExecutarTasksOptions, ExecutorToolSlug, PreflightContexto } from './executar-tasks.js';
 
 export interface ToolCapabilities {
   execucaoNaoInterativa: boolean;
@@ -91,10 +91,14 @@ export interface BuildContextPackArgsInput {
 }
 
 export interface ToolAdapter {
-  readonly slug: ToolSlug;
+  readonly slug: ExecutorToolSlug;
   readonly contratoValidado: boolean;
   readonly capacidades: ToolCapabilities;
   readonly modoDeExecucao: string | null;
+  verificarPreflight?(
+    contexto: PreflightContexto,
+    processo?: Pick<RunOptions, 'signal' | 'onStderrChunk'>
+  ): Promise<void>;
   preparar?(): Promise<void>;
 
   buildTaskArgs(entrada: BuildTaskArgsInput): string[];

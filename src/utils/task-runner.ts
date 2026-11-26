@@ -1,6 +1,7 @@
 import fs from 'fs-extra';
 import type {
   ExecutarTasksOptions,
+  ExecutorToolSlug,
   OrigemHorario,
   PackResult,
   Relogio,
@@ -9,7 +10,6 @@ import type {
   RunEventEnd,
   TaskInfo,
 } from '../types/executar-tasks.js';
-import type { ToolSlug } from '../types/config.js';
 import type {
   BuildTaskArgsInput,
   TaskResult,
@@ -139,6 +139,9 @@ export function ajustarPorCapacidades(
       avisos.push(`--max-budget-usd ignorada: ${nomeFerramenta} nao reporta uso de tokens`);
     }
     ajustado.windowBudgetTokens = 0;
+    if (opcoes.maxBudgetUsd > 0) {
+      avisos.push(`--max-budget-usd indisponível para ${nomeFerramenta}`);
+    }
     ajustado.maxBudgetUsd = 0;
   }
 
@@ -165,6 +168,9 @@ export function ajustarPorCapacidades(
   }
 
   if (!capacidades.relatoDeCustoEmUSD) {
+    if (opcoes.tool === 'codex' && opcoes.maxBudgetUsd > 0) {
+      avisos.push(`--max-budget-usd indisponível para ${nomeFerramenta}`);
+    }
     ajustado.maxBudgetUsd = 0;
   }
 
@@ -269,7 +275,7 @@ export interface TaskRunnerDeps {
   /** Porta de tempo (CT-048): nos testes um relogio falso substitui o do sistema. */
   relogio: Relogio;
   opcoes: ExecutarTasksOptions;
-  ferramenta: ToolSlug;
+  ferramenta: ExecutorToolSlug;
   featureDir: string;
   projectRoot: string;
   cwd: string;

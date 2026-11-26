@@ -39,9 +39,9 @@ import { montarAdapter, prepararArquivoDeApoio } from '../utils/executar-tasks-w
 import type { AdapterMontado } from '../utils/executar-tasks-wiring.js';
 import type {
   ExecutarTasksOptions,
+  ExecutorToolSlug,
   PreflightContexto,
 } from '../types/executar-tasks.js';
-import type { ToolSlug } from '../types/config.js';
 
 /** Erro esperado que aborta a execucao com codigo 1 e mensagem nominal. */
 class AbortoExecucao extends Error {}
@@ -151,13 +151,11 @@ async function executar(
     undefined,
     emitirInfo
   );
-  let ferramenta: ToolSlug | null;
+  let ferramenta: ExecutorToolSlug | null;
   try {
-    ferramenta = await toolResolver.resolve(
-      identidade.nome,
-      validadas.tool || undefined,
-      process.cwd()
-    );
+    ferramenta = validadas.tool === 'codex'
+      ? 'codex'
+      : await toolResolver.resolve(identidade.nome, validadas.tool || undefined, process.cwd());
   } catch (erro) {
     throw new AbortoExecucao((erro as Error).message);
   }
@@ -186,6 +184,7 @@ async function executar(
     adapter.capacidades,
     getToolDisplayName(ferramenta)
   );
+  const sandboxCodex = ferramenta === 'codex' ? adapter.modoDePermissaoEfetivo(opcoes) : undefined;
   const capacidadesAusentes = Object.entries(adapter.capacidades)
     .filter(([, ligada]) => !ligada)
     .map(([nome]) => nome);
@@ -265,7 +264,7 @@ async function executar(
     window_budget_tokens: opcoes.windowBudgetTokens,
     max_budget_usd: opcoes.maxBudgetUsd,
     auto_approve: opcoes.autoApprove,
-    permission_mode: opcoes.permissionMode,
+    permission_mode: sandboxCodex ?? opcoes.permissionMode,
     extra_dirs: extraDirs,
     cache_tuning: opcoes.cacheTuning,
     context_pack: opcoes.contextPack,
@@ -300,7 +299,7 @@ async function executar(
     model: opcoes.model,
     effort: opcoes.effort,
     fallbackModel: opcoes.fallbackModel || 'nenhum',
-    permissoes: descricaoPermissoes(opcoes),
+    permissoes: sandboxCodex ?? descricaoPermissoes(opcoes),
     contextoLigado: opcoes.contextPack,
     contextoSimulado: opcoes.dryRun,
     contextoTeto: tetoTexto,
@@ -400,6 +399,7 @@ async function executar(
   // dispara `interromper()`; o encerramento normal segue pelo fluxo do comando,
   // e o codigo de saida e fixado no `finally`.
   let sinalRecebido: NodeJS.Signals | null = null;
+  const preflightCodex = ferramenta === 'codex' ? new AbortController() : undefined;
   const codigoDoSinal = (sinal: NodeJS.Signals): number =>
     sinal === 'SIGTERM' ? 143 : 130;
   const aoSinal = (sinal: NodeJS.Signals): void => {
@@ -410,6 +410,7 @@ async function executar(
       process.exit(codigoDoSinal(sinal));
     }
     sinalRecebido = sinal;
+    preflightCodex?.abort();
     void runner.interromper().catch(() => undefined);
   };
   const aoSigint = (): void => aoSinal('SIGINT');
@@ -439,7 +440,14 @@ async function executar(
         opcoes,
       };
 
-      const preflight = await preflightService.run(contextoPreflight);
+      const preflight = await preflightService.run(contextoPreflight, preflightCodex && {
+        signal: preflightCodex.signal,
+        onStderrChunk: (chunk) => logger.appendStderr(chunk),
+      });
+      if (preflightCodex?.signal.aborted) {
+        await runner.encerrar('interrompido_pelo_usuario');
+        return;
+      }
       await logger.logEvent({
         event: 'preflight',
         ts: '',
@@ -479,6 +487,12 @@ async function executar(
         process.exitCode = 1;
         return;
       }
+    }
+
+    if (ferramenta === 'codex' && opcoes.preflight) {
+      await runner.encerrar('fim_da_lista');
+      process.exitCode = 0;
+      return;
     }
 
     // 10.5 Confirmacao de execucao (RF-025): a ultima porta antes do primeiro
@@ -521,7 +535,7 @@ async function executar(
           ferramenta,
           model: opcoes.model,
           effort: opcoes.effort,
-          acessoTotal: modoPermissao === 'bypassPermissions',
+          acessoTotal: modoPermissao === 'bypassPermissions' || sandboxCodex === 'danger-full-access',
         }),
         { entrada: process.stdin, saida: process.stdout, painter }
       );
@@ -703,12 +717,12 @@ async function acaoEnvolvida(
 export const executarTasksCommand = new Command('executar-tasks')
   .description('Executa em lote os arquivos task-*.md de uma feature')
   .argument('<feature-dir>', 'Caminho do diretorio da feature')
-  .option('--tool <slug>', 'Ferramenta de IA (atualiza o registro do projeto)')
+  .option('--tool <slug>', 'Ferramenta de IA (codex vale apenas para o lote)')
   .option('--model <modelo>', 'Modelo da ferramenta (obrigatoria)')
   .option('--effort <nivel>', 'Nivel de esforco ou variante do provedor, repassado verbatim (ex.: low|medium|high|xhigh|max|default) (obrigatoria)')
   .option('--fallback-model <modelo>', 'Modelo de fallback', '')
   .option('--auto-approve', 'Concede acesso total sem prompts de permissao', false)
-  .option('--permission-mode <modo>', 'Modo de permissao explicito', '')
+  .option('--permission-mode <modo>', 'Modo de permissao explicito')
   .option('--no-skill-dirs', 'Nao adiciona os diretorios de skills como --add-dir')
   .option('--max-budget-usd <n>', 'Teto de custo por task em USD', '0')
   .option('--window-budget-tokens <n>', 'Teto de tokens da janela de execucao', '0')

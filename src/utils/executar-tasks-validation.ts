@@ -1,7 +1,7 @@
 import { TOOL_SLUGS } from '../types/config.js';
-import type { ToolSlug } from '../types/config.js';
 import type {
   ContextInjection,
+  ExecutorToolSlug,
   EffortLevel,
   PermissionMode,
 } from '../types/executar-tasks.js';
@@ -14,7 +14,7 @@ import { normalizeToolSlug } from './tool-adapters/tool-registry.js';
  * definitivo antes de repassar aos servicos.
  */
 export interface ValidatedOptions {
-  tool: ToolSlug | '';
+  tool: ExecutorToolSlug | '';
   model: string;
   effort: EffortLevel;
   fallbackModel: string;
@@ -227,12 +227,14 @@ export function validateOptions(brutas: Record<string, unknown>): ValidatedOptio
   const b = brutas;
   const flag = (valor: unknown): boolean => valor === true;
 
-  let tool: ToolSlug | '' = '';
+  let tool: ExecutorToolSlug | '' = '';
   if (b.tool !== undefined && String(b.tool) !== '') {
-    const slug = normalizeToolSlug(String(b.tool));
+    const slug = String(b.tool).trim().toLowerCase() === 'codex'
+      ? 'codex'
+      : normalizeToolSlug(String(b.tool));
     if (!slug) {
       throw new Error(
-        `ferramenta ${String(b.tool)} invalida. Use um de: ${TOOL_SLUGS.join(', ')}`
+        `ferramenta ${String(b.tool)} invalida. Use um de: ${[...TOOL_SLUGS, 'codex'].join(', ')}`
       );
     }
     tool = slug;
@@ -240,6 +242,10 @@ export function validateOptions(brutas: Record<string, unknown>): ValidatedOptio
 
   // Ordem obrigatoria do Passo 0 da secao 5.1 (RNF-004): modelo, esforco,
   // teto de espera e so entao as demais validacoes, inalteradas.
+  const allowInformado = b.allow !== undefined && (!Array.isArray(b.allow) || b.allow.length > 0);
+  if (tool === 'codex' && (allowInformado || b.permissionMode !== undefined)) {
+    throw new Error('Codex não aceita --allow nem --permission-mode');
+  }
   const model = modeloObrigatorio(b.model);
   const effort = esforcoObrigatorio(b.effort);
   const maxWait = b.maxWait === undefined ? MAX_WAIT_PADRAO : String(b.maxWait);

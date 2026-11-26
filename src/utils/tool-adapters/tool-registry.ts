@@ -3,6 +3,8 @@ import { TOOL_SLUGS } from '../../types/config.js';
 import type { ToolAdapter, ToolCapabilities } from '../../types/tool-adapter.js';
 import type { OpenCodeExecutorConfigService } from '../opencode-executor-config.js';
 import type { ProcessRunner } from '../process-runner.js';
+import type { ExecutorToolSlug } from '../../types/executar-tasks.js';
+import { CodexAdapter } from './codex-adapter.js';
 import { ClaudeCodeAdapter } from './claude-code-adapter.js';
 import { OpenCodeAdapter } from './opencode-adapter.js';
 
@@ -132,7 +134,10 @@ export function normalizeToolSlug(valor: string): ToolSlug | null {
  * Nome de exibicao da ferramenta (`ClaudeCode`, `Cursor`, `Gemini CLI`, `Kiro`,
  * `OpenCode`).
  */
-export function getToolDisplayName(slug: ToolSlug): string {
+export function getToolDisplayName(slug: ExecutorToolSlug): string {
+  if (slug === 'codex') {
+    return 'Codex';
+  }
   return REGISTRO[slug].nomeExibicao;
 }
 
@@ -140,7 +145,10 @@ export function getToolDisplayName(slug: ToolSlug): string {
  * Nome do executavel da CLI da ferramenta. Fonte unica: nenhum outro modulo declara
  * esse nome, nem o repete como literal destinado a saida ao usuario.
  */
-export function getExecutavel(slug: ToolSlug): string {
+export function getExecutavel(slug: ExecutorToolSlug): string {
+  if (slug === 'codex') {
+    return 'codex';
+  }
   return REGISTRO[slug].executavel;
 }
 
@@ -187,7 +195,10 @@ export interface AdapterDeps {
  * @throws {Error} `contrato de execucao de <ferramenta> ainda nao validado nesta
  *   versao. Disponiveis: ClaudeCode, OpenCode`
  */
-export function getAdapter(slug: ToolSlug, deps: AdapterDeps = {}): ToolAdapter {
+export function getAdapter(slug: ExecutorToolSlug, deps: AdapterDeps = {}): ToolAdapter {
+  if (slug === 'codex') {
+    return new CodexAdapter(deps.runner, deps.onAviso);
+  }
   const registro = REGISTRO[slug];
 
   if (!registro.contratoValidado) {

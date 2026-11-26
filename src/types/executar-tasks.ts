@@ -1,5 +1,7 @@
 import type { HeaderStyle, LayoutName, ToolSlug } from './config.js';
 
+export type ExecutorToolSlug = ToolSlug | 'codex';
+
 /**
  * Esforco do lote. Os cinco niveis canonicos tem traducao fixa por ferramenta;
  * qualquer outro valor e repassado verbatim como variante do provedor
@@ -70,7 +72,7 @@ export interface EtapaInfo {
 }
 
 export interface ExecutarTasksOptions {
-  tool: ToolSlug;
+  tool: ExecutorToolSlug;
   model: string;
   effort: EffortLevel;
   fallbackModel: string;
@@ -150,12 +152,12 @@ export interface PreflightContexto {
   featureDir: string;
   projetoDir: string;
   home: string;
-  ferramenta: ToolSlug;
+  ferramenta: ExecutorToolSlug;
   tasksSelecionadas: string[];
   logsDir: string;
   opcoes: Pick<
     ExecutarTasksOptions,
-    'autoApprove' | 'permissionMode' | 'requireCmd' | 'mcpCheck' | 'mcpTimeout'
+    'autoApprove' | 'permissionMode' | 'requireCmd' | 'mcpCheck' | 'mcpTimeout' | 'model' | 'effort'
   >;
 }
 
@@ -190,7 +192,7 @@ export interface RunEventRunStart {
   event: 'run_start';
   ts: string;
   feature: string;
-  tool: ToolSlug;
+  tool: ExecutorToolSlug;
   cli_version: string;
   model: string;
   effort: EffortLevel;
@@ -320,7 +322,7 @@ export interface RunEventStart {
   event: 'start';
   ts: string;
   task: string;
-  tool: ToolSlug;
+  tool: ExecutorToolSlug;
   model: string;
   effort: EffortLevel;
   usou_contexto_execucao: boolean;
@@ -332,7 +334,7 @@ export interface RunEventEnd extends TokenCounters {
   event: 'end';
   ts: string;
   task: string;
-  tool: ToolSlug;
+  tool: ExecutorToolSlug;
   model_solicitado: string;
   modelos_reportados: string;
   effort: EffortLevel;
@@ -549,7 +551,7 @@ export interface DadosDeAbertura {
   /** Grupo `alvo`: criterio de selecao, ou `'todas'`. */
   criterioDeSelecao: string;
   /** Grupo `motor`: ferramenta resolvida. */
-  ferramenta: ToolSlug;
+  ferramenta: ExecutorToolSlug;
   /** Grupo `motor`: nome do executavel da ferramenta. */
   executavel: string;
   /** Grupo `motor`: versao da CLI; vazia vira `'desconhecida'` na origem. */

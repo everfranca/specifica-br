@@ -1,0 +1,105 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const readline = require('node:readline');
+
+const cenario = process.env.SPECIFICA_CODEX_CENARIO;
+if (process.argv[2] === '--version') {
+  console.log(cenario === 'versao' ? 'ilegível' : 'codex-cli 0.172.0');
+  process.exit(0);
+}
+
+assert.deepEqual(process.argv.slice(2), ['app-server', '--listen', 'stdio://']);
+const threadId = `thread-${process.pid}`;
+const turnId = `turn-${process.pid}`;
+const linha = readline.createInterface({ input: process.stdin });
+const enviar = (msg) => process.stdout.write(JSON.stringify(msg) + '\n');
+const evento = (method, params) => enviar({ method, params: { threadId, turnId, ...params } });
+let iniciado = false;
+
+linha.on('line', (conteudo) => {
+  const { id, method, params } = JSON.parse(conteudo);
+  fs.appendFileSync(process.env.SPECIFICA_CODEX_TRACE, JSON.stringify({ pid: process.pid, method, params }) + '\n');
+  const responder = (result) => enviar({ id, result });
+  const erro = () => enviar({ id, error: { code: -32602, message: 'política administrada da fixture' } });
+  switch (method) {
+    case 'initialize':
+      assert.equal(params.clientInfo.name, 'specifica-br');
+      responder({ userAgent: 'fixture' });
+      break;
+    case 'initialized':
+      iniciado = true;
+      break;
+    case 'account/read':
+      assert.ok(iniciado);
+      assert.equal(params.refreshToken, false);
+      responder({ account: cenario === 'credencial' ? null : { type: 'apiKey' }, requiresOpenaiAuth: true });
+      break;
+    case 'thread/start': {
+      assert.ok(iniciado);
+      assert.equal(params.cwd, process.cwd());
+      assert.equal(params.approvalPolicy, 'never');
+      if (cenario === 'politica') {
+        erro();
+        break;
+      }
+      const model = cenario === 'sem-modelo' && !params.ephemeral ? undefined
+        : cenario === 'divergencia' ? 'modelo-resolvido' : params.model;
+      responder({
+        thread: { id: threadId }, model, approvalPolicy: 'never',
+        sandbox: { type: cenario === 'sandbox-alterada' ? 'readOnly'
+          : params.sandbox === 'danger-full-access' ? 'dangerFullAccess' : 'workspaceWrite' },
+      });
+      break;
+    }
+    case 'turn/start': {
+      assert.equal(params.threadId, threadId);
+      if (cenario === 'rpc' || (cenario === 'continuar' && params.input[0].text.includes('task-1.md'))) {
+        erro();
+        break;
+      }
+      if (cenario === 'saida') {
+        process.exit(9);
+      }
+      if (cenario === 'sinal') {
+        process.kill(process.pid, 'SIGTERM');
+        break;
+      }
+      if (cenario === 'truncado') {
+        process.stdout.write('{"id":', () => process.exit(0));
+        break;
+      }
+      process.stderr.write('diagnóstico controlado\n');
+      evento('turn/completed', { turn: { id: 'turno-alheio', status: 'completed' } });
+      evento('model/rerouted', { threadId: 'sessao-alheia', toModel: 'ignorado' });
+      if (cenario === 'reroute') {
+        evento('model/rerouted', { fromModel: 'modelo-x', toModel: 'modelo-y', reason: 'highRiskCyberActivity' });
+      }
+      responder({ turn: { id: turnId, status: 'inProgress' } });
+      if (cenario === 'cancelar') {
+        process.stderr.write('turno pronto para interrupção\n');
+        break;
+      }
+      if (cenario === 'reroute') {
+        evento('model/rerouted', { fromModel: 'modelo-y', toModel: 'modelo-z', reason: 'highRiskCyberActivity' });
+      }
+      const total = {
+        inputTokens: 100, cachedInputTokens: 40, cacheWriteInputTokens: 5,
+        outputTokens: 30, reasoningOutputTokens: 10, totalTokens: 130,
+      };
+      const inicial = { ...total, outputTokens: 20, totalTokens: 120 };
+      evento('thread/tokenUsage/updated', { tokenUsage: { total: inicial, last: inicial } });
+      evento('thread/tokenUsage/updated', { tokenUsage: { total, last: inicial } });
+      evento('turn/completed', { turn: { id: turnId, status: 'completed' } });
+      if (cenario === 'timeout') {
+        setInterval(() => {}, 1000);
+      }
+      break;
+    }
+    case 'turn/interrupt':
+      assert.deepEqual(params, { threadId, turnId });
+      responder({});
+      break;
+    default:
+      assert.fail(`Método inesperado: ${method}`);
+  }
+});
