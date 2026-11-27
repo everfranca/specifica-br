@@ -770,7 +770,7 @@ export class TaskRunner {
         doneAgora = false;
       }
     }
-    const semCertificacao = !opcoes.dryRun && !resultado.isError && !doneAgora;
+    const semCertificacao = !opcoes.dryRun && !resultado.isError && (!doneAgora || Boolean(resultado.falhaCertificacao));
 
     const estado: StatusKind = resultado.isError ? 'erro' : semCertificacao ? 'aviso' : 'ok';
     this.deps.layout.taskEnd({
@@ -816,6 +816,9 @@ export class TaskRunner {
       reasoning_tokens: resultado.reasoningTokens,
       contabilidade_parcial: resultado.contabilidadeParcial,
       sem_certificacao: semCertificacao,
+      ...(this.deps.ferramenta === 'codex' && !opcoes.dryRun ? { caminho_task: task.caminho } : {}),
+      ...(resultado.falhaCertificacao ? { falha_certificacao: resultado.falhaCertificacao } : {}),
+      ...(resultado.chamadasMcp ? { chamadas_mcp: resultado.chamadasMcp } : {}),
       tokens_gastos_task: tokensDaTask,
       tokens_gastos_acumulado_depois: depois,
       tokens_disponiveis_depois:
@@ -867,7 +870,7 @@ export class TaskRunner {
     if (semCertificacao) {
       this.deps.layout.message(
         'aviso',
-        `${idDaTask(task.arquivo)} nao certificada: terminou com sucesso mas nao esta DONE`
+        `${idDaTask(task.arquivo)} nao certificada: ${resultado.falhaCertificacao ?? 'terminou com sucesso mas nao esta DONE'}`
       );
     }
 

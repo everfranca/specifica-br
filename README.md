@@ -163,7 +163,7 @@ O comando roda **a partir de qualquer diretório de qualquer projeto** e **não 
 | `--model <modelo>` | **obrigatória** | Modelo da ferramenta. Não há valor padrão: a opção precisa ser informada em toda invocação. |
 | `--effort <nível>` | **obrigatória** | Nível de esforço canônico (`low`, `medium`, `high`, `xhigh`, `max`) ou nome de variante do provedor, repassado verbatim (ex.: `default`); o valor não pode conter `#`. Não há valor padrão: a opção precisa ser informada em toda invocação. |
 | `--fallback-model <modelo>` | `''` | Modelo de fallback. |
-| `--auto-approve` | `false` | Concede acesso total, sem prompts de permissão. |
+| `--auto-approve` | `true` fixo no Codex, `false` nos demais | Concede acesso total, sem prompts de permissão. No Codex, vale para o preflight, o Contexto de Execução e as tasks. A confirmação do lote também é pulada. |
 | `--permission-mode <modo>` | `''` | `acceptEdits`, `auto`, `dontAsk`, `manual`, `bypassPermissions`. |
 | `--no-skill-dirs` | dirs ligados | Não adiciona os diretórios de skills como `--add-dir`. |
 | `--max-budget-usd <n>` | `0` | Teto de custo em USD (`0` desliga). Além do teto nativo por task, quando a ferramenta o oferece, o próprio comando verifica o custo acumulado entre as tasks, para qualquer ferramenta que reporte custo, e encerra o lote antes de iniciar a task que ultrapassaria o teto. |

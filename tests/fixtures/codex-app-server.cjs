@@ -52,6 +52,22 @@ linha.on('line', (conteudo) => {
       });
       break;
     }
+    case 'skills/list': {
+      assert.deepEqual(params.cwds, [process.cwd()]);
+      const skills = cenario === 'skill-ausente' ? [] : [
+        { name: 'guia', path: path.join(process.cwd(), '.agents/skills/guia/SKILL.md'), scope: 'repo', enabled: true },
+      ];
+      responder({ data: [{ cwd: process.cwd(), skills }] });
+      break;
+    }
+    case 'mcpServerStatus/list':
+      assert.equal(params.threadId, threadId);
+      assert.equal(params.serverName, 'docs');
+      responder({ data: [{
+        name: 'docs', authStatus: 'unsupported', runtimeStatus: 'connected',
+        tools: cenario === 'mcp-ausente' ? {} : { consultar: {}, listar: {} },
+      }] });
+      break;
     case 'turn/start': {
       assert.equal(params.threadId, threadId);
       if (cenario === 'contexto') {
@@ -96,6 +112,19 @@ linha.on('line', (conteudo) => {
       const inicial = { ...total, outputTokens: 20, totalTokens: 120 };
       evento('thread/tokenUsage/updated', { tokenUsage: { total: inicial, last: inicial } });
       evento('thread/tokenUsage/updated', { tokenUsage: { total, last: inicial } });
+      if (['requisitos', 'mcp-sem-uso', 'skill-sem-evidencia'].includes(cenario)) {
+        const arquivo = path.join(process.env.SPECIFICA_CODEX_FEATURE, 'task-1.md');
+        const task = fs.readFileSync(arquivo, 'utf8').replace('| TODO |', '| DONE |');
+        const evidencia = [
+          ...(cenario === 'skill-sem-evidencia' ? [] : ['| guia | SKILL | PROJETO | CARREGADO E UTILIZADO | Passo 1 | |']),
+          '| docs | MCP | GLOBAL | CARREGADO E UTILIZADO | Passo 1 | |',
+        ].join('\n');
+        if (!task.includes('## 8.')) {
+          fs.writeFileSync(arquivo, task.replace('## 9.', '## 8. Evidências\n### Evidência de Skills e MCPs\n'+ evidencia +'\n\n## 9.'));
+        }
+        evento('item/completed', { item: { type: 'mcpToolCall', status: 'completed', server: 'docs',
+          tool: cenario === 'mcp-sem-uso' ? 'listar' : 'consultar' } });
+      }
       evento('turn/completed', { turn: { id: turnId, status: 'completed' } });
       if (cenario === 'timeout') {
         setInterval(() => {}, 1000);

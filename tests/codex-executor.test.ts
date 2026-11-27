@@ -65,7 +65,8 @@ async function preparar(t: TestContext, cenario = 'sucesso', contextoPorPadrao =
   };
 
   function abrir(extras: string[], explicito: boolean) {
-    const args = [cli, 'executar-tasks', feature, '--model', 'modelo-x', '--yes',
+    const args = [cli, 'executar-tasks', feature, '--model', 'modelo-x',
+      ...(explicito ? [] : ['--yes']),
       ...(extras.includes('--effort') ? [] : ['--effort', 'default']),
       ...(explicito ? ['--tool', ' CoDeX '] : []),
       ...(contextoPorPadrao || extras.includes('--no-context-pack') ? [] : ['--no-context-pack']),
@@ -98,6 +99,54 @@ function capturar(filho: ReturnType<typeof spawn>) {
 
 const posix = { skip: process.platform === 'win32' };
 
+test('lote Codex exige as skills e MCPs da task antes do turno e na certificação', posix, async (t) => {
+  for (const cenario of ['requisitos', 'skill-ausente', 'mcp-ausente', 'mcp-sem-uso', 'skill-sem-evidencia']) {
+    await t.test(cenario, async (sub) => {
+      const f = await preparar(sub, cenario);
+      const tarefa = path.join(f.feature, 'task-1.md');
+      await writeFile(tarefa, (await readFile(tarefa, 'utf8')) + `
+## 9. Skills e MCPs
+
+- [ ] **guia**
+  - *Tipo:* SKILL
+  - *Origem:* PROJETO
+
+| Nome | Tipo | Origem | Ferramenta |
+| --- | --- | --- | --- |
+| docs | MCP | GLOBAL | consultar |
+`);
+      const args = ['--skip-preflight', '--tasks', '1', '--stop-on-failure'];
+      const execucao = await f.rodar(args);
+      const chamadas = await f.chamadas();
+      const turnos = chamadas.filter((c) => c.method === 'turn/start');
+      if (cenario === 'skill-ausente' || cenario === 'mcp-ausente') {
+        assert.equal(execucao.codigo, 1, execucao.saida);
+        assert.match(execucao.saida, /obrigatóri[oa] indisponível/);
+        assert.equal(turnos.length, 0);
+        return;
+      }
+      assert.equal(execucao.codigo, 0, execucao.saida);
+      assert.equal(turnos.length, 1);
+      assert.deepEqual((turnos[0].params.input as unknown[]).slice(1), [{
+        type: 'skill', name: 'guia', path: path.join(f.cwd, '.agents/skills/guia/SKILL.md'),
+      }]);
+      const fim = (await f.eventos()).find((evento) => evento.event === 'end');
+      assert.equal(fim?.sem_certificacao, cenario !== 'requisitos');
+      assert.deepEqual(fim?.chamadas_mcp, [{
+        servidor: 'docs', ferramenta: cenario === 'mcp-sem-uso' ? 'listar' : 'consultar',
+      }]);
+      if (cenario === 'mcp-sem-uso') {
+        assert.match(execucao.saida, /sem comprovação para docs/);
+        assert.equal((await f.rodar(args)).codigo, 0);
+        assert.equal((await f.chamadas()).filter((c) => c.method === 'turn/start').length, 2);
+      }
+      if (cenario === 'skill-sem-evidencia') {
+        assert.match(execucao.saida, /sem comprovação para guia/);
+      }
+    });
+  }
+});
+
 test('Codex constrói e reutiliza o contexto por padrão e respeita --no-context-pack', posix, async (t) => {
   const f = await preparar(t, 'contexto', true);
   const arquivo = path.join(f.feature, 'contexto-execucao.md');
@@ -113,6 +162,9 @@ test('Codex constrói e reutiliza o contexto por padrão e respeita --no-context
   assert.equal(construindo.codigo, 0, construindo.saida);
   const conteudo = await readFile(arquivo, 'utf8');
   const aposConstrucao = (await f.chamadas()).slice(semContextoChamadas.length);
+  assert.ok(aposConstrucao.filter((c) => c.method === 'thread/start').every(
+    (c) => c.params.sandbox === 'danger-full-access' && c.params.approvalPolicy === 'never'
+  ));
   const turnos = aposConstrucao.filter((c) => c.method === 'turn/start');
   assert.equal(turnos.length, 3);
   assert.ok(turnos.every((c) => c.params.effort === 'high'));
@@ -136,7 +188,7 @@ test('a CLI compilada usa o procedimento do pacote e mantém uma sessão indepen
   const sessoes = chamadas.filter((c) => c.method === 'thread/start');
   assert.equal(sessoes.length, 3);
   assert.equal(sessoes[0].params.ephemeral, true);
-  assert.ok(sessoes.every((s) => s.params.sandbox === 'workspace-write'));
+  assert.ok(sessoes.every((s) => s.params.sandbox === 'danger-full-access'));
   const turnos = chamadas.filter((c) => c.method === 'turn/start');
   assert.equal(turnos.length, 2);
   for (const [i, turno] of turnos.entries()) {
@@ -187,7 +239,7 @@ test('Codex explícito sobrepõe a preferência somente no lote e simula sem ini
       process.env.HOME = homeAnterior;
     }
   }
-  const emCodex = await f.rodar(['--dry-run', '--auto-approve', '--max-budget-usd', '1']);
+  const emCodex = await f.rodar(['--dry-run', '--max-budget-usd', '1']);
   assert.equal(emCodex.codigo, 0, emCodex.saida);
   assert.match(emCodex.saida, /danger-full-access/);
   assert.match(emCodex.saida, /--max-budget-usd indisponível/);
@@ -203,7 +255,7 @@ test('Codex explícito sobrepõe a preferência somente no lote e simula sem ini
 
 test('preflight Codex sem inferência e com diagnósticos dos pré-requisitos', posix, async (t) => {
   for (const [cenario, esperado] of Object.entries({
-    sucesso: /workspace-write/, binario: /não encontrada|nao encontrada/, versao: /identificar a versão/,
+    sucesso: /danger-full-access/, binario: /não encontrada|nao encontrada/, versao: /identificar a versão/,
     git: /repositório Git/, procedimento: /Procedimento empacotado/, credencial: /Autenticação indisponível/,
     politica: /recusou thread\/start/, 'sandbox-alterada': /não confirmou a sandbox/,
   })) {

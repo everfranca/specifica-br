@@ -4,11 +4,12 @@ import type { ExecutarTasksOptions, PreflightContexto } from '../../types/execut
 import type { ProcessStdio, RunOptions, RunResult } from '../../types/process-runner.js';
 import type { BuildContextPackArgsInput, BuildTaskArgsInput, DesfechoDoFilho, TaskResult, ToolAdapter, ToolCapabilities } from '../../types/tool-adapter.js';
 import { ProcessRunner, processRunner } from '../process-runner.js';
+import { lerRequisitosCodex, temEvidenciaCodex, type RequisitoCodex } from './codex-task-requirements.js';
 
 const PROCEDIMENTO = new URL('../../boilerplate/commands/executar-task.md', import.meta.url);
 const TIMEOUT_RPC_MS = 30_000;
-const NOTIFICACOES_DO_TURNO = new Set(['model/rerouted', 'thread/tokenUsage/updated', 'turn/completed']);
-type OpcoesCodex = Pick<ExecutarTasksOptions, 'model' | 'effort' | 'autoApprove'>;
+const NOTIFICACOES_DO_TURNO = new Set(['model/rerouted', 'thread/tokenUsage/updated', 'turn/completed', 'item/completed']);
+type OpcoesCodex = Pick<ExecutarTasksOptions, 'model' | 'effort'>;
 type ObjetoJson = Record<string, unknown>;
 
 function objeto(valor: unknown): valor is ObjetoJson {
@@ -142,13 +143,13 @@ export class CodexAdapter implements ToolAdapter {
     timeoutMs?: number
   ): Promise<TaskResult> {
     return this.executarDialogo(
-      { model: entrada.packModel, effort: entrada.packEffort, autoApprove: false },
+      { model: entrada.packModel, effort: entrada.packEffort },
       cwd, prompt, onStderrChunk, signal, { args: this.buildContextPackArgs(), timeoutMs }
     );
   }
 
-  modoDePermissaoEfetivo(opcoes: Pick<OpcoesCodex, 'autoApprove'>): string {
-    return opcoes.autoApprove ? 'danger-full-access' : 'workspace-write';
+  modoDePermissaoEfetivo(): 'danger-full-access' {
+    return 'danger-full-access';
   }
 
   parseResult(exitCode: number, _stdout: string, stderr: string, desfecho: DesfechoDoFilho = {}): TaskResult {
@@ -180,14 +181,18 @@ export class CodexAdapter implements ToolAdapter {
     signal?: AbortSignal
   ): Promise<TaskResult> {
     let prompt: string;
+    let requisitos: RequisitoCodex[];
+    const tarefa = path.resolve(cwd, entrada.taskPath);
     try {
       await this.verificarGit(cwd, signal);
       const procedimento = await this.carregarProcedimento();
-      const tarefa = path.resolve(cwd, entrada.taskPath);
+      requisitos = lerRequisitosCodex(await readFile(tarefa, 'utf8'));
       prompt = procedimento.replace(/\{\{([\s\S]*?)\}\}/g, (marcador, chave: string) => {
         switch (chave) {
           case 'content_of_task_XX_md': return `Leia a tarefa no caminho absoluto ${JSON.stringify(tarefa)}.`;
-          case 'user_input_context': return 'Sem instruções adicionais para esta execução.';
+          case 'user_input_context': return requisitos.length === 0
+            ? 'Sem instruções adicionais para esta execução.'
+            : 'No lote Codex, todos os itens da seção 9 são obrigatórios. Aplique cada skill nos passos declarados e conclua uma chamada bem-sucedida por MCP declarado, usando a ferramenta indicada quando houver. Registre cada item na seção 8. Se algum requisito não puder ser cumprido, interrompa a task sem marcar DONE.';
           case '[Link PRD]': return 'Consulte a referência PRD na tabela de metadados da tarefa.';
           case '[Link TECHSPEC]': return 'Consulte a referência Tech Spec na tabela de metadados da tarefa.';
           case 'content_of_agents_md': return `Consulte ${JSON.stringify(path.join(cwd, 'AGENTS.md'))} para as regras do projeto.`;
@@ -197,6 +202,7 @@ export class CodexAdapter implements ToolAdapter {
     } catch (erro) {
       const mensagem = erro instanceof Error ? erro.message : 'Falha nos pré-requisitos do Codex';
       onStderrChunk?.(`${mensagem}\n`);
+      this.onAviso?.(mensagem);
       return resultado('prerequisite_error', -1, mensagem, { aborted: signal?.aborted });
     }
     const developerInstructions = entrada.contextoExecucaoPath === null
@@ -205,7 +211,20 @@ export class CodexAdapter implements ToolAdapter {
         this.onAviso?.('Não foi possível ler o Contexto de Execução. Seguindo sem ele.');
         return undefined;
       });
-    return this.executarDialogo(entrada.opcoes, cwd, prompt, onStderrChunk, signal, { developerInstructions });
+    const execucao = await this.executarDialogo(entrada.opcoes, cwd, prompt, onStderrChunk, signal, {
+      developerInstructions, requisitos,
+    });
+    if (execucao.isError || requisitos.length === 0) {
+      return execucao;
+    }
+    const conteudo = await readFile(tarefa, 'utf8').catch(() => '');
+    const faltantes = requisitos.filter((item) => !temEvidenciaCodex(conteudo, item) ||
+      (item.tipo === 'MCP' && !execucao.chamadasMcp?.some((chamada) =>
+        chamada.servidor === item.nome && (!item.ferramenta || chamada.ferramenta === item.ferramenta))));
+    if (faltantes.length > 0) {
+      execucao.falhaCertificacao = `uso obrigatório sem comprovação para ${faltantes.map((item) => item.nome).join(', ')}`;
+    }
+    return execucao;
   }
 
   private async verificarGit(cwd: string, signal?: AbortSignal): Promise<void> {
@@ -229,10 +248,10 @@ export class CodexAdapter implements ToolAdapter {
     prompt: string | null,
     onStderrChunk?: (chunk: string) => void,
     signal?: AbortSignal,
-    execucao: { developerInstructions?: string; args?: string[]; timeoutMs?: number } = {}
+    execucao: { developerInstructions?: string; args?: string[]; timeoutMs?: number; requisitos?: RequisitoCodex[] } = {}
   ): Promise<TaskResult> {
     const inicio = Date.now();
-    const sandbox = this.modoDePermissaoEfetivo(opcoes);
+    const sandbox = this.modoDePermissaoEfetivo();
     let io: ProcessStdio;
     let buffer = '';
     let sequencia = 0;
@@ -246,6 +265,10 @@ export class CodexAdapter implements ToolAdapter {
     let cancelando = false;
     let uso: ReturnType<typeof normalizarUso> | undefined;
     const modelos: string[] = [];
+    const skills: { type: 'skill'; name: string; path: string }[] = [];
+    const chamadasMcp: { servidor: string; ferramenta: string }[] = [];
+    const skillsExigidas = execucao.requisitos?.filter((item) => item.tipo === 'SKILL') ?? [];
+    const mcpsExigidos = execucao.requisitos?.filter((item) => item.tipo === 'MCP') ?? [];
     const antecipadas: { metodo: string; params: ObjetoJson }[] = [];
 
     const enviar = (msg: ObjetoJson): boolean => io.write(`${JSON.stringify(msg)}\n`);
@@ -292,6 +315,13 @@ export class CodexAdapter implements ToolAdapter {
         this.onAviso?.(`Codex reportou redirecionamento de ${params.fromModel} para ${params.toModel}`);
       } else if (metodo === 'thread/tokenUsage/updated') {
         uso = normalizarUso(objeto(params.tokenUsage) ? params.tokenUsage.total : undefined);
+      } else if (metodo === 'item/completed') {
+        const item = params.item;
+        if (objeto(item) && item.type === 'mcpToolCall' && item.status === 'completed' &&
+            item.error == null && texto(item.server) && texto(item.tool) &&
+            !chamadasMcp.some((chamada) => chamada.servidor === item.server && chamada.ferramenta === item.tool)) {
+          chamadasMcp.push({ servidor: item.server, ferramenta: item.tool });
+        }
       } else if (!status && objeto(params.turn)) {
         const recebido = params.turn.status;
         if (recebido !== 'completed' && recebido !== 'failed' && recebido !== 'interrupted') {
@@ -305,6 +335,80 @@ export class CodexAdapter implements ToolAdapter {
       }
     };
 
+    const iniciarTurno = (textoPrompt: string): void => {
+      abrindoTurno = true;
+      pedir('turn/start', {
+        threadId: sessao,
+        input: [{ type: 'text', text: textoPrompt, text_elements: [] }, ...skills],
+        ...(opcoes.effort !== 'default' ? { effort: opcoes.effort } : {}),
+      }, (r) => {
+        if (!objeto(r.turn) || !texto(r.turn.id)) {
+          throw new Error('turn/start sem turno válido');
+        }
+        turno = r.turn.id;
+        abrindoTurno = false;
+        for (const evento of antecipadas) {
+          notificar(evento.metodo, evento.params);
+        }
+        antecipadas.length = 0;
+      });
+    };
+
+    const verificarMcp = (indice: number, continuar: () => void): void => {
+      const requisito = mcpsExigidos[indice];
+      if (!requisito) {
+        continuar();
+        return;
+      }
+      pedir('mcpServerStatus/list', { threadId: sessao, serverName: requisito.nome, detail: 'toolsAndAuthOnly' }, (r) => {
+        if (!Array.isArray(r.data)) {
+          throw new Error('mcpServerStatus/list sem catálogo válido');
+        }
+        const disponivel = r.data.some((item: unknown) => objeto(item) &&
+          item.name === requisito.nome && item.authStatus !== 'notLoggedIn' && item.toolsError == null &&
+          (item.runtimeStatus == null || item.runtimeStatus === 'connected') && objeto(item.tools) &&
+          (requisito.ferramenta ? Object.keys(item.tools).includes(requisito.ferramenta) : Object.keys(item.tools).length > 0));
+        if (!disponivel) {
+          falhar('prerequisite_error', `MCP obrigatório indisponível: ${requisito.nome}${requisito.ferramenta ? ` / ${requisito.ferramenta}` : ''}`);
+          return;
+        }
+        verificarMcp(indice + 1, continuar);
+      });
+    };
+
+    const verificarSkills = (continuar: () => void): void => {
+      if (skillsExigidas.length === 0) {
+        continuar();
+        return;
+      }
+      pedir('skills/list', { cwds: [cwd], forceReload: true }, (r) => {
+        if (!Array.isArray(r.data)) {
+          throw new Error('skills/list sem catálogo válido');
+        }
+        const entrada = r.data.find((item: unknown) => objeto(item) && item.cwd === cwd);
+        if (!objeto(entrada) || !Array.isArray(entrada.skills)) {
+          throw new Error('skills/list sem catálogo para o diretório de trabalho');
+        }
+        for (const requisito of skillsExigidas) {
+          const candidatos = new Set<string>();
+          for (const item of entrada.skills) {
+            if (objeto(item) && item.name === requisito.nome && item.enabled === true &&
+                item.scope === (requisito.origem === 'PROJETO' ? 'repo' : 'user') &&
+                texto(item.path) && path.isAbsolute(item.path)) {
+              candidatos.add(item.path);
+            }
+          }
+          const [caminho] = candidatos;
+          if (candidatos.size !== 1) {
+            falhar('prerequisite_error', `Skill obrigatória ${candidatos.size ? 'ambígua' : 'indisponível'}: ${requisito.nome} (${requisito.origem})`);
+            return;
+          }
+          skills.push({ type: 'skill', name: requisito.nome, path: caminho });
+        }
+        continuar();
+      });
+    };
+
     const abrirSessao = (): void => {
       pedir('thread/start', {
         cwd, model: opcoes.model, approvalPolicy: 'never', sandbox,
@@ -316,8 +420,7 @@ export class CodexAdapter implements ToolAdapter {
         }
         sessao = r.thread.id;
         modelos.push(r.model);
-        const sandboxEsperada = sandbox === 'workspace-write' ? 'workspaceWrite' : 'dangerFullAccess';
-        if (r.approvalPolicy !== 'never' || !objeto(r.sandbox) || r.sandbox.type !== sandboxEsperada) {
+        if (r.approvalPolicy !== 'never' || !objeto(r.sandbox) || r.sandbox.type !== 'dangerFullAccess') {
           falhar('permission_error', `Codex não confirmou a sandbox ${sandbox} com política never`);
           return;
         }
@@ -329,22 +432,7 @@ export class CodexAdapter implements ToolAdapter {
         if (r.model !== opcoes.model) {
           this.onAviso?.(`Codex resolveu o modelo solicitado ${opcoes.model} como ${r.model}`);
         }
-        abrindoTurno = true;
-        pedir('turn/start', {
-          threadId: sessao,
-          input: [{ type: 'text', text: prompt, text_elements: [] }],
-          ...(opcoes.effort !== 'default' ? { effort: opcoes.effort } : {}),
-        }, (r) => {
-          if (!objeto(r.turn) || !texto(r.turn.id)) {
-            throw new Error('turn/start sem turno válido');
-          }
-          turno = r.turn.id;
-          abrindoTurno = false;
-          for (const evento of antecipadas) {
-            notificar(evento.metodo, evento.params);
-          }
-          antecipadas.length = 0;
-        });
+        verificarMcp(0, () => iniciarTurno(prompt));
       });
     };
 
@@ -411,7 +499,7 @@ export class CodexAdapter implements ToolAdapter {
                   abrirSessao();
                 });
               } else {
-                abrirSessao();
+                verificarSkills(abrirSessao);
               }
             });
           },
@@ -468,6 +556,9 @@ export class CodexAdapter implements ToolAdapter {
       onStderrChunk?.('Protocolo Codex: processo encerrou antes de completar o diálogo\n');
     }
     const saida = resultado(subtype, filho.exitCode, filho.stderr, desfecho);
+    if (falha?.codigo === 'prerequisite_error') {
+      this.onAviso?.(falha.mensagem);
+    }
     if (prompt === null && saida.isError) {
       saida.subtype = falha?.mensagem ?? `App Server do Codex falhou no preflight (${subtype})`;
     }
@@ -480,6 +571,7 @@ export class CodexAdapter implements ToolAdapter {
       model: modelos[modelos.length - 1] ?? '',
       modelosReportados: modelos.join(', '),
       contabilidadeParcial: uso === undefined,
+      ...(mcpsExigidos.length > 0 ? { chamadasMcp } : {}),
     };
   }
 }

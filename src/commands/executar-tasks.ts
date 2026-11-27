@@ -180,7 +180,12 @@ async function executar(
     throw new AbortoExecucao((erro as Error).message);
   }
   const { opcoes, avisos: avisosCapacidade } = ajustarPorCapacidades(
-    { ...validadas, tool: ferramenta } as ExecutarTasksOptions,
+    {
+      ...validadas,
+      tool: ferramenta,
+      autoApprove: ferramenta === 'codex' || validadas.autoApprove,
+      yes: ferramenta === 'codex' || validadas.yes,
+    } as ExecutarTasksOptions,
     adapter.capacidades,
     getToolDisplayName(ferramenta)
   );
@@ -194,6 +199,25 @@ async function executar(
   const todas = await taskDiscovery.discover(featureDir);
   if (todas.length === 0) {
     throw new AbortoExecucao(`nenhum arquivo task-*.md em ${featureDir}`);
+  }
+  const logger = new RunLoggerService();
+  if (ferramenta === 'codex' && todas.some((task) => task.done)) {
+    const anteriores = await logger.readPreviousRuns(logsDir, Infinity);
+    const certificacao = new Map<string, boolean>();
+    for (const evento of anteriores) {
+      if (evento.event === 'end' && evento.tool === 'codex' && evento.caminho_task) {
+        if (evento.falha_certificacao) {
+          certificacao.set(evento.caminho_task, false);
+        } else if (!evento.is_error && !evento.sem_certificacao) {
+          certificacao.set(evento.caminho_task, true);
+        }
+      }
+    }
+    for (const task of todas) {
+      if (certificacao.get(task.caminho) === false) {
+        task.done = false;
+      }
+    }
   }
   let numerosSelecionados: number[] | null = null;
   if (opcoes.tasks.trim() !== '') {
@@ -210,7 +234,6 @@ async function executar(
 
   // 8. Abertura dos registros, `run_start` e cabecalho.
   const runId = buildRunId();
-  const logger = new RunLoggerService();
   try {
     await logger.open(logsDir, runId);
   } catch (erro) {

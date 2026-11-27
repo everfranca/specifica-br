@@ -132,7 +132,7 @@ class RunLoggerService {
    * parseados, ignorando linhas invalidas sem lancar. Insumo da guarda de tasks
    * nao certificadas de RF-018 (aplicada na task-10).
    */
-  public async readPreviousRuns(logsDir: string): Promise<RunEvent[]> {
+  public async readPreviousRuns(logsDir: string, limite = LIMITE_DE_EXECUCOES_LIDAS): Promise<RunEvent[]> {
     if (!(await fs.pathExists(logsDir))) {
       return [];
     }
@@ -141,7 +141,7 @@ class RunLoggerService {
     const arquivos = entradas
       .filter((nome) => /^run_.*\.jsonl$/.test(nome))
       .sort()
-      .slice(-LIMITE_DE_EXECUCOES_LIDAS);
+      .slice(-limite);
     const eventos: RunEvent[] = [];
 
     for (const nome of arquivos) {
