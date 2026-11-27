@@ -96,9 +96,11 @@ export function impedimentosCodex(antes: string, depois: string, requisitos: Req
   });
 }
 
-export function lerDependenciasDeSkill(conteudo: string): string[] {
+export function lerDependenciasDeSkill(conteudo: string): { nome: string; alternativa?: string }[] {
   const texto = conteudo.replace(/^---\r?\n[\s\S]*?^---[ \t]*\r?$/m, '')
     .replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*```[^\n]*\n[\s\S]*?^\s*```[ \t]*$/gm, '');
-  return [...texto.matchAll(/^[ \t]*Apply[ \t]+the[ \t]+(?:\*\*|`)([a-z0-9][a-z0-9_-]*)(?:\*\*|`)[ \t]+(?:principle[ \t]+)?skill[ \t]+first\b/gim)]
-    .map((dependencia) => dependencia[1]);
+  return [...texto.matchAll(/^[ \t]*Apply[ \t]+the[ \t]+(?:\*\*|`)([a-z0-9][a-z0-9_-]*)(?:\*\*|`)[ \t]+(principle[ \t]+)?skill[ \t]+first\b/gim)]
+    .map(([, nome, principio]) => ({
+      nome, alternativa: principio && !nome.startsWith('principle-') ? `principle-${nome}` : undefined,
+    }));
 }

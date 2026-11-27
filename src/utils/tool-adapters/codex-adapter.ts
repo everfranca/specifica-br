@@ -17,21 +17,31 @@ async function resolverSkills(catalogo: unknown[], requisitos: RequisitoCodex[])
   const carregadas = new Map<string, SkillCodex>();
   const visitando = new Set<string>();
 
-  async function resolver(nome: string, escopos: string[], dependente?: string): Promise<void> {
+  async function resolver(nome: string, escopos: string[], dependente?: string, alternativa?: string): Promise<void> {
     const rotulo = dependente ? `Pré-requisito obrigatório ${nome} da skill ${dependente}`
       : 'Skill obrigatória';
+    let nomeResolvido = nome;
     let caminhos = new Set<string>();
-    for (const escopo of escopos) {
-      caminhos = new Set(catalogo.flatMap((item) =>
-        objeto(item) && item.name === nome && item.enabled === true && item.scope === escopo &&
-        texto(item.path) && path.isAbsolute(item.path) ? [item.path] : []));
+    for (const candidato of alternativa ? [nome, alternativa] : [nome]) {
+      for (const escopo of escopos) {
+        caminhos = new Set(catalogo.flatMap((item) =>
+          objeto(item) && item.name === candidato && item.enabled === true && item.scope === escopo &&
+          texto(item.path) && path.isAbsolute(item.path) ? [item.path] : []));
+        if (caminhos.size > 0) {
+          break;
+        }
+      }
       if (caminhos.size > 0) {
+        nomeResolvido = candidato;
         break;
       }
     }
     const [caminho] = caminhos;
     if (caminhos.size !== 1) {
-      throw new Error(`${rotulo} ${caminhos.size ? 'ambígua' : 'indisponível'}: ${nome} (${escopos.join(', ')})`);
+      const nomes = alternativa ? `${nome} ou ${alternativa}` : nome;
+      throw new Error(dependente
+        ? `${rotulo} ${caminhos.size ? 'ambíguo' : 'indisponível'} (${nomes}; ${escopos.join(', ')})`
+        : `${rotulo} ${caminhos.size ? 'ambígua' : 'indisponível'}: ${nomes} (${escopos.join(', ')})`);
     }
     if (visitando.has(caminho)) {
       throw new Error(`${rotulo}: dependência circular em ${nome}`);
@@ -44,10 +54,10 @@ async function resolverSkills(catalogo: unknown[], requisitos: RequisitoCodex[])
     });
     visitando.add(caminho);
     for (const dependencia of lerDependenciasDeSkill(conteudo)) {
-      await resolver(dependencia, ['repo', 'user'], nome);
+      await resolver(dependencia.nome, ['repo', 'user'], nomeResolvido, dependencia.alternativa);
     }
     visitando.delete(caminho);
-    carregadas.set(caminho, { type: 'skill', name: nome, path: caminho });
+    carregadas.set(caminho, { type: 'skill', name: nomeResolvido, path: caminho });
   }
 
   for (const requisito of requisitos) {
@@ -606,7 +616,9 @@ export class CodexAdapter implements ToolAdapter {
     const saida = resultado(subtype, filho.exitCode, filho.stderr, desfecho);
     if (falha?.codigo === 'prerequisite_error') {
       saida.falhaCertificacao = falha.mensagem;
-      this.onAviso?.(falha.mensagem);
+      if (prompt !== null) {
+        this.onAviso?.(falha.mensagem);
+      }
     }
     if (prompt === null && saida.isError) {
       saida.subtype = falha?.mensagem ?? `App Server do Codex falhou no preflight (${subtype})`;
