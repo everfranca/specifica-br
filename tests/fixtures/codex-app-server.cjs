@@ -63,8 +63,9 @@ linha.on('line', (conteudo) => {
           name: 'typescript-best-practices', path: path.join(global, 'typescript-best-practices/SKILL.md'),
           scope: 'user', enabled: true,
         });
-        if (cenario === 'dependencia-presente') {
-          skills.push({ name: 'type-system-discipline', path: path.join(global, 'type-system-discipline/SKILL.md'),
+        if (['dependencia-presente', 'dependencia-nome-oficial'].includes(cenario)) {
+          const name = cenario === 'dependencia-nome-oficial' ? 'principle-type-system-discipline' : 'type-system-discipline';
+          skills.push({ name, path: path.join(global, name, 'SKILL.md'),
             scope: 'user', enabled: true });
         }
       }
@@ -148,7 +149,7 @@ linha.on('line', (conteudo) => {
       }
       if (cenario.startsWith('dependencia-')) {
         const arquivo = path.join(process.env.SPECIFICA_CODEX_FEATURE, 'task-1.md');
-        const concluida = cenario === 'dependencia-presente';
+        const concluida = ['dependencia-presente', 'dependencia-nome-oficial'].includes(cenario);
         const task = fs.readFileSync(arquivo, 'utf8').replace('| TODO |', concluida ? '| DONE |' : '| TODO |');
         const situacao = cenario === 'dependencia-bloqueada' ? 'INDISPONIVEL' : 'CARREGADO E NAO UTILIZADO';
         const evidencia = concluida ? 'CARREGADO E UTILIZADO | Passo 1 | Disciplina de tipos aplicada'

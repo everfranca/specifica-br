@@ -166,18 +166,19 @@ test('lote Codex exige as skills e MCPs da task antes do turno e na certificaç�
 });
 
 test('Codex diagnostica o pré-requisito da skill antes do turno ou na evidência da sessão', posix, async (t) => {
-  for (const cenario of ['dependencia-presente', 'dependencia-ausente', 'dependencia-sem-mcp', 'dependencia-durante', 'dependencia-bloqueada']) {
+  for (const cenario of ['dependencia-presente', 'dependencia-nome-oficial', 'dependencia-ausente', 'dependencia-sem-mcp', 'dependencia-durante', 'dependencia-bloqueada']) {
     await t.test(cenario, async (sub) => {
       const f = await preparar(sub, cenario);
       const global = path.join(f.home, '.agents/skills');
       const skill = path.join(global, 'typescript-best-practices/SKILL.md');
-      const dependencia = path.join(global, 'type-system-discipline/SKILL.md');
+      const nome = cenario === 'dependencia-nome-oficial' ? 'principle-type-system-discipline' : 'type-system-discipline';
+      const dependencia = path.join(global, nome, 'SKILL.md');
       await mkdir(path.dirname(skill), { recursive: true });
       const durante = ['dependencia-durante', 'dependencia-bloqueada'].includes(cenario);
       await writeFile(skill, durante
         ? 'Siga os pré-requisitos detalhados nas referências da skill.'
         : 'Apply the **type-system-discipline** principle skill first; this skill grounds it in TypeScript syntax.');
-      if (cenario === 'dependencia-presente') {
+      if (['dependencia-presente', 'dependencia-nome-oficial'].includes(cenario)) {
         await mkdir(path.dirname(dependencia), { recursive: true });
         await writeFile(dependencia, '# Disciplina de tipos');
       }
@@ -206,6 +207,9 @@ test('Codex diagnostica o pré-requisito da skill antes do turno ou na evidênci
       if (antesDoTurno) {
         assert.equal(execucao.codigo, 1, execucao.saida);
         assert.match(execucao.saida, /type-system-discipline/);
+        if (cenario === 'dependencia-ausente') {
+          assert.equal(execucao.saida.split('\n').filter((linha) => linha.includes('Pré-requisito obrigatório')).length, 1);
+        }
         assert.equal(turno, undefined);
         assert.ok(!chamadas.some((c) => c.method === 'mcpServerStatus/list'));
         assert.match(await readFile(tarefa, 'utf8'), /\| TODO \|/);
@@ -223,7 +227,7 @@ test('Codex diagnostica o pré-requisito da skill antes do turno ou na evidênci
         assert.match(await readFile(tarefa, 'utf8'), /\| TODO \|/);
       } else {
         assert.deepEqual((turno.params.input as unknown[]).slice(1), [
-          { type: 'skill', name: 'type-system-discipline', path: dependencia },
+          { type: 'skill', name: nome, path: dependencia },
           { type: 'skill', name: 'typescript-best-practices', path: skill },
         ]);
       }
