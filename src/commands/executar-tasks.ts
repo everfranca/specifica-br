@@ -184,7 +184,6 @@ async function executar(
       ...validadas,
       tool: ferramenta,
       autoApprove: ferramenta === 'codex' || validadas.autoApprove,
-      yes: ferramenta === 'codex' || validadas.yes,
     } as ExecutarTasksOptions,
     adapter.capacidades,
     getToolDisplayName(ferramenta)

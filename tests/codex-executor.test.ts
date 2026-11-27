@@ -246,6 +246,7 @@ test('Codex explícito sobrepõe a preferência somente no lote e simula sem ini
   assert.ok(!(await f.chamadas()).some((c) => c.method === 'turn/start'));
   const eventos = await f.eventos();
   assert.equal(eventos.find((e) => e.event === 'run_start')?.tool, 'codex');
+  assert.equal(eventos.find((e) => e.event === 'confirmacao_execucao')?.motivo_pulo, 'dry_run');
   assert.ok(eventos.some((e) => e.event === 'end' && e.subtype === 'dry_run'));
   const semOpcao = await f.rodar(['--dry-run', '--skip-preflight', '--no-context-pack'], false);
   assert.equal(semOpcao.codigo, 0, semOpcao.saida);
