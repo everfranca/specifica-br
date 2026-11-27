@@ -354,7 +354,7 @@ export interface RunEventEnd extends TokenCounters {
   sem_certificacao: boolean;
   caminho_task?: string;
   falha_certificacao?: string;
-  chamadas_mcp?: { servidor: string; ferramenta: string }[];
+  chamadas_mcp?: { servidor: string; ferramenta: string; resultado?: 'sucesso' | 'falha' }[];
   tokens_gastos_task: number;
   tokens_gastos_acumulado_depois: number;
   tokens_disponiveis_depois: number | null;

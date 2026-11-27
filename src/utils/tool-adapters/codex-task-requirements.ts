@@ -50,15 +50,55 @@ export function lerRequisitosCodex(conteudo: string): RequisitoCodex[] {
   return requisitos;
 }
 
-export function temEvidenciaCodex(conteudo: string, item: RequisitoCodex): boolean {
-  const evidencia = /^#{3,}[ \t]+Evid[êe]ncia de Skills e MCPs[ \t]*\r?$/im.exec(secao(conteudo, 8));
-  if (!evidencia) {
-    return false;
+function evidenciasCodex(conteudo: string): string[][] {
+  const linhas = secao(conteudo, 8).split(/\r?\n/);
+  let naEvidencia = false;
+  const evidencias: string[][] = [];
+  for (const linha of linhas) {
+    if (/^#{3,}[ \t]+/.test(linha)) {
+      naEvidencia = /^#{3,}[ \t]+Evid[êe]ncia de Skills e MCPs[ \t]*$/i.test(linha);
+    } else if (naEvidencia && /^\s*\|.*\|\s*$/.test(linha)) {
+      evidencias.push(celulas(linha));
+    }
   }
-  const corpo = evidencia.input.slice(evidencia.index + evidencia[0].length).split(/^#{3,}[ \t]+/m, 1)[0];
-  return corpo.split(/\r?\n/).filter((linha) => /^\s*\|.*\|\s*$/.test(linha)).some((linha) => {
-    const [nome, tipo, origem, estado, passos] = celulas(linha);
-    return nome === item.nome && tipo === item.tipo && origem === item.origem &&
-      estado === 'CARREGADO E UTILIZADO' && Boolean(passos && !/^(?:N\/?A|[-–—]+|\[.*\])$/i.test(passos));
+  return evidencias;
+}
+
+export function temEvidenciaCodex(conteudo: string, item: RequisitoCodex): boolean {
+  const evidencia = evidenciasCodex(conteudo).reverse().find(([nome, tipo, origem]) =>
+    nome === item.nome && tipo === item.tipo && origem === item.origem);
+  const [, , , estado, passos] = evidencia ?? [];
+  return estado === 'CARREGADO E UTILIZADO' && Boolean(passos && !/^(?:N\/?A|[-–—]+|\[.*\])$/i.test(passos));
+}
+
+export function impedimentosCodex(antes: string, depois: string, requisitos: RequisitoCodex[]): string[] {
+  const anteriores = new Map<string, number>();
+  for (const linha of evidenciasCodex(antes)) {
+    const chave = JSON.stringify(linha);
+    anteriores.set(chave, (anteriores.get(chave) ?? 0) + 1);
+  }
+  return evidenciasCodex(depois).flatMap((linha) => {
+    const chave = JSON.stringify(linha);
+    const ocorrencias = anteriores.get(chave) ?? 0;
+    if (ocorrencias > 0) {
+      anteriores.set(chave, ocorrencias - 1);
+      return [];
+    }
+    const [nome, tipo, origem, estado, , motivo] = linha;
+    if (!motivo ||
+        !requisitos.some((item) => item.nome === nome && item.tipo === tipo && item.origem === origem)) {
+      return [];
+    }
+    const situacao = estado.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
+    const impedido = situacao === 'INDISPONIVEL' ||
+      (situacao === 'CARREGADO E NAO UTILIZADO' && /\b(ausente|indisponível|não (foi )?encontrad[ao])\b/i.test(motivo));
+    return impedido ? [`${nome}: ${motivo}`] : [];
   });
+}
+
+export function lerDependenciasDeSkill(conteudo: string): string[] {
+  const texto = conteudo.replace(/^---\r?\n[\s\S]*?^---[ \t]*\r?$/m, '')
+    .replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*```[^\n]*\n[\s\S]*?^\s*```[ \t]*$/gm, '');
+  return [...texto.matchAll(/^[ \t]*Apply[ \t]+the[ \t]+(?:\*\*|`)([a-z0-9][a-z0-9_-]*)(?:\*\*|`)[ \t]+(?:principle[ \t]+)?skill[ \t]+first\b/gim)]
+    .map((dependencia) => dependencia[1]);
 }

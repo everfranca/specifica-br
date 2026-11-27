@@ -45,7 +45,7 @@ export interface TaskResult {
   rawStdout: string;
   rawStderr: string;
   falhaCertificacao?: string;
-  chamadasMcp?: { servidor: string; ferramenta: string }[];
+  chamadasMcp?: { servidor: string; ferramenta: string; resultado?: 'sucesso' | 'falha' }[];
   /**
    * CT-049: sinal que encerrou o processo filho, quando houve um. Ausente ou
    * `null` significa saida por codigo. Um filho morto por sinal NUNCA pode ser

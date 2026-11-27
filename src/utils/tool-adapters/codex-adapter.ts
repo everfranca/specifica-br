@@ -4,13 +4,57 @@ import type { ExecutarTasksOptions, PreflightContexto } from '../../types/execut
 import type { ProcessStdio, RunOptions, RunResult } from '../../types/process-runner.js';
 import type { BuildContextPackArgsInput, BuildTaskArgsInput, DesfechoDoFilho, TaskResult, ToolAdapter, ToolCapabilities } from '../../types/tool-adapter.js';
 import { ProcessRunner, processRunner } from '../process-runner.js';
-import { lerRequisitosCodex, temEvidenciaCodex, type RequisitoCodex } from './codex-task-requirements.js';
+import { impedimentosCodex, lerDependenciasDeSkill, lerRequisitosCodex, temEvidenciaCodex, type RequisitoCodex } from './codex-task-requirements.js';
 
 const PROCEDIMENTO = new URL('../../boilerplate/commands/executar-task.md', import.meta.url);
 const TIMEOUT_RPC_MS = 30_000;
 const NOTIFICACOES_DO_TURNO = new Set(['model/rerouted', 'thread/tokenUsage/updated', 'turn/completed', 'item/completed']);
 type OpcoesCodex = Pick<ExecutarTasksOptions, 'model' | 'effort'>;
 type ObjetoJson = Record<string, unknown>;
+type SkillCodex = { type: 'skill'; name: string; path: string };
+
+async function resolverSkills(catalogo: unknown[], requisitos: RequisitoCodex[]): Promise<SkillCodex[]> {
+  const carregadas = new Map<string, SkillCodex>();
+  const visitando = new Set<string>();
+
+  async function resolver(nome: string, escopos: string[], dependente?: string): Promise<void> {
+    const rotulo = dependente ? `Pré-requisito obrigatório ${nome} da skill ${dependente}`
+      : 'Skill obrigatória';
+    let caminhos = new Set<string>();
+    for (const escopo of escopos) {
+      caminhos = new Set(catalogo.flatMap((item) =>
+        objeto(item) && item.name === nome && item.enabled === true && item.scope === escopo &&
+        texto(item.path) && path.isAbsolute(item.path) ? [item.path] : []));
+      if (caminhos.size > 0) {
+        break;
+      }
+    }
+    const [caminho] = caminhos;
+    if (caminhos.size !== 1) {
+      throw new Error(`${rotulo} ${caminhos.size ? 'ambígua' : 'indisponível'}: ${nome} (${escopos.join(', ')})`);
+    }
+    if (visitando.has(caminho)) {
+      throw new Error(`${rotulo}: dependência circular em ${nome}`);
+    }
+    if (carregadas.has(caminho)) {
+      return;
+    }
+    const conteudo = await readFile(caminho, 'utf8').catch(() => {
+      throw new Error(`${rotulo}: arquivo SKILL.md ilegível para ${nome}`);
+    });
+    visitando.add(caminho);
+    for (const dependencia of lerDependenciasDeSkill(conteudo)) {
+      await resolver(dependencia, ['repo', 'user'], nome);
+    }
+    visitando.delete(caminho);
+    carregadas.set(caminho, { type: 'skill', name: nome, path: caminho });
+  }
+
+  for (const requisito of requisitos) {
+    await resolver(requisito.nome, [requisito.origem === 'PROJETO' ? 'repo' : 'user']);
+  }
+  return [...carregadas.values()];
+}
 
 function objeto(valor: unknown): valor is ObjetoJson {
   return typeof valor === 'object' && valor !== null && !Array.isArray(valor);
@@ -166,8 +210,10 @@ export class CodexAdapter implements ToolAdapter {
   ): Promise<void> {
     await this.verificarGit(contexto.projetoDir, processo?.signal);
     await this.carregarProcedimento();
+    const requisitos = (await Promise.all(contexto.tasksSelecionadas.map(async (arquivo) =>
+      lerRequisitosCodex(await readFile(path.resolve(contexto.projetoDir, arquivo), 'utf8'))))).flat();
     const execucao = await this.executarDialogo(
-      contexto.opcoes, contexto.projetoDir, null, processo?.onStderrChunk, processo?.signal
+      contexto.opcoes, contexto.projetoDir, null, processo?.onStderrChunk, processo?.signal, { requisitos }
     );
     if (execucao.isError) {
       throw new Error(execucao.subtype);
@@ -182,17 +228,19 @@ export class CodexAdapter implements ToolAdapter {
   ): Promise<TaskResult> {
     let prompt: string;
     let requisitos: RequisitoCodex[];
+    let conteudoInicial: string;
     const tarefa = path.resolve(cwd, entrada.taskPath);
     try {
       await this.verificarGit(cwd, signal);
       const procedimento = await this.carregarProcedimento();
-      requisitos = lerRequisitosCodex(await readFile(tarefa, 'utf8'));
+      conteudoInicial = await readFile(tarefa, 'utf8');
+      requisitos = lerRequisitosCodex(conteudoInicial);
       prompt = procedimento.replace(/\{\{([\s\S]*?)\}\}/g, (marcador, chave: string) => {
         switch (chave) {
           case 'content_of_task_XX_md': return `Leia a tarefa no caminho absoluto ${JSON.stringify(tarefa)}.`;
           case 'user_input_context': return requisitos.length === 0
             ? 'Sem instruções adicionais para esta execução.'
-            : 'No lote Codex, todos os itens da seção 9 são obrigatórios. Aplique cada skill nos passos declarados e conclua uma chamada bem-sucedida por MCP declarado, usando a ferramenta indicada quando houver. Registre cada item na seção 8. Se algum requisito não puder ser cumprido, interrompa a task sem marcar DONE.';
+            : 'No lote Codex, todos os itens da seção 9 são obrigatórios. Aplique cada skill nos passos declarados e conclua uma chamada bem-sucedida por MCP declarado, usando a ferramenta indicada quando houver. Registre cada item na seção 8. Esta regra do lote prevalece sobre a orientação geral de prosseguir sem itens indisponíveis. Se algum requisito não puder ser cumprido, interrompa a task sem marcar DONE e registre o item declarado na tabela da seção 8 como INDISPONIVEL ou CARREGADO E NAO UTILIZADO, informando o nome do pré-requisito e o motivo na última coluna.';
           case '[Link PRD]': return 'Consulte a referência PRD na tabela de metadados da tarefa.';
           case '[Link TECHSPEC]': return 'Consulte a referência Tech Spec na tabela de metadados da tarefa.';
           case 'content_of_agents_md': return `Consulte ${JSON.stringify(path.join(cwd, 'AGENTS.md'))} para as regras do projeto.`;
@@ -214,15 +262,21 @@ export class CodexAdapter implements ToolAdapter {
     const execucao = await this.executarDialogo(entrada.opcoes, cwd, prompt, onStderrChunk, signal, {
       developerInstructions, requisitos,
     });
-    if (execucao.isError || requisitos.length === 0) {
+    if (requisitos.length === 0 || (execucao.isError && execucao.numTurns === 0)) {
       return execucao;
     }
     const conteudo = await readFile(tarefa, 'utf8').catch(() => '');
-    const faltantes = requisitos.filter((item) => !temEvidenciaCodex(conteudo, item) ||
-      (item.tipo === 'MCP' && !execucao.chamadasMcp?.some((chamada) =>
-        chamada.servidor === item.nome && (!item.ferramenta || chamada.ferramenta === item.ferramenta))));
-    if (faltantes.length > 0) {
-      execucao.falhaCertificacao = `uso obrigatório sem comprovação para ${faltantes.map((item) => item.nome).join(', ')}`;
+    const impedimentos = impedimentosCodex(conteudoInicial, conteudo, requisitos);
+    if (impedimentos.length > 0) {
+      execucao.falhaCertificacao = impedimentos.join(' | ');
+    } else if (!execucao.isError) {
+      const faltantes = requisitos.filter((item) => !temEvidenciaCodex(conteudo, item) ||
+        (item.tipo === 'MCP' && !execucao.chamadasMcp?.some((chamada) =>
+          chamada.resultado === 'sucesso' && chamada.servidor === item.nome &&
+          (!item.ferramenta || chamada.ferramenta === item.ferramenta))));
+      if (faltantes.length > 0) {
+        execucao.falhaCertificacao = `uso obrigatório sem comprovação para ${faltantes.map((item) => item.nome).join(', ')}`;
+      }
     }
     return execucao;
   }
@@ -265,8 +319,8 @@ export class CodexAdapter implements ToolAdapter {
     let cancelando = false;
     let uso: ReturnType<typeof normalizarUso> | undefined;
     const modelos: string[] = [];
-    const skills: { type: 'skill'; name: string; path: string }[] = [];
-    const chamadasMcp: { servidor: string; ferramenta: string }[] = [];
+    let skills: SkillCodex[] = [];
+    const chamadasMcp: NonNullable<TaskResult['chamadasMcp']> = [];
     const skillsExigidas = execucao.requisitos?.filter((item) => item.tipo === 'SKILL') ?? [];
     const mcpsExigidos = execucao.requisitos?.filter((item) => item.tipo === 'MCP') ?? [];
     const antecipadas: { metodo: string; params: ObjetoJson }[] = [];
@@ -317,10 +371,11 @@ export class CodexAdapter implements ToolAdapter {
         uso = normalizarUso(objeto(params.tokenUsage) ? params.tokenUsage.total : undefined);
       } else if (metodo === 'item/completed') {
         const item = params.item;
-        if (objeto(item) && item.type === 'mcpToolCall' && item.status === 'completed' &&
-            item.error == null && texto(item.server) && texto(item.tool) &&
-            !chamadasMcp.some((chamada) => chamada.servidor === item.server && chamada.ferramenta === item.tool)) {
-          chamadasMcp.push({ servidor: item.server, ferramenta: item.tool });
+        if (!status && objeto(item) && item.type === 'mcpToolCall' && texto(item.server) && texto(item.tool) &&
+            (item.status === 'completed' || item.status === 'failed')) {
+          const falhou = item.status === 'failed' || item.error != null ||
+            (objeto(item.result) && item.result.isError === true);
+          chamadasMcp.push({ servidor: item.server, ferramenta: item.tool, resultado: falhou ? 'falha' : 'sucesso' });
         }
       } else if (!status && objeto(params.turn)) {
         const recebido = params.turn.status;
@@ -389,23 +444,16 @@ export class CodexAdapter implements ToolAdapter {
         if (!objeto(entrada) || !Array.isArray(entrada.skills)) {
           throw new Error('skills/list sem catálogo para o diretório de trabalho');
         }
-        for (const requisito of skillsExigidas) {
-          const candidatos = new Set<string>();
-          for (const item of entrada.skills) {
-            if (objeto(item) && item.name === requisito.nome && item.enabled === true &&
-                item.scope === (requisito.origem === 'PROJETO' ? 'repo' : 'user') &&
-                texto(item.path) && path.isAbsolute(item.path)) {
-              candidatos.add(item.path);
-            }
+        void resolverSkills(entrada.skills, skillsExigidas).then((encontradas) => {
+          if (!falha && !cancelando) {
+            skills = encontradas;
+            continuar();
           }
-          const [caminho] = candidatos;
-          if (candidatos.size !== 1) {
-            falhar('prerequisite_error', `Skill obrigatória ${candidatos.size ? 'ambígua' : 'indisponível'}: ${requisito.nome} (${requisito.origem})`);
-            return;
+        }).catch((erro: unknown) => {
+          if (!cancelando) {
+            falhar('prerequisite_error', erro instanceof Error ? erro.message : 'Falha ao resolver skills obrigatórias');
           }
-          skills.push({ type: 'skill', name: requisito.nome, path: caminho });
-        }
-        continuar();
+        });
       });
     };
 
@@ -496,7 +544,7 @@ export class CodexAdapter implements ToolAdapter {
                     falhar('auth_error', 'Autenticação indisponível no App Server. Autentique-se no Codex.');
                     return;
                   }
-                  abrirSessao();
+                  verificarSkills(abrirSessao);
                 });
               } else {
                 verificarSkills(abrirSessao);
@@ -557,6 +605,7 @@ export class CodexAdapter implements ToolAdapter {
     }
     const saida = resultado(subtype, filho.exitCode, filho.stderr, desfecho);
     if (falha?.codigo === 'prerequisite_error') {
+      saida.falhaCertificacao = falha.mensagem;
       this.onAviso?.(falha.mensagem);
     }
     if (prompt === null && saida.isError) {

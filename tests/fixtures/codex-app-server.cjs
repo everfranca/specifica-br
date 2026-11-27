@@ -57,17 +57,32 @@ linha.on('line', (conteudo) => {
       const skills = cenario === 'skill-ausente' ? [] : [
         { name: 'guia', path: path.join(process.cwd(), '.agents/skills/guia/SKILL.md'), scope: 'repo', enabled: true },
       ];
+      if (cenario.startsWith('dependencia-')) {
+        const global = path.join(process.env.HOME, '.agents/skills');
+        skills.splice(0, skills.length, {
+          name: 'typescript-best-practices', path: path.join(global, 'typescript-best-practices/SKILL.md'),
+          scope: 'user', enabled: true,
+        });
+        if (cenario === 'dependencia-presente') {
+          skills.push({ name: 'type-system-discipline', path: path.join(global, 'type-system-discipline/SKILL.md'),
+            scope: 'user', enabled: true });
+        }
+      }
       responder({ data: [{ cwd: process.cwd(), skills }] });
       break;
     }
-    case 'mcpServerStatus/list':
+    case 'mcpServerStatus/list': {
+      const context7 = cenario.startsWith('dependencia-');
+      const servidor = context7 ? 'context7' : 'docs';
       assert.equal(params.threadId, threadId);
-      assert.equal(params.serverName, 'docs');
+      assert.equal(params.serverName, servidor);
+      const tools = context7 ? { 'query-docs': {}, 'resolve-library-id': {} } : { consultar: {}, listar: {} };
       responder({ data: [{
-        name: 'docs', authStatus: 'unsupported', runtimeStatus: 'connected',
-        tools: cenario === 'mcp-ausente' ? {} : { consultar: {}, listar: {} },
+        name: servidor, authStatus: 'unsupported', runtimeStatus: 'connected',
+        tools: ['mcp-ausente', 'dependencia-sem-mcp'].includes(cenario) ? {} : tools,
       }] });
       break;
+    }
     case 'turn/start': {
       assert.equal(params.threadId, threadId);
       if (cenario === 'contexto') {
@@ -112,7 +127,7 @@ linha.on('line', (conteudo) => {
       const inicial = { ...total, outputTokens: 20, totalTokens: 120 };
       evento('thread/tokenUsage/updated', { tokenUsage: { total: inicial, last: inicial } });
       evento('thread/tokenUsage/updated', { tokenUsage: { total, last: inicial } });
-      if (['requisitos', 'mcp-sem-uso', 'skill-sem-evidencia'].includes(cenario)) {
+      if (['requisitos', 'mcp-sem-uso', 'skill-sem-evidencia', 'mcp-so-sondagem', 'mcp-falhou', 'mcp-erro-no-resultado'].includes(cenario)) {
         const arquivo = path.join(process.env.SPECIFICA_CODEX_FEATURE, 'task-1.md');
         const task = fs.readFileSync(arquivo, 'utf8').replace('| TODO |', '| DONE |');
         const evidencia = [
@@ -122,8 +137,29 @@ linha.on('line', (conteudo) => {
         if (!task.includes('## 8.')) {
           fs.writeFileSync(arquivo, task.replace('## 9.', '## 8. Evidências\n### Evidência de Skills e MCPs\n'+ evidencia +'\n\n## 9.'));
         }
-        evento('item/completed', { item: { type: 'mcpToolCall', status: 'completed', server: 'docs',
-          tool: cenario === 'mcp-sem-uso' ? 'listar' : 'consultar' } });
+        if (cenario !== 'mcp-so-sondagem') {
+          evento('item/completed', { item: {
+            type: 'mcpToolCall', server: 'docs', tool: cenario === 'mcp-sem-uso' ? 'listar' : 'consultar',
+            status: cenario === 'mcp-falhou' ? 'failed' : 'completed',
+            error: cenario === 'mcp-falhou' ? { message: 'Falha da fixture' } : null,
+            result: cenario === 'mcp-erro-no-resultado' ? { isError: true } : null,
+          } });
+        }
+      }
+      if (cenario.startsWith('dependencia-')) {
+        const arquivo = path.join(process.env.SPECIFICA_CODEX_FEATURE, 'task-1.md');
+        const concluida = cenario === 'dependencia-presente';
+        const task = fs.readFileSync(arquivo, 'utf8').replace('| TODO |', concluida ? '| DONE |' : '| TODO |');
+        const situacao = cenario === 'dependencia-bloqueada' ? 'INDISPONIVEL' : 'CARREGADO E NAO UTILIZADO';
+        const evidencia = concluida ? 'CARREGADO E UTILIZADO | Passo 1 | Disciplina de tipos aplicada'
+          : situacao + ' | Passo 1 pendente | A aplicação depende de `type-system-discipline`, ausente nos caminhos autorizados.';
+        const secao = task.includes('## 8.') ? '' : '## 8. Evidências\n';
+        fs.writeFileSync(arquivo, task.replace('## 9.', secao + '### Evidência de Skills e MCPs\n' +
+          '| typescript-best-practices | SKILL | GLOBAL | ' + evidencia + ' |\n' +
+          '| context7 | MCP | GLOBAL | CARREGADO E UTILIZADO | Passo 1 | Consulta concluída |\n\n## 9.'));
+        for (const tool of ['resolve-library-id', 'query-docs']) {
+          evento('item/completed', { item: { type: 'mcpToolCall', status: 'completed', server: 'context7', tool } });
+        }
       }
       evento('turn/completed', { turn: { id: turnId, status: 'completed' } });
       if (cenario === 'timeout') {
