@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 const readline = require('node:readline');
 
 const cenario = process.env.SPECIFICA_CODEX_CENARIO;
@@ -53,6 +54,12 @@ linha.on('line', (conteudo) => {
     }
     case 'turn/start': {
       assert.equal(params.threadId, threadId);
+      if (cenario === 'contexto') {
+        const arquivo = path.join(process.env.SPECIFICA_CODEX_FEATURE, 'contexto-execucao.md');
+        if (params.input[0].text.includes(`Arquivo único: \`${arquivo}\``)) {
+          fs.writeFileSync(arquivo, '# Contexto de Execução\n\nConteúdo de teste.\n');
+        }
+      }
       if (cenario === 'rpc' || (cenario === 'continuar' && params.input[0].text.includes('task-1.md'))) {
         erro();
         break;

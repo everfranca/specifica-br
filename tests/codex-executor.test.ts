@@ -14,7 +14,7 @@ const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(RAIZ, '../dist/index.js');
 const FIXTURE = path.join(RAIZ, 'fixtures/codex-app-server.cjs');
 
-async function preparar(t: TestContext, cenario = 'sucesso') {
+async function preparar(t: TestContext, cenario = 'sucesso', contextoPorPadrao = false) {
   const temporario = await mkdtemp(path.join(os.tmpdir(), 'specifica-codex-'));
   t.after(() => rm(temporario, { force: true, recursive: true }));
   const cwd = path.join(temporario, 'projeto');
@@ -61,12 +61,15 @@ async function preparar(t: TestContext, cenario = 'sucesso') {
     NO_COLOR: '1',
     SPECIFICA_CODEX_CENARIO: cenario,
     SPECIFICA_CODEX_TRACE: trace,
+    SPECIFICA_CODEX_FEATURE: feature,
   };
 
   function abrir(extras: string[], explicito: boolean) {
     const args = [cli, 'executar-tasks', feature, '--model', 'modelo-x', '--yes',
       ...(extras.includes('--effort') ? [] : ['--effort', 'default']),
-      ...(explicito ? ['--tool', ' CoDeX '] : []), ...extras];
+      ...(explicito ? ['--tool', ' CoDeX '] : []),
+      ...(contextoPorPadrao || extras.includes('--no-context-pack') ? [] : ['--no-context-pack']),
+      ...extras];
     return spawn(process.execPath, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
   }
 
@@ -94,6 +97,35 @@ function capturar(filho: ReturnType<typeof spawn>) {
 }
 
 const posix = { skip: process.platform === 'win32' };
+
+test('Codex constrói e reutiliza o contexto por padrão e respeita --no-context-pack', posix, async (t) => {
+  const f = await preparar(t, 'contexto', true);
+  const arquivo = path.join(f.feature, 'contexto-execucao.md');
+  const opcoes = ['--effort', 'high'];
+  const semContexto = await f.rodar([...opcoes, '--no-context-pack']);
+  assert.equal(semContexto.codigo, 0, semContexto.saida);
+  await assert.rejects(readFile(arquivo, 'utf8'), { code: 'ENOENT' });
+  const semContextoChamadas = await f.chamadas();
+  assert.equal(semContextoChamadas.filter((c) => c.method === 'turn/start').length, 2, semContexto.saida);
+  assert.ok(semContextoChamadas.every((c) => c.params?.developerInstructions === undefined));
+
+  const construindo = await f.rodar(opcoes);
+  assert.equal(construindo.codigo, 0, construindo.saida);
+  const conteudo = await readFile(arquivo, 'utf8');
+  const aposConstrucao = (await f.chamadas()).slice(semContextoChamadas.length);
+  const turnos = aposConstrucao.filter((c) => c.method === 'turn/start');
+  assert.equal(turnos.length, 3);
+  assert.ok(turnos.every((c) => c.params.effort === 'high'));
+  assert.deepEqual(aposConstrucao.filter((c) => c.method === 'thread/start').map((c) =>
+    c.params.developerInstructions), [undefined, undefined, conteudo, conteudo]);
+
+  const reutilizando = await f.rodar(opcoes);
+  assert.equal(reutilizando.codigo, 0, reutilizando.saida);
+  const chamadasReuso = (await f.chamadas()).slice(semContextoChamadas.length + aposConstrucao.length);
+  assert.equal(chamadasReuso.filter((c) => c.method === 'turn/start').length, 2);
+  assert.deepEqual(chamadasReuso.filter((c) => c.method === 'thread/start').map((c) =>
+    c.params.developerInstructions), [undefined, conteudo, conteudo]);
+});
 
 test('a CLI compilada usa o procedimento do pacote e mantém uma sessão independente por tarefa', posix, async (t) => {
   const f = await preparar(t, 'pacote');

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ExecutarTasksOptions, PreflightContexto } from '../../types/executar-tasks.js';
 import type { ProcessStdio, RunOptions, RunResult } from '../../types/process-runner.js';
-import type { BuildTaskArgsInput, DesfechoDoFilho, TaskResult, ToolAdapter, ToolCapabilities } from '../../types/tool-adapter.js';
+import type { BuildContextPackArgsInput, BuildTaskArgsInput, DesfechoDoFilho, TaskResult, ToolAdapter, ToolCapabilities } from '../../types/tool-adapter.js';
 import { ProcessRunner, processRunner } from '../process-runner.js';
 
 const PROCEDIMENTO = new URL('../../boilerplate/commands/executar-task.md', import.meta.url);
@@ -79,7 +79,7 @@ export class CodexAdapter implements ToolAdapter {
     modoSemPromptDePermissao: true,
     saidaEstruturadaComTokens: true,
     identificadorDeSessao: true,
-    injecaoDeContextoNoSystemPrompt: false,
+    injecaoDeContextoNoSystemPrompt: true,
     liberacaoDeDiretoriosDeLeitura: false,
     consultaAosMcps: false,
     relatoDeCustoEmUSD: false,
@@ -101,7 +101,7 @@ export class CodexAdapter implements ToolAdapter {
   }
 
   buildContextPackArgs(): string[] {
-    throw new Error('Codex não gera pacote de contexto');
+    return this.buildTaskArgs();
   }
 
   buildEnv(_cacheTuning: boolean, envBase = process.env): NodeJS.ProcessEnv {
@@ -133,8 +133,18 @@ export class CodexAdapter implements ToolAdapter {
     return new Map();
   }
 
-  async runPack(): Promise<TaskResult> {
-    throw new Error('Codex não gera pacote de contexto');
+  async runPack(
+    prompt: string,
+    entrada: BuildContextPackArgsInput,
+    cwd: string,
+    onStderrChunk?: (chunk: string) => void,
+    signal?: AbortSignal,
+    timeoutMs?: number
+  ): Promise<TaskResult> {
+    return this.executarDialogo(
+      { model: entrada.packModel, effort: entrada.packEffort, autoApprove: false },
+      cwd, prompt, onStderrChunk, signal, { args: this.buildContextPackArgs(), timeoutMs }
+    );
   }
 
   modoDePermissaoEfetivo(opcoes: Pick<OpcoesCodex, 'autoApprove'>): string {
@@ -189,7 +199,13 @@ export class CodexAdapter implements ToolAdapter {
       onStderrChunk?.(`${mensagem}\n`);
       return resultado('prerequisite_error', -1, mensagem, { aborted: signal?.aborted });
     }
-    return this.executarDialogo(entrada.opcoes, cwd, prompt, onStderrChunk, signal);
+    const developerInstructions = entrada.contextoExecucaoPath === null
+      ? undefined
+      : await readFile(entrada.contextoExecucaoPath, 'utf8').catch(() => {
+        this.onAviso?.('Não foi possível ler o Contexto de Execução. Seguindo sem ele.');
+        return undefined;
+      });
+    return this.executarDialogo(entrada.opcoes, cwd, prompt, onStderrChunk, signal, { developerInstructions });
   }
 
   private async verificarGit(cwd: string, signal?: AbortSignal): Promise<void> {
@@ -212,7 +228,8 @@ export class CodexAdapter implements ToolAdapter {
     cwd: string,
     prompt: string | null,
     onStderrChunk?: (chunk: string) => void,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    execucao: { developerInstructions?: string; args?: string[]; timeoutMs?: number } = {}
   ): Promise<TaskResult> {
     const inicio = Date.now();
     const sandbox = this.modoDePermissaoEfetivo(opcoes);
@@ -291,6 +308,7 @@ export class CodexAdapter implements ToolAdapter {
     const abrirSessao = (): void => {
       pedir('thread/start', {
         cwd, model: opcoes.model, approvalPolicy: 'never', sandbox,
+        ...(execucao.developerInstructions ? { developerInstructions: execucao.developerInstructions } : {}),
         ...(prompt === null ? { ephemeral: true } : {}),
       }, (r) => {
         if (!objeto(r.thread) || !texto(r.thread.id) || !texto(r.model)) {
@@ -367,8 +385,9 @@ export class CodexAdapter implements ToolAdapter {
 
     let filho: RunResult;
     try {
-      filho = await this.runner.run(this.slug, this.buildTaskArgs(), {
+      filho = await this.runner.run(this.slug, execucao.args ?? this.buildTaskArgs(), {
         cwd,
+        timeoutMs: execucao.timeoutMs,
         signal,
         onStderrChunk,
         dialogue: {
