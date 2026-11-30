@@ -141,7 +141,7 @@ class ProcessRunner {
       argumentos = ['/d', '/s', '/c', resolvido, ...args];
     }
 
-    const stdinModo: 'ignore' | 'inherit' = opcoes.stdin ?? 'ignore';
+    const stdinModo = opcoes.dialogue ? 'pipe' : opcoes.stdin ?? 'ignore';
     const stdio: ('ignore' | 'inherit' | 'pipe')[] = [stdinModo, 'pipe', 'pipe'];
 
     const spawnOptions: SpawnOptions = {
@@ -168,9 +168,13 @@ class ProcessRunner {
       let settled = false;
       let sigtermTimer: NodeJS.Timeout | undefined;
       let sigkillTimer: NodeJS.Timeout | undefined;
+      let fecharStdinTimer: NodeJS.Timeout | undefined;
+      let interrupcaoTimer: NodeJS.Timeout | undefined;
       let sigkillDoAborto: NodeJS.Timeout | undefined;
 
       const limparTimers = (): void => {
+        clearTimeout(fecharStdinTimer);
+        clearTimeout(interrupcaoTimer);
         if (sigtermTimer) {
           clearTimeout(sigtermTimer);
         }
@@ -196,6 +200,14 @@ class ProcessRunner {
           return;
         }
         aborted = true;
+        if (opcoes.dialogue?.beforeAbort?.()) {
+          interrupcaoTimer = setTimeout(encerrarAborto, 250);
+        } else {
+          encerrarAborto();
+        }
+      }
+
+      function encerrarAborto(): void {
         child.kill('SIGTERM');
         sigkillDoAborto = setTimeout(() => {
           child.kill('SIGKILL');
@@ -209,7 +221,11 @@ class ProcessRunner {
       child.stderr?.setEncoding('utf-8');
 
       child.stdout?.on('data', (chunk: string) => {
-        stdout += chunk;
+        if (opcoes.dialogue) {
+          opcoes.dialogue.onStdout(chunk);
+        } else {
+          stdout += chunk;
+        }
       });
 
       child.stderr?.on('data', (chunk: string) => {
@@ -255,6 +271,33 @@ class ProcessRunner {
           spawnFailed: false,
         });
       });
+
+      if (opcoes.dialogue && !opcoes.signal?.aborted) {
+        const entrada = child.stdin;
+        entrada?.on('error', () => {});
+        opcoes.dialogue.onStart({
+          write: (texto) => {
+            if (!entrada || entrada.destroyed || entrada.writableEnded) {
+              return false;
+            }
+            entrada.write(texto);
+            return true;
+          },
+          close: () => {
+            if (!entrada || entrada.writableEnded || settled) {
+              return;
+            }
+            entrada.end();
+            fecharStdinTimer = setTimeout(() => {
+              if (!aborted && !settled) {
+                timedOut = true;
+                child.kill('SIGTERM');
+                sigkillTimer = setTimeout(() => child.kill('SIGKILL'), SIGKILL_GRACE_MS);
+              }
+            }, SIGKILL_GRACE_MS);
+          },
+        });
+      }
 
       if (opcoes.signal) {
         if (opcoes.signal.aborted) {

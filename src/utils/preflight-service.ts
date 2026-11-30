@@ -4,12 +4,14 @@ import fs from 'fs-extra';
 import semver from 'semver';
 import type {
   DeclaredCapability,
+  ExecutorToolSlug,
   PreflightContexto,
   PreflightItem,
   PreflightResult,
   PreflightSeveridade,
 } from '../types/executar-tasks.js';
 import type { ToolSlug } from '../types/config.js';
+import type { RunOptions } from '../types/process-runner.js';
 import type { GlobalPath, ToolMapping } from '../types/init.js';
 import type { McpCheckResult, ToolAdapter } from '../types/tool-adapter.js';
 import type { ProcessRunner } from './process-runner.js';
@@ -27,7 +29,7 @@ const SKILL_EXECUTAR_TASK = path.join('executar-task', 'SKILL.md');
  * ERRO: o lote pode funcionar, so nao ha garantia. Versao irreconhecivel por `semver`
  * nao gera aviso algum, porque um formato inesperado nao e evidencia de defasagem.
  */
-const PISO_DE_VERSAO: Partial<Record<ToolSlug, string>> = {
+const PISO_DE_VERSAO: Partial<Record<ExecutorToolSlug, string>> = {
   opencode: '2.0.0',
 };
 
@@ -89,23 +91,45 @@ export class PreflightService {
   /**
    * Roda os grupos A a F e devolve o resultado consolidado.
    */
-  public async run(contexto: PreflightContexto): Promise<PreflightResult> {
+  public async run(
+    contexto: PreflightContexto,
+    processo?: Pick<RunOptions, 'signal' | 'onStderrChunk'>
+  ): Promise<PreflightResult> {
     this.itens = [];
 
     let mapping: ToolMapping | null = null;
-    try {
-      const todas = await this.fileService.loadToolsMapping();
-      mapping =
-        todas.find((m) => m.name === getToolDisplayName(contexto.ferramenta)) ?? null;
-    } catch (erro) {
-      this.add('B', 'tools-mapping', 'AVISO', `nao foi possivel ler tools-mapping.json: ${mensagemDe(erro)}`);
+    if (contexto.ferramenta !== 'codex') {
+      try {
+        const todas = await this.fileService.loadToolsMapping();
+        mapping = todas.find((m) => m.name === getToolDisplayName(contexto.ferramenta)) ?? null;
+      } catch (erro) {
+        this.add('B', 'tools-mapping', 'AVISO', `nao foi possivel ler tools-mapping.json: ${mensagemDe(erro)}`);
+      }
     }
 
     await this.protegido('A', 'grupo-a', () => this.grupoA(contexto));
-    await this.protegido('B', 'grupo-b', () => this.grupoB(contexto, mapping));
-    await this.protegido('C', 'grupo-c', () => this.grupoC(contexto));
+    const { ferramenta } = contexto;
+    if (ferramenta === 'codex') {
+      this.add('B', 'modo-de-permissao', 'OK', `Sandbox solicitada: ${this.adapter.modoDePermissaoEfetivo(contexto.opcoes)}`);
+      if (!this.itens.some((item) => item.severidade === 'ERRO')) {
+        try {
+          if (!this.adapter.verificarPreflight) {
+            throw new Error('Contrato de preflight do Codex indisponível');
+          }
+          await this.adapter.verificarPreflight(contexto, processo);
+          this.add('B', 'codex-app-server', 'OK', 'Procedimento, Git, autenticação e permissões verificados');
+        } catch (erro) {
+          this.add('B', 'codex-app-server', 'ERRO', mensagemDe(erro));
+        }
+      }
+    } else {
+      await this.protegido('B', 'grupo-b', () => this.grupoB(contexto, mapping));
+      await this.protegido('C', 'grupo-c', () => this.grupoC(contexto, ferramenta));
+    }
     await this.protegido('D', 'grupo-d', () => this.grupoD(contexto));
-    await this.protegido('E', 'grupo-e', () => this.grupoE(contexto, mapping));
+    if (contexto.ferramenta !== 'codex') {
+      await this.protegido('E', 'grupo-e', () => this.grupoE(contexto, mapping));
+    }
     await this.protegido('F', 'grupo-f', () => this.grupoF(contexto));
 
     const erros = this.itens.filter((i) => i.severidade === 'ERRO').length;
@@ -153,7 +177,9 @@ export class PreflightService {
       if (ferramenta === 'opencode' && caminho) {
         this.add('A', 'cli-versao', 'AVISO', 'nao foi possivel obter a versao do OpenCode - seguindo sem essa informacao');
       } else {
-        this.add('A', 'cli-versao', 'ERRO', mensagemAusente);
+        this.add('A', 'cli-versao', 'ERRO', ferramenta === 'codex' && caminho
+          ? 'Não foi possível identificar a versão do Codex'
+          : mensagemAusente);
       }
     } else if (abaixoDoPiso(ferramenta, versao)) {
       this.add(
@@ -253,7 +279,7 @@ export class PreflightService {
     );
   }
 
-  private async grupoC(contexto: PreflightContexto): Promise<void> {
+  private async grupoC(contexto: PreflightContexto, ferramenta: ToolSlug): Promise<void> {
     const modo = this.adapter.modoDePermissaoEfetivo(contexto.opcoes);
 
     if (!modo) {
@@ -267,13 +293,13 @@ export class PreflightService {
       this.add('C', 'permissao', 'OK', `modo de permissao efetivo: ${modo}`);
     }
 
-    for (const relativo of CONFIGS_POR_SLUG[contexto.ferramenta]) {
+    for (const relativo of CONFIGS_POR_SLUG[ferramenta]) {
       const arquivo = path.resolve(contexto.projetoDir, relativo);
       if (!(await fs.pathExists(arquivo))) {
         continue;
       }
 
-      const tolerante = CONFIG_TOLERANTE_A_JSONC.has(contexto.ferramenta);
+      const tolerante = CONFIG_TOLERANTE_A_JSONC.has(ferramenta);
 
       let parsed: unknown;
       try {
@@ -364,7 +390,7 @@ export class PreflightService {
    * O ClaudeCode mantem o slug: suas mensagens de preflight estao congeladas em teste
    * desde a task-1, e a introducao de uma segunda ferramenta nao pode altera-las.
    */
-  private nomeNaMensagem(slug: ToolSlug): string {
+  private nomeNaMensagem(slug: ExecutorToolSlug): string {
     return slug === 'claudecode' ? slug : getToolDisplayName(slug);
   }
 
@@ -685,7 +711,7 @@ export class PreflightService {
  * piso declarado para a ferramenta (CT-034). Fonte unica do predicado, consumida pelo
  * preflight e pelo campo `cli_version_abaixo_do_piso` do evento `run_start`.
  */
-export function abaixoDoPiso(slug: ToolSlug, versao: string): boolean {
+export function abaixoDoPiso(slug: ExecutorToolSlug, versao: string): boolean {
   const piso = PISO_DE_VERSAO[slug];
   if (!piso) {
     return false;

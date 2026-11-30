@@ -1,5 +1,5 @@
-import type { ToolSlug } from './config.js';
-import type { EffortLevel, ExecutarTasksOptions } from './executar-tasks.js';
+import type { RunOptions } from './process-runner.js';
+import type { EffortLevel, ExecutarTasksOptions, ExecutorToolSlug, PreflightContexto } from './executar-tasks.js';
 
 export interface ToolCapabilities {
   execucaoNaoInterativa: boolean;
@@ -44,6 +44,8 @@ export interface TaskResult {
   contabilidadeParcial: boolean;
   rawStdout: string;
   rawStderr: string;
+  falhaCertificacao?: string;
+  chamadasMcp?: { servidor: string; ferramenta: string; resultado?: 'sucesso' | 'falha' }[];
   /**
    * CT-049: sinal que encerrou o processo filho, quando houve um. Ausente ou
    * `null` significa saida por codigo. Um filho morto por sinal NUNCA pode ser
@@ -91,10 +93,14 @@ export interface BuildContextPackArgsInput {
 }
 
 export interface ToolAdapter {
-  readonly slug: ToolSlug;
+  readonly slug: ExecutorToolSlug;
   readonly contratoValidado: boolean;
   readonly capacidades: ToolCapabilities;
   readonly modoDeExecucao: string | null;
+  verificarPreflight?(
+    contexto: PreflightContexto,
+    processo?: Pick<RunOptions, 'signal' | 'onStderrChunk'>
+  ): Promise<void>;
   preparar?(): Promise<void>;
 
   buildTaskArgs(entrada: BuildTaskArgsInput): string[];

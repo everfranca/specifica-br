@@ -1,3 +1,14 @@
+export interface ProcessStdio {
+  write(texto: string): boolean;
+  close(): void;
+}
+
+export interface ProcessDialogue {
+  onStart(stdio: ProcessStdio): void;
+  onStdout(chunk: string): void;
+  beforeAbort?(): boolean;
+}
+
 /**
  * Tipos de invocacao de processo filho consumidos pelas tasks 5, 7 e 8.
  *
@@ -20,6 +31,7 @@ export interface RunOptions {
   env?: NodeJS.ProcessEnv;
   /** Modo do stdin do filho. Default `'ignore'` (fixado pela techspec em CT-022). */
   stdin?: 'ignore' | 'inherit';
+  dialogue?: ProcessDialogue;
   /**
    * Recebe cada pedaco de `stderr` assim que chega. Existe para a task-6 anexar
    * o `stderr` do filho a `run_<RUN_ID>.stderr` (CT-012) sem que o

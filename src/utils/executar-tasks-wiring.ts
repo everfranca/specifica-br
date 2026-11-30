@@ -1,12 +1,11 @@
-import type { ToolSlug } from '../types/config.js';
-import type { ContextInjection } from '../types/executar-tasks.js';
+import type { ContextInjection, ExecutorToolSlug } from '../types/executar-tasks.js';
 import type { ToolAdapter } from '../types/tool-adapter.js';
 import { OpenCodeExecutorConfigService } from './opencode-executor-config.js';
 import type { RunnerExecutorConfig } from './task-runner.js';
 import { getAdapter } from './tool-adapters/tool-registry.js';
 
 export interface MontarAdapterInput {
-  ferramenta: ToolSlug;
+  ferramenta: ExecutorToolSlug;
   home: string;
   /** Canal dos avisos nominais do adapter (RF-007, RF-009). */
   onAviso: (mensagem: string) => void;
