@@ -27,7 +27,7 @@ afterEach(async () => {
   await fs.remove(dirTemp);
 });
 
-test('init --local sem --templates nao cria specs/templates e instala comandos e skills', async () => {
+test('init --local sem --templates nao cria specs/templates e instala apenas as 9 skills', async () => {
   const mappings = await fileService.loadToolsMapping();
   const claude = mappings.filter((m) => m.name === 'ClaudeCode');
 
@@ -39,19 +39,15 @@ test('init --local sem --templates nao cria specs/templates e instala comandos e
     'specs/templates nao deveria ser criado sem a flag --templates'
   );
 
-  const comandos = readdirSync(path.join(dirTemp, '.claude', 'commands')).sort();
-  assert.deepEqual(comandos, [
-    'executar-task.md',
-    'gerar-contexto.md',
-    'gerar-prd.md',
-    'gerar-tasks.md',
-    'gerar-techspec.md',
-    'gerar-visao.md',
-    'realizar-codereview.md'
-  ]);
+  assert.equal(
+    fs.pathExistsSync(path.join(dirTemp, '.claude', 'commands')),
+    false,
+    'nenhum diretorio de comandos deveria ser criado'
+  );
 
   const skills = readdirSync(path.join(dirTemp, '.claude', 'skills')).sort();
   assert.deepEqual(skills, [
+    'executar-task',
     'gerar-contexto',
     'gerar-prd',
     'gerar-tasks',
@@ -120,7 +116,24 @@ test('install do Codex instala apenas skills, sem diretorio de comandos', async 
 
   const targets = fileService.resolveTargets(codex, 'local', false);
 
-  assert.equal(targets.filter((t) => t.kind === 'commands').length, 0);
-  assert.equal(targets.filter((t) => t.kind === 'skills').length, 1);
+  assert.deepEqual(targets.map((t) => t.kind), ['skills']);
   assert.equal(targets[0].dir, path.join(dirTemp, '.agents/skills/'));
+});
+
+test('varredura de artefatos do projeto considera apenas skills', async () => {
+  const mappings = await fileService.loadToolsMapping();
+
+  await fs.ensureDir(path.join(dirTemp, '.claude', 'skills', 'gerar-prd'));
+  await fs.ensureDir(path.join(dirTemp, '.claude', 'commands'));
+  await fs.writeFile(
+    path.join(dirTemp, '.claude', 'commands', 'gerar-prd.md'),
+    '# comando legado',
+    'utf-8'
+  );
+
+  const artefatos = await fileService.scanProjectArtifacts(mappings);
+
+  assert.equal(artefatos.length, 1);
+  assert.equal(path.resolve(artefatos[0].dir), path.resolve(dirTemp, '.claude', 'skills'));
+  assert.deepEqual(artefatos[0].entries, ['gerar-prd']);
 });

@@ -122,9 +122,9 @@ async function executar(
     );
   }
 
-  // 5. Resolucao da ferramenta (RF-011). Sempre gravada pelo resolver.
-  // O `painter` e criado aqui, antes do layout, porque a deteccao de ferramenta
-  // ja fala com o usuario e toda saida do comando passa pela paleta (RF-013).
+  // 5. Resolucao da ferramenta (RF-003.2). Sempre gravada pelo resolver.
+  // O `painter` e criado aqui, antes do layout, porque a resolucao da ferramenta
+  // pode falar com o usuario e toda saida do comando passa pela paleta (RF-013).
   const painter = createPainter(detectLevel());
   const emitirInfo = (texto: string): void => {
     process.stdout.write(`${status('info', texto, painter)}\n`);
@@ -146,7 +146,6 @@ async function executar(
   const fileService = new FileService();
   const toolResolver = new ToolResolver(
     configService,
-    fileService,
     undefined,
     undefined,
     emitirInfo
@@ -155,13 +154,13 @@ async function executar(
   try {
     ferramenta = validadas.tool === 'codex'
       ? 'codex'
-      : await toolResolver.resolve(identidade.nome, validadas.tool || undefined, process.cwd());
+      : await toolResolver.resolve(identidade.nome, validadas.tool || undefined);
   } catch (erro) {
     throw new AbortoExecucao((erro as Error).message);
   }
   if (!ferramenta) {
     throw new AbortoExecucao(
-      'nenhuma ferramenta registrada para este projeto e a deteccao foi inconclusiva. Informe --tool'
+      'nenhuma ferramenta registrada para este projeto. Informe --tool ou registre com: specifica-br config ferramenta <slug>'
     );
   }
 

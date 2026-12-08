@@ -1333,7 +1333,9 @@ test('o repasse de --max-budget-usd a CLI segue a capacidade tetoDeCustoNativo',
     contextoExecucaoConteudo: null,
   };
 
-  const argsClaude = getAdapter('claudecode').buildTaskArgs(entrada as never);
+  const adapterClaude = getAdapter('claudecode');
+  await adapterClaude.preparar?.();
+  const argsClaude = adapterClaude.buildTaskArgs(entrada as never);
   assert.equal(getCapabilities('claudecode').tetoDeCustoNativo, true);
   assert.equal(argsClaude.includes('--max-budget-usd'), true);
   assert.equal(argsClaude[argsClaude.indexOf('--max-budget-usd') + 1], '2');

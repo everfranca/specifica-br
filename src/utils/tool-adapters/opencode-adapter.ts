@@ -1,4 +1,3 @@
-import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import type { EffortLevel, ExecutarTasksOptions } from '../../types/executar-tasks.js';
@@ -14,8 +13,7 @@ import type {
 import type { ToolSlug } from '../../types/config.js';
 import { OPENCODE_AGENTE_EXECUTOR } from '../../types/executar-tasks.js';
 import { OpenCodeExecutorConfigService } from '../opencode-executor-config.js';
-import { resolverTemplateDoComando } from '../opencode-command-template.js';
-import type { TemplateResolvido } from '../opencode-command-template.js';
+import { lerCorpoDeExecucao } from '../corpo-execucao.js';
 import { ProcessRunner, processRunner } from '../process-runner.js';
 import { detectRateLimit } from './rate-limit.js';
 import { escaparRegExp, numeroOuZero } from './parse-helpers.js';
@@ -133,9 +131,7 @@ function lerEvento(linha: string): EventoOpenCode | null {
  * `CLAUDE_CODE_PROMPT_CACHE_TTL` nunca e definida, lida ou repassada aqui (RNF-007).
  */
 export interface OpenCodeAdapterOrigens {
-  projetoDir?: string;
-  home?: string;
-  resolvedorDeTemplate?: (projetoDir: string, home: string) => Promise<TemplateResolvido | null>;
+  leitorDeCorpo?: (pacotePath?: string) => Promise<string>;
 }
 
 export class OpenCodeAdapter implements ToolAdapter {
@@ -148,14 +144,9 @@ export class OpenCodeAdapter implements ToolAdapter {
   private varianteDesabilitada = false;
   private reexecutouPorVariante = false;
   private modeloEmUso = '';
-  private corpoDoTemplate: string | null = null;
+  private corpoDeExecucao: string | null = null;
   private arquivoDaTaskCorrente = '';
-  private readonly projetoDir: string;
-  private readonly home: string;
-  private readonly resolvedorDeTemplate: (
-    projetoDir: string,
-    home: string
-  ) => Promise<TemplateResolvido | null>;
+  private readonly leitorDeCorpo: (pacotePath?: string) => Promise<string>;
 
   constructor(
     private readonly runner: ProcessRunner = processRunner,
@@ -163,19 +154,11 @@ export class OpenCodeAdapter implements ToolAdapter {
     private readonly onAviso: (mensagem: string) => void = () => undefined,
     origens: OpenCodeAdapterOrigens = {}
   ) {
-    this.projetoDir = origens.projetoDir ?? process.cwd();
-    this.home = origens.home ?? os.homedir();
-    this.resolvedorDeTemplate = origens.resolvedorDeTemplate ?? resolverTemplateDoComando;
+    this.leitorDeCorpo = origens.leitorDeCorpo ?? lerCorpoDeExecucao;
   }
 
   public async preparar(): Promise<void> {
-    const resolvido = await this.resolvedorDeTemplate(this.projetoDir, this.home);
-
-    if (resolvido === null) {
-      throw new Error('nao foi possivel ler o template do comando executar-task para OpenCode');
-    }
-
-    this.corpoDoTemplate = resolvido.corpo;
+    this.corpoDeExecucao = await this.leitorDeCorpo();
   }
 
   /** Emite um aviso nominal no maximo uma vez por execucao. */
@@ -221,9 +204,9 @@ export class OpenCodeAdapter implements ToolAdapter {
   public buildTaskArgs(entrada: BuildTaskArgsInput): string[] {
     const { taskPath, opcoes, contextoExecucaoConteudo } = entrada;
 
-    if (this.corpoDoTemplate === null) {
+    if (this.corpoDeExecucao === null) {
       throw new Error(
-        'template do comando executar-task nao carregado - preparar() precisa ser executado antes do lote'
+        'corpo de execucao nao carregado - preparar() precisa ser executado antes do lote'
       );
     }
 
@@ -239,7 +222,7 @@ export class OpenCodeAdapter implements ToolAdapter {
       '--auto',
     ];
 
-    const partes: string[] = [this.corpoDoTemplate, taskPath];
+    const partes: string[] = [this.corpoDeExecucao, taskPath];
 
     if (contextoExecucaoConteudo !== null && contextoExecucaoConteudo !== '') {
       partes.push(contextoExecucaoConteudo);

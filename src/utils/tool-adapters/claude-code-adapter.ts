@@ -12,6 +12,7 @@ import type {
   ToolCapabilities,
 } from '../../types/tool-adapter.js';
 import type { ToolSlug } from '../../types/config.js';
+import { lerCorpoDeExecucao } from '../corpo-execucao.js';
 import { ProcessRunner, processRunner } from '../process-runner.js';
 import { escaparRegExp, numeroOuZero } from './parse-helpers.js';
 import { detectRateLimit } from './rate-limit.js';
@@ -61,7 +62,13 @@ export class ClaudeCodeAdapter implements ToolAdapter {
   public readonly capacidades: ToolCapabilities = CAPACIDADES_CLAUDECODE;
   public readonly modoDeExecucao: string | null = null;
 
+  private corpoDeExecucao: string | null = null;
+
   constructor(private readonly runner: ProcessRunner = processRunner) {}
+
+  public async preparar(): Promise<void> {
+    this.corpoDeExecucao = await lerCorpoDeExecucao();
+  }
 
   /**
    * Modo de permissao efetivo de CT-020: `--permission-mode` informado vence; senao
@@ -90,9 +97,13 @@ export class ClaudeCodeAdapter implements ToolAdapter {
   public buildTaskArgs(entrada: BuildTaskArgsInput): string[] {
     const { taskPath, opcoes, extraDirs, contextoExecucaoPath } = entrada;
 
+    if (this.corpoDeExecucao === null) {
+      throw new Error('corpo de execucao nao carregado - preparar() precisa ser executado antes do lote');
+    }
+
     const args: string[] = [
       '-p',
-      `/executar-task ${taskPath}`,
+      `${this.corpoDeExecucao}\n\n${taskPath}`,
       '--output-format',
       'json',
       '--model',

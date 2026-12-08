@@ -2,7 +2,7 @@ export type GlobalBase = 'home' | 'config';
 
 export type InstallScope = 'global' | 'local';
 
-export type TargetKind = 'commands' | 'skills' | 'templates';
+export type TargetKind = 'skills' | 'templates';
 
 export interface GlobalPath {
   base: GlobalBase;
@@ -11,12 +11,9 @@ export interface GlobalPath {
 
 export interface ToolMapping {
   name: string;
-  commands?: string;
-  legacyCommands?: string;
   skills?: string;
   templates?: string;
   global?: {
-    commands?: GlobalPath;
     skills?: GlobalPath;
   };
 }

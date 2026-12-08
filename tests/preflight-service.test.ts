@@ -214,49 +214,30 @@ test('Grupo E extrai nome e tipo da secao 9 no formato de CT-014', async () => {
   assert.ok(resultado.itens.some((i) => i.item === 'mcp:context7'));
 });
 
-test('Grupo B aceita o comando instalado apenas no escopo global', async () => {
+test('Grupo B verifica o Corpo de Execucao Empacotado, independente de comando instalado', async () => {
   await cenarioFeliz();
   await fs.remove(path.join(projetoDir, '.claude', 'commands'));
-  await fs.ensureDir(path.join(homeDir, '.claude', 'commands'));
-  await fs.writeFile(path.join(homeDir, '.claude', 'commands', 'executar-task.md'), '# comando');
 
   const runner = fakeRunner({ claude: '/usr/bin/claude' });
   const resultado = await servico(runner, fakeAdapter(), fakeFileService()).run(contexto());
 
-  assert.ok(
-    resultado.itens.some((i) => i.item === 'comando-executar-task' && i.severidade === 'OK')
-  );
-});
-
-test('Grupo B aceita executar-task como skill quando o comando nao existe', async () => {
-  await cenarioFeliz();
-  await fs.remove(path.join(projetoDir, '.claude', 'commands'));
-  await fs.ensureDir(path.join(projetoDir, '.claude', 'skills', 'executar-task'));
-  await fs.writeFile(path.join(projetoDir, '.claude', 'skills', 'executar-task', 'SKILL.md'), '# skill');
-
-  const runner = fakeRunner({ claude: '/usr/bin/claude' });
-  const resultado = await servico(runner, fakeAdapter(), fakeFileService()).run(contexto());
-
-  const item = resultado.itens.find((i) => i.item === 'comando-executar-task');
+  const item = resultado.itens.find((i) => i.item === 'corpo-execucao');
+  assert.strictEqual(item?.grupo, 'B');
   assert.strictEqual(item?.severidade, 'OK');
-  assert.ok(
-    item?.mensagem.includes('disponivel via skill') && item.mensagem.includes('executar-task'),
-    `mensagem deveria citar a skill: ${item?.mensagem}`
-  );
+  assert.strictEqual(item?.mensagem, 'Corpo de Execucao Empacotado legivel no pacote');
 });
 
-test('Grupo B aceita executar-task como skill apenas no escopo global', async () => {
+test('Grupo B marca ERRO nominal quando o Corpo de Execucao Empacotado nao esta no pacote', async () => {
   await cenarioFeliz();
-  await fs.remove(path.join(projetoDir, '.claude', 'commands'));
-  await fs.ensureDir(path.join(homeDir, '.claude', 'skills', 'executar-task'));
-  await fs.writeFile(path.join(homeDir, '.claude', 'skills', 'executar-task', 'SKILL.md'), '# skill');
 
-  const runner = fakeRunner({ claude: '/usr/bin/claude' });
-  const resultado = await servico(runner, fakeAdapter(), fakeFileService()).run(contexto());
+  const resultado = await semPacote(() =>
+    servico(fakeRunner({ claude: '/c' }), fakeAdapter(), fakeFileService()).run(contexto())
+  );
 
+  const erro = itemErro(resultado, (i) => i.item === 'corpo-execucao');
   assert.strictEqual(
-    resultado.itens.find((i) => i.item === 'comando-executar-task')?.severidade,
-    'OK'
+    erro?.mensagem,
+    'Corpo de Execucao Empacotado (boilerplate/skills/executar-task/SKILL.md) ausente, vazio ou ilegivel. Reinstale o pacote specifica-br.'
   );
 });
 
@@ -401,19 +382,16 @@ test('Grupo A nao verifica jq, bc nem column', async () => {
   }
 });
 
-test('Grupo B marca ERRO com a mensagem nominal quando executar-task nao esta instalado', async () => {
+test('Grupo B marca ERRO com a mensagem nominal quando o procedimento empacotado falta', async () => {
   await cenarioFeliz();
-  await fs.remove(path.join(projetoDir, '.claude', 'commands'));
-  const resultado = await servico(
-    fakeRunner({ claude: '/c' }),
-    fakeAdapter(),
-    fakeFileService()
-  ).run(contexto());
+  const resultado = await semPacote(() =>
+    servico(fakeRunner({ claude: '/c' }), fakeAdapter(), fakeFileService()).run(contexto())
+  );
 
-  const erro = itemErro(resultado, (i) => i.item === 'comando-executar-task');
+  const erro = itemErro(resultado, (i) => i.item === 'corpo-execucao');
   assert.strictEqual(
     erro?.mensagem,
-    'comando executar-task nao instalado para claudecode. Rode: specifica-br init'
+    'Corpo de Execucao Empacotado (boilerplate/skills/executar-task/SKILL.md) ausente, vazio ou ilegivel. Reinstale o pacote specifica-br.'
   );
 });
 
@@ -709,9 +687,9 @@ test('preflight do claudecode congela identificadores, severidades e mensagens',
     { grupo: 'A', item: 'cli-versao', severidade: 'OK', mensagem: 'claude 2.1.0 (Claude Code) em /usr/bin/claude' },
     {
       grupo: 'B',
-      item: 'comando-executar-task',
+      item: 'corpo-execucao',
       severidade: 'OK',
-      mensagem: 'comando executar-task instalado: <RAIZ>/projeto/.claude/commands/executar-task.md',
+      mensagem: 'Corpo de Execucao Empacotado legivel no pacote',
     },
     { grupo: 'C', item: 'permissao', severidade: 'OK', mensagem: 'modo de permissao efetivo: bypassPermissions' },
     {
@@ -809,7 +787,7 @@ test('OpenCode: caminho feliz nao produz ERRO e traz os itens novos', async () =
   assert.strictEqual(resultado.temErro, false);
   assert.strictEqual(item(resultado, 'cli-opencode')?.severidade, 'OK');
   assert.strictEqual(item(resultado, 'cli-versao')?.severidade, 'OK');
-  assert.strictEqual(item(resultado, 'comando-executar-task')?.severidade, 'OK');
+  assert.strictEqual(item(resultado, 'corpo-execucao')?.severidade, 'OK');
   assert.strictEqual(item(resultado, 'arquivo-apoio')?.severidade, 'OK');
 });
 
@@ -932,82 +910,18 @@ test('OpenCode: versao vazia com executavel ausente permanece ERRO', async () =>
   assert.strictEqual(resultado.temErro, true);
 });
 
-test('OpenCode: comando ausente nas tres fontes e ERRO nominal antes de qualquer token', async () => {
-  await cenarioFelizOpenCode();
-  await fs.remove(path.join(projetoDir, '.opencode', 'command', 'executar-task.md'));
-
-  const anterior = process.env.XDG_CONFIG_HOME;
-  process.env.XDG_CONFIG_HOME = path.join(raiz, 'xdg-vazio');
-  try {
-    const resultado = await semPacote(() => servicoOpenCode().run(contextoOpenCode()));
-    const erro = item(resultado, 'comando-executar-task');
-
-    assert.strictEqual(erro?.severidade, 'ERRO');
-    assert.strictEqual(
-      erro?.mensagem,
-      'comando executar-task nao instalado para OpenCode. Rode: specifica-br init'
-    );
-    assert.strictEqual(resultado.temErro, true);
-  } finally {
-    if (anterior === undefined) {
-      delete process.env.XDG_CONFIG_HOME;
-    } else {
-      process.env.XDG_CONFIG_HOME = anterior;
-    }
-  }
-});
-
-test('OpenCode: template no projeto e o resolvido, sem aviso de marcadores', async () => {
+test('OpenCode: Corpo de Execucao Empacotado ausente e ERRO nominal antes de qualquer token', async () => {
   await cenarioFelizOpenCode();
 
-  const resultado = await servicoOpenCode().run(contextoOpenCode());
-  const comando = item(resultado, 'comando-executar-task');
+  const resultado = await semPacote(() => servicoOpenCode().run(contextoOpenCode()));
+  const erro = item(resultado, 'corpo-execucao');
 
-  assert.strictEqual(comando?.severidade, 'OK');
-  assert.ok(comando?.mensagem.includes(path.join(projetoDir, '.opencode', 'command', 'executar-task.md')));
-  assert.strictEqual(item(resultado, 'comando-executar-task-marcadores'), undefined);
-});
-
-test('OpenCode: template apenas no pacote resolve como OK', async () => {
-  await cenarioFelizOpenCode();
-  await fs.remove(path.join(projetoDir, '.opencode', 'command', 'executar-task.md'));
-
-  const anterior = process.env.XDG_CONFIG_HOME;
-  process.env.XDG_CONFIG_HOME = path.join(raiz, 'xdg-vazio');
-  try {
-    const resultado = await servicoOpenCode().run(contextoOpenCode());
-    const comando = item(resultado, 'comando-executar-task');
-
-    assert.strictEqual(comando?.severidade, 'OK');
-    assert.ok(comando?.mensagem.includes('executar-task.md'));
-  } finally {
-    if (anterior === undefined) {
-      delete process.env.XDG_CONFIG_HOME;
-    } else {
-      process.env.XDG_CONFIG_HOME = anterior;
-    }
-  }
-});
-
-test('OpenCode: marcadores no template geram exatamente um aviso nominal', async () => {
-  await cenarioFelizOpenCode();
-  await fs.writeFile(
-    path.join(projetoDir, '.opencode', 'command', 'executar-task.md'),
-    '---\ndescription: t\n---\n\nExecute $ARGUMENTS agora.'
-  );
-
-  const resultado = await servicoOpenCode().run(contextoOpenCode());
-  const avisos = resultado.itens.filter(
-    (i) => i.item === 'comando-executar-task-marcadores' && i.severidade === 'AVISO'
-  );
-
-  assert.strictEqual(avisos.length, 1);
+  assert.strictEqual(erro?.severidade, 'ERRO');
   assert.strictEqual(
-    avisos[0]?.mensagem,
-    'o comando executar-task instalado usa marcadores nao expandidos na execucao em lote - serao entregues literalmente ao modelo'
+    erro?.mensagem,
+    'Corpo de Execucao Empacotado (boilerplate/skills/executar-task/SKILL.md) ausente, vazio ou ilegivel. Reinstale o pacote specifica-br.'
   );
-  assert.strictEqual(item(resultado, 'comando-executar-task')?.severidade, 'OK');
-  assert.strictEqual(resultado.temErro, false);
+  assert.strictEqual(resultado.temErro, true);
 });
 
 test('OpenCode: opencode.json que nem o JSONC salva e ERRO nominal', async () => {
@@ -1119,53 +1033,17 @@ test('ClaudeCode nao ganha piso de versao: uma versao baixa continua OK', async 
   assert.strictEqual(item(resultado, 'cli-versao')?.severidade, 'OK');
 });
 
-test('OpenCode: o comando global e procurado na base config, e nao no home', async () => {
-  await cenarioFelizOpenCode();
-  await fs.remove(path.join(projetoDir, '.opencode', 'command', 'executar-task.md'));
-  const configDir = path.join(raiz, 'xdg-config');
-  await fs.ensureDir(path.join(configDir, 'opencode', 'command'));
-  await fs.writeFile(path.join(configDir, 'opencode', 'command', 'executar-task.md'), '# comando');
+/** Caminho do Corpo de Execucao Empacotado no modulo compilado, unica fonte fora do projeto. */
+const PACOTE_TEMPLATE = path.join(
+  process.cwd(),
+  'dist',
+  'boilerplate',
+  'skills',
+  'executar-task',
+  'SKILL.md'
+);
 
-  const anterior = process.env.XDG_CONFIG_HOME;
-  process.env.XDG_CONFIG_HOME = configDir;
-  try {
-    const resultado = await servicoOpenCode().run(contextoOpenCode());
-
-    assert.strictEqual(item(resultado, 'comando-executar-task')?.severidade, 'OK');
-  } finally {
-    if (anterior === undefined) {
-      delete process.env.XDG_CONFIG_HOME;
-    } else {
-      process.env.XDG_CONFIG_HOME = anterior;
-    }
-  }
-});
-
-test('OpenCode: o comando no home nao e fonte de CT-053 - vale o pacote', async () => {
-  await cenarioFelizOpenCode();
-  await fs.remove(path.join(projetoDir, '.opencode', 'command', 'executar-task.md'));
-  await fs.ensureDir(path.join(homeDir, 'opencode', 'command'));
-  await fs.writeFile(path.join(homeDir, 'opencode', 'command', 'executar-task.md'), '# comando');
-
-  const anterior = process.env.XDG_CONFIG_HOME;
-  process.env.XDG_CONFIG_HOME = path.join(raiz, 'xdg-vazio');
-  try {
-    const resultado = await servicoOpenCode().run(contextoOpenCode());
-
-    assert.strictEqual(item(resultado, 'comando-executar-task')?.severidade, 'OK');
-  } finally {
-    if (anterior === undefined) {
-      delete process.env.XDG_CONFIG_HOME;
-    } else {
-      process.env.XDG_CONFIG_HOME = anterior;
-    }
-  }
-});
-
-/** Caminho do template do pacote no modulo compilado, unica fonte fora de projeto e global. */
-const PACOTE_TEMPLATE = path.join(process.cwd(), 'dist', 'boilerplate', 'commands', 'executar-task.md');
-
-/** Executa com o template do pacote temporariamente oculto, para simular ausencia nas tres fontes. */
+/** Executa com o Corpo de Execucao Empacotado temporariamente oculto, para simular ausencia. */
 async function semPacote<T>(fn: () => Promise<T>): Promise<T> {
   const backup = `${PACOTE_TEMPLATE}.bak-test`;
   const existia = await fs.pathExists(PACOTE_TEMPLATE);

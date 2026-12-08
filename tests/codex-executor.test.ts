@@ -54,7 +54,7 @@ async function preparar(t: TestContext, cenario = 'sucesso', contextoPorPadrao =
     await symlink(path.resolve(RAIZ, '../node_modules'), path.join(pacote, 'node_modules'), 'dir');
     cli = path.join(pacote, 'dist', 'index.js');
     if (cenario === 'procedimento') {
-      await rm(path.join(pacote, 'dist/boilerplate/commands/executar-task.md'));
+      await rm(path.join(pacote, 'dist/boilerplate/skills/executar-task/SKILL.md'));
     }
   }
   const env = {

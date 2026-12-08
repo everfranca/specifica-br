@@ -207,3 +207,98 @@ test('setHeaderStyle com valor fora das tres formas lanca erro de validacao', as
   await assert.rejects(servico.setHeaderStyle('xpto' as never));
 });
 
+test('load sem o marcador de limpeza devolve false', async () => {
+  const servico = novoServico();
+  await escreverConfig(
+    servico,
+    JSON.stringify({ version: 1, layout: 'coluna', cabecalho: 'painel', projetos: {} })
+  );
+
+  assert.strictEqual(await servico.getLimpezaComandosLegadosRespondida(), false);
+  assert.strictEqual((await servico.load()).limpezaComandosLegadosRespondida, undefined);
+});
+
+test('load sem arquivo devolve false para o marcador de limpeza', async () => {
+  const servico = novoServico();
+  assert.strictEqual(await servico.getLimpezaComandosLegadosRespondida(), false);
+});
+
+test('load com marcador nao booleano devolve false', async () => {
+  const servico = novoServico();
+  await escreverConfig(
+    servico,
+    JSON.stringify({
+      version: 1,
+      layout: 'coluna',
+      cabecalho: 'painel',
+      limpezaComandosLegadosRespondida: 'sim',
+      projetos: {},
+    })
+  );
+
+  assert.strictEqual(await servico.getLimpezaComandosLegadosRespondida(), false);
+  assert.strictEqual((await servico.load()).limpezaComandosLegadosRespondida, undefined);
+});
+
+test('load com marcador true devolve true', async () => {
+  const servico = novoServico();
+  await escreverConfig(
+    servico,
+    JSON.stringify({
+      version: 1,
+      layout: 'coluna',
+      cabecalho: 'painel',
+      limpezaComandosLegadosRespondida: true,
+      projetos: {},
+    })
+  );
+
+  assert.strictEqual(await servico.getLimpezaComandosLegadosRespondida(), true);
+});
+
+test('setLayout, setHeaderStyle e setProjectTool preservam o marcador true', async () => {
+  const servico = novoServico();
+  await servico.setLimpezaComandosLegadosRespondida();
+
+  await servico.setLayout('moldura');
+  assert.strictEqual(await novoServico().getLimpezaComandosLegadosRespondida(), true);
+
+  await servico.setHeaderStyle('compacto');
+  assert.strictEqual(await novoServico().getLimpezaComandosLegadosRespondida(), true);
+
+  await servico.setProjectTool('projeto-a', 'cursor');
+  assert.strictEqual(await novoServico().getLimpezaComandosLegadosRespondida(), true);
+});
+
+test('setLimpezaComandosLegadosRespondida grava true preservando layout, cabecalho e projetos', async () => {
+  const servico = novoServico();
+  await servico.setLayout('lote');
+  await servico.setHeaderStyle('regua');
+  await servico.setProjectTool('projeto-a', 'kiro');
+
+  await servico.setLimpezaComandosLegadosRespondida();
+
+  const config = await novoServico().load();
+  assert.strictEqual(config.version, 1);
+  assert.strictEqual(config.limpezaComandosLegadosRespondida, true);
+  assert.strictEqual(config.layout, 'lote');
+  assert.strictEqual(config.cabecalho, 'regua');
+  assert.strictEqual(config.projetos?.['projeto-a']?.ferramenta, 'kiro');
+});
+
+test('setLimpezaComandosLegadosRespondida sem permissao de escrita lanca a mensagem nominal', async () => {
+  const servico = novoServico();
+  const baseDir = path.join(tmpHome, '.specifica-br');
+  await fs.ensureDir(baseDir);
+  await fs.chmod(baseDir, 0o500);
+
+  try {
+    await assert.rejects(servico.setLimpezaComandosLegadosRespondida(), {
+      message: 'sem permissao de escrita em ~/.specifica-br/config.json',
+    });
+  } finally {
+    await fs.chmod(baseDir, 0o700);
+  }
+});
+
+

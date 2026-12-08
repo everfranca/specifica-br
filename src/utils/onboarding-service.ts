@@ -19,7 +19,7 @@ class OnboardingService {
       }
 
       showInfoMessage(
-        'Nenhuma instalação do specifica-br foi encontrada. O comando "specifica-br init" é obrigatório após instalar o pacote: ele instala os comandos e skills SDD no diretório da sua ferramenta de IA.'
+        'Nenhuma instalação do specifica-br foi encontrada. O comando "specifica-br init" é obrigatório após instalar o pacote: ele instala as skills SDD no diretório da sua ferramenta de IA.'
       );
 
       if (!this.podePerguntar()) {

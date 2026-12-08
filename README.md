@@ -33,11 +33,16 @@ Para instalar o Specifica-BR como uma ferramenta CLI global:
 npm install -g specifica-br
 ```
 
+> **Breaking change da versão 2.0:** a camada de comandos customizados foi removida; a
+> distribuição do fluxo SDD é exclusiva por skills. Migração da série 1.x: atualize o
+> pacote, execute `specifica-br init` global e aceite a limpeza dos comandos legados
+> oferecida na primeira execução (ver `specifica-br init` abaixo).
+
 ## Comandos Básicos
 
 ### `specifica-br init`
 
-Instala os comandos e skills SDD no **diretório global** da ferramenta de IA. Os templates ficam embutidos nas próprias skills (em `assets/`).
+Instala as skills SDD no **diretório global** da ferramenta de IA. Os templates ficam embutidos nas próprias skills (em `assets/`).
 
 ```bash
 specifica-br init                     # instalação global (padrão)
@@ -47,16 +52,17 @@ specifica-br init --local --templates # além disso, copia os templates para spe
 
 **O que faz:**
 - Permite selecionar **uma ou mais** ferramentas de IA (OpenCode, ClaudeCode, Cursor, Gemini CLI, Kiro, Codex)
-- Instala os 7 comandos e as 8 skills no diretório global de cada ferramenta — basta rodar uma vez por máquina, e eles ficam disponíveis em todos os projetos
+- Instala **exclusivamente as 9 skills** no diretório de skills de cada ferramenta — basta rodar uma vez por máquina, e elas ficam disponíveis em todos os projetos
 - Os templates vivem dentro das skills; com `--templates`, os 7 templates também são copiados para `specs/templates/` **no projeto** (customização e versionamento por override)
-- Detecta instalações antigas dentro do projeto (`.claude/commands/`, `.opencode/command/`, `.agents/skills/`, etc.) e oferece removê-las, evitando comandos duplicados
+- Na primeira execução global, detecta os **comandos legados da série 1.x** nos diretórios globais e oferece removê-los com uma única pergunta; a resposta vale para a máquina inteira e a pergunta não é repetida
+- Detecta instalações antigas de skills do specifica-br dentro do projeto (`.agents/skills/`, `.claude/skills/`, etc.) e oferece removê-las, evitando duplicatas
 - Exibe informações sobre o workflow SDD
 
 **Opções:**
 
 | Opção | Descrição |
 |:---|:---|
-| `--local` | Instala comandos e skills dentro do projeto atual, em vez do diretório global. Reproduz o comportamento das versões anteriores. |
+| `--local` | Instala as skills dentro do projeto atual, em vez do diretório global. |
 | `--templates` | Copia também os 7 templates para `specs/templates/` do projeto. Projetos legados com o diretório commitado continuam funcionando: o template do projeto sempre prevalece sobre o da skill. |
 
 **Exemplo de uso:**
@@ -70,11 +76,10 @@ Selecione as ferramentas de IA (espaço para marcar, enter para confirmar):
 ◯   Gemini CLI
 ◯   Kiro
 ◯   OpenCode
+◯   Codex
 
 ℹ Instalação global — os seguintes diretórios serão criados:
 
-  Comandos:
-    • ~/.claude/commands/ (ClaudeCode)
   Skills:
     • ~/.claude/skills/ (ClaudeCode)
 
@@ -83,9 +88,22 @@ Selecione as ferramentas de IA (espaço para marcar, enter para confirmar):
 
 [?] Deseja continuar? Yes
 
+ℹ Comandos legados do specifica-br encontrados nos diretórios globais:
+
+  ~/.claude/commands (7 arquivo(s))
+    gerar-prd.md
+    gerar-techspec.md
+    gerar-tasks.md
+    executar-task.md
+    gerar-contexto.md
+    gerar-visao.md
+    realizar-codereview.md
+
+[?] Remover os comandos legados do specifica-br dos diretórios globais? Yes
+
 ℹ Instalação antiga do specifica-br encontrada neste projeto:
 
-  .claude/commands (7 item(ns))
+  .agents/skills (9 item(ns))
 
 [?] Remover a instalação antiga do projeto? Yes
 
@@ -95,9 +113,9 @@ Selecione as ferramentas de IA (espaço para marcar, enter para confirmar):
 > Ao marcar Gemini CLI, OpenCode e/ou Codex juntos, as skills são gravadas uma única vez:
 > as ferramentas compartilham `~/.agents/skills/`.
 
-> Os dispatchers de comando são artefatos derivados: `npm run build` os regenera a partir do
-> `SKILL.md` de cada skill (fonte única) e falha se o arquivo commitado divergir. Nunca edite
-> `src/assets/boilerplate/commands/<nome>.md` à mão — altere a skill correspondente.
+> A pergunta de limpeza dos comandos legados só ocorre na primeira execução global em que
+> exista ao menos um comando legado: respondida (sim ou não), a pergunta não é repetida
+> na máquina. O modo `--local` nunca pergunta e nunca acessa diretórios globais.
 
 ### `specifica-br help`
 
@@ -128,15 +146,15 @@ specifica-br help --completo
 
 **Workflow SDD:**
 
-1. **Inicialização:** Cria estrutura de diretórios e templates
-2. **Definição do Contexto:** Escolha baseada no tipo de projeto
-   - **Projeto Novo (Green Field):** Use `/gerar-visao` - Define Fundação (Contexto + Stack) - Role: Product Manager + Tech Lead - Foco: Visão macro
-   - **Projeto em Desenvolvimento (Brown Field):** Use `/gerar-contexto` - Analisa código e INFERE (Contexto + Stack) - Role: Engenheiro Senior + Arquiteto - Foco: Análise automática
-3. **Geração de PRD:** Define requisitos funcionais e regras de negócio
-4. **Geração de Tech Spec:** Define arquitetura técnica e plano de implementação
-5. **Geração de Tarefas:** Decompõe o plano técnico em tarefas executáveis
-6. **Execução de Tarefas:** Implementa cada tarefa seguindo a especificação — individual (`/executar-task`) ou em lote (`specifica-br executar-tasks`)
-7. **Code Review:** Realiza code review do código implementado
+1. **Inicialização:** `specifica-br init` instala as 9 skills SDD no diretório global da ferramenta de IA
+2. **Definição do Contexto:** Escolha a skill baseada no tipo de projeto
+   - **Projeto Novo (Green Field):** Use a skill `gerar-visao` - Define Fundação (Contexto + Stack) - Role: Product Manager + Tech Lead - Foco: Visão macro
+   - **Projeto em Desenvolvimento (Brown Field):** Use a skill `gerar-contexto` - Analisa código e INFERE (Contexto + Stack) - Role: Engenheiro Senior + Arquiteto - Foco: Análise automática
+3. **Geração de PRD:** A skill `gerar-prd` define requisitos funcionais e regras de negócio
+4. **Geração de Tech Spec:** A skill `gerar-techspec` define arquitetura técnica e plano de implementação
+5. **Geração de Tarefas:** A skill `gerar-tasks` decompõe o plano técnico em tarefas executáveis
+6. **Execução de Tarefas:** Implementa cada tarefa seguindo a especificação — individual (skill `executar-task`) ou em lote (`specifica-br executar-tasks`)
+7. **Code Review:** A skill `realizar-codereview` realiza code review do código implementado
 
 **Ferramentas de IA suportadas:**
 - OpenCode
@@ -144,6 +162,7 @@ specifica-br help --completo
 - Cursor
 - Gemini CLI
 - Kiro
+- Codex
 
 ### `specifica-br executar-tasks`
 
@@ -159,7 +178,7 @@ O comando roda **a partir de qualquer diretório de qualquer projeto** e **não 
 
 | Opção | Padrão | Descrição |
 |:---|:---|:---|
-| `--tool <slug>` | detectado | Ferramenta de IA: `claudecode`, `cursor`, `gemini-cli`, `kiro`, `opencode` (sem distinção de caixa). Atualiza o registro do projeto. |
+| `--tool <slug>` | registrada | Ferramenta de IA: `claudecode`, `codex`, `cursor`, `gemini-cli`, `kiro`, `opencode` (sem distinção de caixa). Atualiza o registro do projeto. Sem `--tool`, a resolução segue a ordem documentada em **Como a ferramenta é resolvida**. |
 | `--model <modelo>` | **obrigatória** | Modelo da ferramenta. Não há valor padrão: a opção precisa ser informada em toda invocação. |
 | `--effort <nível>` | **obrigatória** | Nível de esforço canônico (`low`, `medium`, `high`, `xhigh`, `max`) ou nome de variante do provedor, repassado verbatim (ex.: `default`); o valor não pode conter `#`. Não há valor padrão: a opção precisa ser informada em toda invocação. |
 | `--fallback-model <modelo>` | `''` | Modelo de fallback. |
@@ -204,37 +223,39 @@ O comando roda **a partir de qualquer diretório de qualquer projeto** e **não 
 
 **Estilo do cabeçalho** (preferência por máquina, escolhida em `specifica-br config`): o cabeçalho de abertura do lote é apresentado em uma de três formas — `painel`, um quadro emoldurado; `regua`, blocos separados por uma régua horizontal; e `compacto`, uma linha condensada. O padrão é `painel`. A escolha é independente do layout e vale para todos os projetos da máquina. Não há opção de linha de comando para trocar o estilo numa execução isolada.
 
-**Dependências externas obrigatórias:** a CLI da ferramenta de IA no PATH e o comando `/executar-task` instalado para ela (`specifica-br init`). **Nenhum utilitário de shell** — interpretador de comandos, processador de JSON, calculadora ou formatador de colunas — é exigido, em nenhum sistema operacional.
+**Dependências externas obrigatórias:** exclusivamente a CLI da ferramenta de IA no PATH. Nenhum comando do specifica-br precisa estar instalado: o prompt de cada task é o **corpo de execução empacotado** (ver abaixo). **Nenhum utilitário de shell** — interpretador de comandos, processador de JSON, calculadora ou formatador de colunas — é exigido, em nenhum sistema operacional.
 
-**Ferramentas com contrato de execução validado:** **ClaudeCode** e **OpenCode**. `cursor`, `gemini-cli` e `kiro` são reconhecidas e **recusadas com mensagem explícita** até que seus contratos sejam preenchidos em versões futuras.
+**Corpo de execução empacotado:** cada task é invocada com o corpo do `SKILL.md` da skill `executar-task` publicado no próprio pacote — o frontmatter é removido em runtime — seguido do caminho da task. É o mesmo protocolo da skill usada no fluxo interativo, lido do pacote em vez de um artefato instalado: o lote roda em qualquer máquina com o pacote e a CLI da ferramenta no PATH. No ClaudeCode a task executa como `claude -p "<corpo de execução> <caminho da task>"`; no OpenCode, como `opencode run` (ver **Contrato de execução com OpenCode série 2.0** abaixo); no Codex, pelo protocolo app-server da CLI.
 
-**Como a ferramenta é resolvida**, nesta ordem: (1) `--tool`; (2) ferramenta registrada para o projeto; (3) detecção automática pelos diretórios do projeto; (4) escolha interativa. A ferramenta resolvida é gravada no registro do projeto. Para o OpenCode, a detecção reconhece tanto o diretório atual de comandos `.opencode/command/` quanto o diretório legado `.opencode/commands/`, criado por versões anteriores do `init`: um projeto no layout legado é detectado sem exigir migração, renomeação ou uso de `--tool`, e conta uma única vez ainda que os dois diretórios existam.
+**Ferramentas com contrato de execução validado:** **ClaudeCode**, **OpenCode** e **Codex**. `cursor`, `gemini-cli` e `kiro` são reconhecidas e **recusadas com mensagem explícita** até que seus contratos sejam preenchidos em versões futuras.
+
+**Como a ferramenta é resolvida**, nesta ordem: (1) `--tool`; (2) ferramenta registrada para o projeto em `~/.specifica-br/config.json` (gravada pelo próprio `executar-tasks`, consultável e alterável em `specifica-br config`); (3) escolha interativa, apenas em terminal interativo. Fora de terminal interativo, sem registro e sem `--tool`, o lote encerra antes de qualquer gasto de tokens com erro nominal sugerindo `--tool` ou `specifica-br config ferramenta <slug>`. A ferramenta resolvida é sempre gravada como a registrada do projeto. Não há detecção automática pelos diretórios do projeto.
 
 **Toda a saída nomeia a ferramenta efetivamente resolvida** — cabeçalho, avisos, erros, resumo e registros —, incluindo a versão da CLI dessa ferramenta. Nenhum texto fixo referente a uma ferramenta aparece quando outra está em uso.
 
 **Capacidades por ferramenta:**
 
-| Capacidade | ClaudeCode | OpenCode |
-|:---|:---:|:---:|
-| Execução não interativa | sim | sim |
-| Modo sem prompt de permissão | sim | sim |
-| Saída estruturada com contagem de tokens | sim | sim |
-| Identificador de sessão | sim | sim |
-| Injeção de contexto no system prompt | sim | sim |
-| Liberação de diretórios de leitura | sim | não |
-| Consulta aos MCPs | sim | sim |
-| Relato de custo em USD | sim | sim |
-| Teto de custo nativo | sim | não |
-| Modelo de fallback | sim | não |
-| Otimização de cache do prompt | sim | não |
-| Relato de permissões negadas | sim | não |
-| Forma de injeção selecionável | não | sim |
+| Capacidade | ClaudeCode | OpenCode | Codex |
+|:---|:---:|:---:|:---:|
+| Execução não interativa | sim | sim | sim |
+| Modo sem prompt de permissão | sim | sim | sim |
+| Saída estruturada com contagem de tokens | sim | sim | sim |
+| Identificador de sessão | sim | sim | sim |
+| Injeção de contexto no system prompt | sim | sim | sim |
+| Liberação de diretórios de leitura | sim | não | não |
+| Consulta aos MCPs | sim | sim | não |
+| Relato de custo em USD | sim | sim | não |
+| Teto de custo nativo | sim | não | não |
+| Modelo de fallback | sim | não | não |
+| Otimização de cache do prompt | sim | não | não |
+| Relato de permissões negadas | sim | não | não |
+| Forma de injeção selecionável | não | sim | não |
 
 **Opções que dependem de capacidade ausente são recusadas com aviso nominal, e o lote prossegue** — nunca são ignoradas em silêncio e nunca causam aborto. Com OpenCode, `--no-skill-dirs`, `--fallback-model` e `--no-cache-tuning` produzem um aviso cada e as funcionalidades correspondentes ficam desativadas para a execução; nenhuma configuração de cache específica de outra ferramenta é repassada ao OpenCode. `--permission-mode` com modo sem equivalente também é recusado com aviso. Do outro lado, `--context-injection` informada para o ClaudeCode é recusada com aviso.
 
 **Permissão durante o lote com OpenCode:** o lote opera com **permissão total**, sobrepondo deliberadamente as regras de permissão configuradas no projeto, inclusive negações explícitas. Sem isso, um projeto que negue a edição de arquivos faria todas as tasks falharem em escrever código. A sobreposição é **relatada nas verificações prévias**, nunca aplicada em silêncio, e vale apenas enquanto o lote executa: **nenhum arquivo é escrito dentro do projeto**, porque a permissão é entregue por um arquivo de apoio mantido em `~/.specifica-br/opencode/` e removido ao final. A razão técnica: na série 2.0 as regras de permissão formam uma lista ordenada em que a última regra que casa vence, e as regras do agente de execução são concatenadas depois das globais, de modo que o agente de permissão total vence qualquer negação do projeto sem nada escrever nele. Regras adicionais informadas por `--allow` são traduzidas para o OpenCode quando têm equivalente, sempre como liberação e nunca como negação; a forma sem equivalente, como as regras de MCP, é recusada com aviso. Nomes de ação vigentes na tradução (caixa ignorada): `shell`, `edit`, `subagent`, `read`, `glob`, `grep`, `webfetch`, `websearch` e `skill`; equivalências da série anterior: `bash` vira `shell`, `task` vira `subagent`, `write` e `patch` viram `edit`, inclusive na forma `Ferramenta(padrao)`, com o padrão repassado sem alteração. Sobre `--permission-mode`: `bypassPermissions` é o comportamento padrão do lote e `acceptEdits` é tratado como permissão total sem aviso, porque em lote não há quem responda a uma pergunta. Não informar modo algum nem `--auto-approve` continua sendo ERRO no preflight.
 
-**Contrato de execução com OpenCode série 2.0:** cada task executa `opencode run --standalone --format json --model <modelo[#variante]> --agent specifica-executor --auto "<mensagem>"`, em que a mensagem é o corpo do comando `executar-task` (sem frontmatter) seguido do caminho da task e, na forma de injeção `prompt`, do destilado do Contexto de Execução. O nível de `--effort` viaja como sufixo `#variante` no `--model`, de forma literal e para qualquer valor: `low` vira `#low`, `medium` vira `#medium`, `xhigh` vira `#xhigh`, e qualquer outro valor (ex.: `default`) também é repassado como veio; nenhum parâmetro separado de variante é emitido. Quem valida a existência da variante é o provedor. Variante recusada pelo provedor repete a task uma única vez sem o sufixo, com aviso nominal, e o lote prossegue sem sufixo.
+**Contrato de execução com OpenCode série 2.0:** cada task executa `opencode run --standalone --format json --model <modelo[#variante]> --agent specifica-executor --auto "<mensagem>"`, em que a mensagem é o corpo de execução empacotado — o `SKILL.md` da skill `executar-task` publicado no pacote, sem o frontmatter — seguido do caminho da task e, na forma de injeção `prompt`, do destilado do Contexto de Execução. O nível de `--effort` viaja como sufixo `#variante` no `--model`, de forma literal e para qualquer valor: `low` vira `#low`, `medium` vira `#medium`, `xhigh` vira `#xhigh`, e qualquer outro valor (ex.: `default`) também é repassado como veio; nenhum parâmetro separado de variante é emitido. Quem valida a existência da variante é o provedor. Variante recusada pelo provedor repete a task uma única vez sem o sufixo, com aviso nominal, e o lote prossegue sem sufixo.
 
 **Processo privado por task e sobrecusto:** o `--standalone` sobe um servidor privado por execução, isolado do serviço compartilhado do usuário: o lote não lê nem depende do estado dele, e um lote em paralelo com uma sessão interativa aberta termina sem interferência em nenhum dos dois lados. O sobrecusto esperado é de cerca de 2,2 s por task (teto de 5 s). O modo fica gravado no registro de execução (`modo_de_execucao`); a saída visível não ganha linha adicional por causa dele.
 
@@ -496,17 +517,17 @@ O workflow completo de Spec Driven Development é composto por 7 etapas:
 specifica-br init
 ```
 
-Instala os comandos e skills no diretório global da ferramenta de IA (uma vez por máquina)
-e cria os templates em `specs/templates/` no projeto. Use `--local` para instalar tudo
-dentro do projeto atual.
+Instala as 9 skills no diretório global da ferramenta de IA (uma vez por máquina). Os
+templates ficam embutidos nas próprias skills; use `--templates` para copiá-los também
+em `specs/templates/` no projeto, e `--local` para instalar tudo dentro do projeto atual.
 
 ### 2. Definição do Contexto
 
-Escolha o comando baseado no tipo do seu projeto:
+Peça à sua ferramenta de IA para usar a skill conforme o tipo do seu projeto:
 
 **Projeto Novo (Green Field):**
 ```bash
-/gerar-visao [sua ideia]
+skill gerar-visao [sua ideia]
 ```
 
 Define a Fundação do projeto (Contexto + Stack Tecnológica).
@@ -516,7 +537,7 @@ Define a Fundação do projeto (Contexto + Stack Tecnológica).
 
 **Projeto em Desenvolvimento (Brown Field):**
 ```bash
-/gerar-contexto
+skill gerar-contexto
 ```
 
 Analisa o código existente e INFERE o contexto.
@@ -527,7 +548,7 @@ Analisa o código existente e INFERE o contexto.
 ### 3. Geração de PRD
 
 ```bash
-/gerar-prd [sua ideia]
+skill gerar-prd [sua ideia]
 ```
 
 Define requisitos funcionais e regras de negócio da feature.
@@ -535,29 +556,29 @@ Define requisitos funcionais e regras de negócio da feature.
 ### 4. Geração de Tech Spec
 
 ```bash
-/gerar-techspec [caminho do prd]
+skill gerar-techspec [caminho do prd]
 ```
 
 Define arquitetura técnica, componentes e plano de implementação.
 
-Antes da entrevista técnica, o comando levanta o inventário de skills e MCPs disponíveis nos escopos de projeto e global, carrega os itens pertinentes e os utiliza na elaboração do documento. A Tech Spec gerada contém a seção `9. Skills e MCPs Utilizados`, que registra nome, tipo (SKILL ou MCP), origem (PROJETO ou GLOBAL), situação e quais seções ou decisões cada item embasou. Quando nenhum item é aplicável, a seção registra a ausência com justificativa.
+Antes da entrevista técnica, a skill levanta o inventário de skills e MCPs disponíveis nos escopos de projeto e global, carrega os itens pertinentes e os utiliza na elaboração do documento. A Tech Spec gerada contém a seção `9. Skills e MCPs Utilizados`, que registra nome, tipo (SKILL ou MCP), origem (PROJETO ou GLOBAL), situação e quais seções ou decisões cada item embasou. Quando nenhum item é aplicável, a seção registra a ausência com justificativa.
 
 ### 5. Geração de Tarefas
 
 ```bash
-/gerar-tasks [caminho do prd] [caminho do tech spec]
+skill gerar-tasks [caminho do prd] [caminho do tech spec]
 ```
 
 Decompõe o plano técnico em tarefas executáveis.
 
-O comando executa sua própria varredura de skills e MCPs, independente da Tech Spec, e seleciona por relevância os itens pertinentes a cada task. Cada arquivo de task gerado contém a seção `9. Skills e MCPs`, com os itens rastreáveis por checkbox e cinco campos obrigatórios por item: nome, tipo (SKILL ou MCP), origem (PROJETO ou GLOBAL), motivo da seleção e passos do plano de execução em que o item deve ser aplicado. Quando nenhum item é aplicável à task, a seção registra a ausência com justificativa.
+A skill executa sua própria varredura de skills e MCPs, independente da Tech Spec, e seleciona por relevância os itens pertinentes a cada task. Cada arquivo de task gerado contém a seção `9. Skills e MCPs`, com os itens rastreáveis por checkbox e cinco campos obrigatórios por item: nome, tipo (SKILL ou MCP), origem (PROJETO ou GLOBAL), motivo da seleção e passos do plano de execução em que o item deve ser aplicado. Quando nenhum item é aplicável à task, a seção registra a ausência com justificativa.
 
-O comando também cruza automaticamente as decisões registradas no PRD e na Tech Spec com os documentos CORE do projeto, antes do checkpoint de aprovação do plano de tarefas e sem exigir flag ou argumento adicional. São inspecionados quatro alvos: `specs/core/product_vision.md`, `specs/core/architecture.md`, `README.md` e o guia de agentes da raiz (`AGENTS.md` ou, quando ausente, `CLAUDE.md`). Cada diferença encontrada vira uma divergência identificada por `DIV-XXX`, com documento alvo, seção afetada, evidência citando o trecho de origem no PRD ou na Tech Spec e categoria. As divergências são classificadas em **EVOLUÇÃO**, quando o documento apenas omite a decisão, e **CONFLITO**, quando o documento afirma explicitamente algo incompatível com ela; os conflitos aparecem em destaque, no topo da lista. A aprovação é explícita e item a item, no mesmo checkpoint em que o plano de tarefas é submetido ao "DE ACORDO": divergência não aprovada não gera trabalho e nenhum documento é alterado durante a geração de tarefas. Havendo divergências aprovadas, é gerada uma única task de sincronização, acrescentada ao final da lista de tarefas, com uma sub-tarefa por documento impactado; sua execução edita apenas as seções divergentes e atualiza a linha **Data** dos documentos que possuem tabela de metadata. Projetos que não possuem documentos CORE seguem o fluxo sem etapa adicional, sem pergunta e sem erro.
+A skill também cruza automaticamente as decisões registradas no PRD e na Tech Spec com os documentos CORE do projeto, antes do checkpoint de aprovação do plano de tarefas e sem exigir flag ou argumento adicional. São inspecionados quatro alvos: `specs/core/product_vision.md`, `specs/core/architecture.md`, `README.md` e o guia de agentes da raiz (`AGENTS.md` ou, quando ausente, `CLAUDE.md`). Cada diferença encontrada vira uma divergência identificada por `DIV-XXX`, com documento alvo, seção afetada, evidência citando o trecho de origem no PRD ou na Tech Spec e categoria. As divergências são classificadas em **EVOLUÇÃO**, quando o documento apenas omite a decisão, e **CONFLITO**, quando o documento afirma explicitamente algo incompatível com ela; os conflitos aparecem em destaque, no topo da lista. A aprovação é explícita e item a item, no mesmo checkpoint em que o plano de tarefas é submetido ao "DE ACORDO": divergência não aprovada não gera trabalho e nenhum documento é alterado durante a geração de tarefas. Havendo divergências aprovadas, é gerada uma única task de sincronização, acrescentada ao final da lista de tarefas, com uma sub-tarefa por documento impactado; sua execução edita apenas as seções divergentes e atualiza a linha **Data** dos documentos que possuem tabela de metadata. Projetos que não possuem documentos CORE seguem o fluxo sem etapa adicional, sem pergunta e sem erro.
 
 ### 6. Execução de Tarefas
 
 ```bash
-/executar-task [caminho da task]
+skill executar-task [caminho da task]
 ```
 
 Implementa cada tarefa individualmente seguindo a especificação.
@@ -575,14 +596,14 @@ Antes de qualquer implementação, o comando carrega as skills e verifica os MCP
 ### 7. Code Review
 
 ```bash
-/realizar-codereview
+skill realizar-codereview
 ```
 
 Realiza code review do código implementado.
 
 ## Estrutura do Projeto
 
-A partir da versão 1.6, comandos e skills ficam no **diretório global do usuário** — instalados uma única vez por máquina. Desde a Fase 3 da migração para skills, os templates ficam embutidos nas próprias skills; `specs/templates/` no projeto é opt-in (`init --templates`).
+A partir da versão 2.0, a distribuição é **exclusiva de skills**: as 9 skills ficam no **diretório global do usuário** — instaladas uma única vez por máquina. Os templates ficam embutidos nas próprias skills; `specs/templates/` no projeto é opt-in (`init --templates`).
 
 **Estrutura do projeto após `specifica-br init --templates`** (sem a flag, `specs/` não recebe templates):
 
@@ -601,60 +622,47 @@ seu-projeto/
 
 **Diretórios globais por ferramenta e sistema operacional:**
 
-| Ferramenta | Comandos (Linux/macOS) | Comandos (Windows) | Skills (Linux/macOS) | Skills (Windows) |
-|:---|:---|:---|:---|:---|
-| ClaudeCode | `~/.claude/commands/` | `%USERPROFILE%\.claude\commands\` | `~/.claude/skills/` | `%USERPROFILE%\.claude\skills\` |
-| Cursor | `~/.cursor/commands/` | `%USERPROFILE%\.cursor\commands\` | `~/.cursor/skills/` | `%USERPROFILE%\.cursor\skills\` |
-| Gemini CLI | `~/.gemini/commands/` | `%USERPROFILE%\.gemini\commands\` | `~/.agents/skills/` | `%USERPROFILE%\.agents\skills\` |
-| Kiro | `~/.kiro/commands/` | `%USERPROFILE%\.kiro\commands\` | `~/.kiro/skills/` | `%USERPROFILE%\.kiro\skills\` |
-| OpenCode | `$XDG_CONFIG_HOME/opencode/command/` (padrão `~/.config/opencode/command/`) | `%APPDATA%\opencode\command\` | `~/.agents/skills/` | `%USERPROFILE%\.agents\skills\` |
-| Codex | sem comandos (custom prompts são deprecated) | sem comandos | `~/.agents/skills/` | `%USERPROFILE%\.agents\skills\` |
+| Ferramenta | Skills (Linux/macOS) | Skills (Windows) |
+|:---|:---|:---|
+| ClaudeCode | `~/.claude/skills/` | `%USERPROFILE%\.claude\skills\` |
+| Cursor | `~/.cursor/skills/` | `%USERPROFILE%\.cursor\skills\` |
+| Gemini CLI | `~/.agents/skills/` | `%USERPROFILE%\.agents\skills\` |
+| Kiro | `~/.kiro/skills/` | `%USERPROFILE%\.kiro\skills\` |
+| OpenCode | `~/.agents/skills/` | `%USERPROFILE%\.agents\skills\` |
+| Codex | `~/.agents/skills/` | `%USERPROFILE%\.agents\skills\` |
 
 `~` e `%USERPROFILE%` correspondem a `/home/usuario` (Linux), `/Users/usuario` (macOS) e `C:\Users\usuario` (Windows 10/11).
 
 **Estrutura no projeto com `--local`:**
 
-Com `specifica-br init --local`, comandos e skills voltam para dentro do projeto, nos diretórios relativos equivalentes:
+Com `specifica-br init --local`, as skills voltam para dentro do projeto, nos diretórios de skills de cada ferramenta selecionada (Gemini CLI, OpenCode e Codex compartilham `.agents/skills/`):
 
 ```
 seu-projeto/
-├── .opencode/
-│   └── command/
-│       ├── gerar-prd.md
-│       ├── gerar-techspec.md
-│       ├── gerar-tasks.md
-│       ├── executar-task.md
-│       ├── gerar-contexto.md
-│       ├── gerar-visao.md
-│       └── realizar-codereview.md
+├── .claude/
+│   └── skills/          (quando ClaudeCode é selecionada)
+│       └── ... (as 9 skills)
 ├── .agents/
-│   └── skills/
-│       ├── product-manager/
+│   └── skills/          (Gemini CLI, OpenCode e Codex)
+│       ├── executar-task/
 │       │   └── SKILL.md
-│       └── techspec-generator/
-│           └── SKILL.md
+│       ├── gerar-prd/
+│       │   └── SKILL.md
+│       └── ... (as 9 skills)
 └── specs/
     └── templates/ (apenas com --templates)
 ```
 
-**Comandos disponíveis (7):**
-1. `/gerar-prd` - Gera Product Requirements Document
-2. `/gerar-techspec` - Gera Especificação Técnica
-3. `/gerar-tasks` - Gera lista de tarefas
-4. `/executar-task` - Executa uma tarefa específica
-5. `/gerar-contexto` - Gera contexto do projeto
-6. `/gerar-visao` - Gera visão estratégica
-7. `/realizar-codereview` - Realiza code review
-
-**Skills disponíveis (8):**
-1. `product-manager` - Skill especializada para criar PRDs, definindo requisitos funcionais, regras de negócio e critérios de aceitação
-2. `techspec-generator` - Skill especializada para criar Tech Specs, definindo arquitetura técnica, componentes e plano de implementação
-3. `gerar-prd` - Skill do fluxo de PRD (discovery, entrevista, quality gate e validador)
-4. `gerar-techspec` - Skill do fluxo de Tech Spec (varredura de contratos e validador)
-5. `gerar-tasks` - Skill do fluxo de tarefas (atomicidade, rastreabilidade e validador)
-6. `gerar-visao` - Skill do fluxo de visão de produto para projetos novos
-7. `gerar-contexto` - Skill do fluxo de inferência de contexto para projetos existentes
-8. `realizar-codereview` - Skill do protocolo de code review com veredito
+**Skills disponíveis (9):**
+1. `executar-task` - Skill de execução de um task-N.md pendente, com contrato de execução e certificação de conclusão
+2. `gerar-prd` - Skill do fluxo de PRD (discovery, entrevista, quality gate e validador)
+3. `gerar-techspec` - Skill do fluxo de Tech Spec (varredura de contratos e validador)
+4. `gerar-tasks` - Skill do fluxo de tarefas (atomicidade, rastreabilidade e validador)
+5. `gerar-visao` - Skill do fluxo de visão de produto para projetos novos
+6. `gerar-contexto` - Skill do fluxo de inferência de contexto para projetos existentes
+7. `realizar-codereview` - Skill do protocolo de code review com veredito
+8. `product-manager` - Skill especializada para criar PRDs, definindo requisitos funcionais, regras de negócio e critérios de aceitação
+9. `techspec-generator` - Skill especializada para criar Tech Specs, definindo arquitetura técnica, componentes e plano de implementação
 
 **Templates disponíveis (7):**
 1. `prd-template.md` - Template de PRD
@@ -672,7 +680,7 @@ seu-projeto/
 
 ## Opções por Comando
 
-- `init --local`: Instala comandos e skills no projeto atual em vez do diretório global
+- `init --local`: Instala as skills no projeto atual em vez do diretório global
 - `executar-tasks`: `--tool`, `--model` (**obrigatória**), `--effort` (**obrigatória**), `--fallback-model`, `--auto-approve`, `--permission-mode`, `--no-skill-dirs`, `--max-budget-usd` (`0`), `--window-budget-tokens` (`0`), `--stop-on-failure`, `--sleep` (`0`), `--no-cache-tuning`, `--no-context-pack`, `--context-injection` (`prompt`), `--max-wait` (`6h`), `--no-wait-on-limit` (espera ligada), `--pack-max-tokens` (`8000`), `--pack-timeout` (`900`), `--tasks`, `--allow`, `--preflight`, `--skip-preflight`, `--require-cmd`, `--mcp-timeout` (`15`), `--no-mcp-check`, `--dry-run`, `--yes`/`-y` (`false`) — ver a tabela completa em **Comandos Básicos**
 - `config [chave] [valor]`: sem argumentos exibe a configuração e abre o carrossel interativo — layout, estilo de cabeçalho e ferramenta do projeto, um cartão por vez com pré-visualização; `config layout <nome>`, `config cabecalho <estilo>` e `config ferramenta <slug>` gravam sem interação
 

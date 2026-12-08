@@ -4,7 +4,6 @@ import type { CopyResult, CopyTarget, TargetKind } from '../types/init.js';
 import { shortenPath } from './path-resolver.js';
 
 const KIND_LABELS: Record<TargetKind, string> = {
-  commands: 'Comandos',
   skills: 'Skills',
   templates: 'Templates'
 };
@@ -32,7 +31,7 @@ export function describeTarget(target: CopyTarget): string {
 }
 
 export function showTargetsPreview(targets: CopyTarget[]): void {
-  for (const kind of ['commands', 'skills', 'templates'] as const) {
+  for (const kind of ['skills', 'templates'] as const) {
     const ofKind = targets.filter(target => target.kind === kind);
 
     if (ofKind.length === 0) {
@@ -57,7 +56,7 @@ export function showSuccessMessage(copyResult: CopyResult): void {
   ));
   console.log('');
 
-  for (const kind of ['commands', 'skills', 'templates'] as const) {
+  for (const kind of ['skills', 'templates'] as const) {
     const ofKind = copyResult.targets.filter(target => target.kind === kind);
 
     if (ofKind.length === 0) {
@@ -88,18 +87,9 @@ export function showSuccessMessage(copyResult: CopyResult): void {
   });
 
   if (copyResult.scope === 'global') {
-    console.log(chalk.gray('Os comandos e skills já estão disponíveis em qualquer projeto —'));
+    console.log(chalk.gray('As skills já estão disponíveis em qualquer projeto —'));
     console.log(chalk.gray('não é preciso rodar o init novamente a cada repositório.'));
     console.log('');
-  } else {
-    const commandsTarget = copyResult.targets.find(target => target.kind === 'commands');
-
-    if (commandsTarget) {
-      const relative = path.relative(process.cwd(), commandsTarget.dir) || '.';
-      console.log(chalk.gray('Para começar, navegue até o diretório de comandos:'));
-      console.log(chalk.gray(`  cd ${relative}`));
-      console.log('');
-    }
   }
 }
 

@@ -122,28 +122,19 @@ async function adapterComTemplate(opcoes: {
   corpo?: string;
   runner?: ReturnType<typeof fakeRunner>;
   onAviso?: (mensagem: string) => void;
-  resolvedorDeTemplate?: OpenCodeAdapterOrigens['resolvedorDeTemplate'];
-} = {}): Promise<{ adapter: OpenCodeAdapter; projetoDir: string; home: string }> {
-  const projetoDir = await fs.mkdtemp(path.join(os.tmpdir(), 'specifica-tpl-'));
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'specifica-home-'));
-
-  if (opcoes.resolvedorDeTemplate === undefined) {
-    const dirComando = path.join(projetoDir, '.opencode', 'command');
-    await fs.ensureDir(dirComando);
-    await fs.writeFile(
-      path.join(dirComando, 'executar-task.md'),
-      `---\ndescription: template de teste\n---\n\n${opcoes.corpo ?? CORPO_TEMPLATE_TESTE}\n`
-    );
-  }
-
+  leitorDeCorpo?: OpenCodeAdapterOrigens['leitorDeCorpo'];
+} = {}): Promise<{ adapter: OpenCodeAdapter }> {
   const adapter = novoAdapter(
     opcoes.runner ?? fakeRunner({}),
     opcoes.onAviso ?? (() => undefined),
-    { projetoDir, home, resolvedorDeTemplate: opcoes.resolvedorDeTemplate }
+    {
+      leitorDeCorpo:
+        opcoes.leitorDeCorpo ?? (async () => opcoes.corpo ?? CORPO_TEMPLATE_TESTE),
+    }
   );
   await adapter.preparar();
 
-  return { adapter, projetoDir, home };
+  return { adapter };
 }
 
 const NDJSON_DOIS_PASSOS = [
@@ -243,14 +234,18 @@ test('buildTaskArgs sem preparar previo lanca erro nominal', () => {
   );
 });
 
-test('preparar lanca erro nominal quando o template nao e resolvido', async () => {
+test('preparar propaga o erro nominal do leitor do Corpo de Execucao Empacotado', async () => {
   const adapter = novoAdapter(fakeRunner({}), () => undefined, {
-    resolvedorDeTemplate: async () => null,
+    leitorDeCorpo: async () => {
+      throw new Error(
+        'Corpo de Execucao Empacotado (boilerplate/skills/executar-task/SKILL.md) ausente, vazio ou ilegivel. Reinstale o pacote specifica-br.'
+      );
+    },
   });
 
   await assert.rejects(
     adapter.preparar(),
-    /nao foi possivel ler o template do comando executar-task para OpenCode/
+    /Corpo de Execucao Empacotado .* ausente, vazio ou ilegivel\. Reinstale o pacote specifica-br\./
   );
 });
 

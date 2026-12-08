@@ -3,7 +3,29 @@
 Todas as mudanças relevantes deste projeto são registradas aqui, da versão mais recente para a mais
 antiga.
 
-## Próxima versão
+## 2.0.0
+
+### Breaking change: camada de comandos removida
+
+* A versão 2.0 assume publicamente a quebra de compatibilidade: a troca é direta, sem
+  período de transição e sem convivência entre comandos e skills.
+* A camada de comandos customizados sai do pacote: a distribuição do fluxo SDD é
+  exclusiva por skills. São 9 skills distribuídas (as 8 existentes mais a nova skill
+  `executar-task`, conversão do comando monolítico) para os 6 harnesses mapeados;
+  nenhuma instalação grava comandos em diretórios de comandos das ferramentas.
+* O lote `executar-tasks` fica desacoplado de comandos: cada task é invocada com o corpo
+  de execução empacotado — o `SKILL.md` da skill `executar-task` publicado no próprio
+  pacote, sem o frontmatter — seguido do caminho da task. A dependência externa
+  obrigatória do lote passa a ser exclusivamente a CLI da ferramenta de IA no PATH, e o
+  **Codex** passa a ter contrato de execução validado, ao lado de ClaudeCode e OpenCode.
+* A resolução da ferramenta do lote passa a ser, nesta ordem: `--tool`, ferramenta
+  registrada para o projeto e escolha interativa. A detecção automática pelos diretórios
+  do projeto foi removida.
+* O `init`, em modo global, oferece uma única vez por máquina a remoção dos comandos
+  legados da série 1.x dos diretórios globais, com marcador persistente em
+  `~/.specifica-br/config.json`; o modo `--local` não acessa nenhum diretório global.
+* **Migração da série 1.x:** atualize o pacote, execute `specifica-br init` global e
+  aceite a limpeza dos comandos legados oferecida na primeira execução.
 
 ### `--effort` literal no OpenCode
 

@@ -1,6 +1,6 @@
 {
   "name": "specifica-br",
-  "version": "1.14.4",
+  "version": "2.0.0",
   "description": "Ferramenta de automação para desenvolvimento guiado por especificações (Spec Driven Development - SDD) com IA. Otimizado para o ecossistema brasileiro.",
   "repository": {
     "type": "git",
@@ -16,7 +16,7 @@
     "specifica-br": "./dist/index.js"
   },
   "scripts": {
-    "build": "tsc && node scripts/gerar-dispatchers.mjs && npm run copy:assets && npm run add:shebang",
+    "build": "tsc && node scripts/carimbar-templates.mjs && npm run copy:assets && npm run add:shebang",
     "copy:assets": "node scripts/copiar-assets.mjs",
     "add:shebang": "node scripts/adicionar-shebang.mjs",
     "start": "node dist/index.js",
