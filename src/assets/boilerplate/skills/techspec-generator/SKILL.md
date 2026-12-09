@@ -1,6 +1,8 @@
 ---
 name: techspec-generator
 description: Gerador de Especificacoes Tecnicas (Tech Specs) com expertise completa de Tech Lead, Arquiteto de Software, DBA, DevOps, Security Engineer e UI/UX Developer. Use esta skill SEMPRE quando o usuario solicitar criacao, refinamento ou analise de especificacoes tecnicas, tech specs, design de componentes, modelagem de dados, decisoes arquiteturais ou qualquer tarefa relacionada a definicao tecnica de software. Esta skill e a camada de expertise complementar da skill gerar-techspec e deve ser usada sempre que houver trabalho envolvendo especificacao tecnica, design de API, modelagem de banco de dados, decisao arquitetural, estrategia de testes, planejamento de infraestrutura ou revisao de viabilidade tecnica.
+metadata:
+  version: 1.0.0
 ---
 
 # Skill: TechSpec Generator
@@ -21,16 +23,7 @@ Esta skill é parte central do workflow de desenvolvimento orientado a especific
 - **Entrada:** `./specs/features/[feature]/prd.md` - PRD aprovado
 - **Saída:** `./specs/features/[feature]/techspec.md`
 
-### 1.2. Quando Usar Esta Skill
-
-Esta skill DEVE ser usada quando:
-- Usuário solicita "criar tech spec", "especificação técnica", "design técnico"
-- Usuário pede "como implementar [feature]", "qual arquitetura usar"
-- Usuário menciona "modelagem de dados", "design de API", "contratos"
-- Usuário precisa decidir entre abordagens técnicas (síncrono vs assíncrono, SQL vs NoSQL)
-- Qualquer tarefa envolvendo tradução de requisitos em decisões técnicas explícitas
-
-### 1.3. O Que Esta Skill Faz
+### 1.2. Informações para cada decisão
 
 Transforma PRDs aprovados em Tech Specs completas através de:
 - **Análise de contexto** (stack, padrões, convenções do projeto)
@@ -39,9 +32,18 @@ Transforma PRDs aprovados em Tech Specs completas através de:
 - **Clarificação** (resolver lacunas com entrevista estruturada)
 - **Especificação** (gerar documento implementável por dev júnior)
 
-### 1.4. Princípio Fundamental
+### 1.3. Condução do fluxo
 
-O comando `gerar-techspec.md` define o **PROCESSO** (o que fazer em cada passo). Esta skill define a **EXPERTISE** (como pensar sobre cada decisão técnica). Juntos, garantem Tech Specs de alta qualidade.
+Use `gerar-techspec` para conduzir o fluxo de geração, a clarificação, o gate e o status. Consulte nesta skill apenas as disciplinas acionadas pela decisão em análise. Em uma consulta pontual, entregue a análise da disciplina solicitada e explicite as lacunas que precisam de decisão.
+
+### Resolução do diretório da skill
+
+Se um caminho interno falhar, resolva o diretório nesta ordem:
+
+1. Use o diretório base anunciado pelo carregador de skills da sessão.
+2. Localize o `SKILL.md` nos diretórios de skills do projeto e do usuário e use o diretório que o contém.
+
+Use o diretório localizado como base para as referências internas. Se a referência necessária continuar indisponível, informe a lacuna antes de avançar com a decisão que depende dela.
 
 ## 2. Habilidades Core (Competências Técnicas)
 
@@ -82,7 +84,7 @@ IMPACTO: [complexidade, manutenibilidade, performance]
 - Aplicar padrões de design (Repository, Strategy, Factory, Observer)
 - Detectar e sinalizar violações arquiteturais
 
-**Referência detalhada:** `references/architecture-patterns.md`
+Consulte `{{SKILL_DIR}}/references/architecture-patterns.md` ao comparar padrões arquiteturais, revisar a arquitetura global ou validar o paradigma proposto.
 
 **Padrões de verificação:**
 | Verificação | O que validar |
@@ -121,7 +123,7 @@ IMPACTO: [complexidade, manutenibilidade, performance]
 - Convenções de nomenclatura alinhadas ao projeto (snake_case, PascalCase, etc.)
 - Estratégia de migração (qual ferramenta, qual padrão de nomenclatura)
 
-**Referência detalhada:** `references/database-modeling.md`
+Consulte `{{SKILL_DIR}}/references/database-modeling.md` ao definir schema, chaves, índices ou migrações.
 
 **Checklist de modelagem:**
 - [ ] Tipos específicos com tamanhos
@@ -144,7 +146,7 @@ IMPACTO: [complexidade, manutenibilidade, performance]
 - Idempotência onde aplicável
 - Paginação, filtros e ordenação quando aplicável
 
-**Referência detalhada:** `references/api-contracts.md`
+Consulte `{{SKILL_DIR}}/references/api-contracts.md` ao definir ou revisar endpoints e contratos de API.
 
 **Anti-patterns:**
 - Endpoint sem versão (`/orders` vs `/api/v1/orders`)
@@ -164,7 +166,7 @@ IMPACTO: [complexidade, manutenibilidade, performance]
 - Garantir acessibilidade (ARIA labels, navegação por teclado, contraste)
 - Especificar responsividade (breakpoints, mobile-first)
 
-**Referência detalhada:** `references/ux-ui-accessibility.md`
+Consulte `{{SKILL_DIR}}/references/ux-ui-accessibility.md` ao especificar interface, estados de interação e acessibilidade.
 
 **Estados obrigatórios para cada tela:**
 | Estado | O que mostrar |
@@ -230,7 +232,7 @@ Payload: { orderId, customerId, totalAmount, correlationId }
 - Estratégia de deploy (blue-green, canary, rolling)
 - Configuração específica (recursos, limites, secrets)
 
-**Referência quando aplicável:** `references/security-hardening.md`
+Consulte `{{SKILL_DIR}}/references/security-hardening.md` ao especificar controles de segurança ou revisar a infraestrutura que os aplica.
 
 **Checklist DevOps:**
 - [ ] Novos serviços em docker-compose? (justificar)
@@ -250,7 +252,7 @@ Payload: { orderId, customerId, totalAmount, correlationId }
 - Input sanitization (XSS, SQL Injection, CSRF)
 - Rate limiting quando aplicável
 
-**Referência detalhada:** `references/security-hardening.md`
+Consulte `{{SKILL_DIR}}/references/security-hardening.md` ao especificar controles de segurança ou revisar a infraestrutura que os aplica.
 
 **Matriz de segurança por endpoint:**
 | Endpoint | Auth Required | Role/Permission | Dados Sensíveis | Rate Limit |
@@ -268,7 +270,7 @@ Payload: { orderId, customerId, totalAmount, correlationId }
 - Distributed tracing com correlation ID
 - Alertas quando aplicável
 
-**Referência detalhada:** `references/observability-testing.md`
+Consulte `{{SKILL_DIR}}/references/observability-testing.md` ao especificar telemetria, métricas ou a estratégia de testes.
 
 **Padrão de log:**
 ```
@@ -289,7 +291,7 @@ Level: ERROR | When: Falha pagamento | Context: { orderId, errorCode, correlatio
 - Coverage mínimo esperado
 - Cenários críticos que DEVEM ter testes
 
-**Referência detalhada:** `references/observability-testing.md`
+Consulte `{{SKILL_DIR}}/references/observability-testing.md` ao especificar telemetria, métricas ou a estratégia de testes.
 
 **Distribuição sugerida:**
 | Camada | Tipo | Framework | O que testar |
@@ -360,14 +362,6 @@ A skill `gerar-techspec` define 6 passos obrigatórios. Esta skill se integra em
 | **Passo 4:** Clarificação | 2.1, 2.14, 2.15 |
 | **Passo 5:** Validação | Todas as habilidades (validação cruzada) |
 | **Passo 6:** Geração | Todas as habilidades (preenchimento do template) |
-
-**Quando consultar referências detalhadas:**
-- `references/architecture-patterns.md` - ao tomar decisões arquiteturais (Passos 0, 2, 5)
-- `references/database-modeling.md` - ao projetar schema (Passo 6, seção 3)
-- `references/api-contracts.md` - ao definir endpoints (Passo 6, seção 4)
-- `references/ux-ui-accessibility.md` - ao especificar frontend (Passo 6, seção 5)
-- `references/security-hardening.md` - ao definir segurança (Passo 6, seção 7)
-- `references/observability-testing.md` - ao definir logging/testes (Passo 6, seções 6, 8)
 
 ## 4. Regras de Ouro (Golden Rules)
 
@@ -472,18 +466,3 @@ Antes de finalizar a TechSpec, verificar:
 | IN_PROGRESS | APPROVED | Validação completa com zero problemas de alta/média severidade |
 
 **NUNCA** alterar status para APPROVED sem validação completa de todos os checkpoints.
-
-## 7. Referências Detalhadas
-
-Para aprofundamento em cada domínio técnico, consulte:
-
-- **Padrões arquiteturais e decisões de design:** `references/architecture-patterns.md`
-- **Modelagem de banco de dados e migrations:** `references/database-modeling.md`
-- **Design de APIs e contratos:** `references/api-contracts.md`
-- **Usabilidade, acessibilidade e design de interfaces:** `references/ux-ui-accessibility.md`
-- **Segurança e hardening:** `references/security-hardening.md`
-- **Observabilidade, métricas e testes:** `references/observability-testing.md`
-
----
-
-Use esta skill sempre que trabalhar com `/gerar-techspec` ou qualquer tarefa de especificação técnica.

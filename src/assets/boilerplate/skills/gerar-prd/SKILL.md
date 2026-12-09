@@ -2,7 +2,7 @@
 name: gerar-prd
 description: Gera o PRD (Product Requirements Document) de uma funcionalidade em português brasileiro, transformando desejos vagos em requisitos funcionais mensuráveis e testáveis, com discovery, entrevista de clarificação, playback e quality gate em 3 camadas. Use esta skill SEMPRE que o usuário pedir "/gerar-prd", "PRD", "documento de requisitos", "requisitos de funcionalidade", "especificação de produto" ou descrever uma funcionalidade que precise virar requisitos funcionais antes da implementação, mesmo sem mencionar a palavra PRD.
 metadata:
-  version: 0.3.0
+  version: 0.3.1
 ---
 
 # Skill: gerar-prd
@@ -38,23 +38,25 @@ Toda sentença do PRD deve ser:
 
 ## 2. Recursos e Precedência de Template (BLOQUEANTE)
 
-- **Template do PRD**: se `specs/templates/prd-template.md` existir no projeto, ele PREVALECE; caso contrário, use `{{SKILL_DIR}}/assets/prd-template.md` desta skill.
+- **Template do PRD**: se `specs/templates/prd-template.md` existir no sistema de arquivos do projeto (árvore de trabalho atual), ele PREVALECE; caso contrário, use `{{SKILL_DIR}}/assets/prd-template.md` desta skill.
 - **Destino Base**: `./specs/features/[nome-da-funcionalidade]/`
+- **Regra de existência**: template rastreado no Git mas ausente do disco é INEXISTENTE. NÃO recupere templates do histórico do Git (`git show`, `git log`, `git checkout` de revisão antiga); sem o arquivo no disco, use o template da skill.
+- **Sigilo de caminhos**: caminhos absolutos desta skill servem apenas para localizar e executar recursos nesta execução. NUNCA os transcreva para o PRD (nenhum caminho com diretório pessoal do usuário, inclusive o do validador); em "Fontes consultadas", cite recursos da skill por nome.
 
 Antes de gerar, você DEVE ler o template efetivo (o do projeto ou o da skill). Gerar o PRD sem ler o template invalida a execução.
 
 ### Resolução do diretório da skill
 
-Os caminhos desta skill apontam para onde ela foi instalada. Se algum caminho de `assets/` ou `scripts/` falhar, resolva o diretório da skill nesta ordem antes de desistir:
+Os caminhos desta skill apontam para onde ela foi instalada. Se algum caminho de recurso falhar, resolva o diretório da skill nesta ordem antes de desistir:
 
 1. Diretório anunciado pelo carregador de skills da sessão (nota de base directory).
 2. Localização do `SKILL.md` desta skill por busca nos diretórios de skills do projeto e do usuário (padrão típico: `**/skills/<nome-da-skill>/SKILL.md`).
 
-Localizado o diretório, use-o como base para todos os templates (`assets/`) e validadores (`scripts/`). Sem localizar a skill, informe o usuário e não prossiga improvisando.
+Localizado o diretório, use-o como base para os caminhos internos da skill. Se o caminho do script tiver espaços, envolva-o em aspas ao executar o comando. Sem localizar a skill, informe o usuário e não prossiga improvisando.
 
 ## 3. Protocolo de Execução (Fluxo Mandatório)
 
-Você **NÃO DEVE** gerar o arquivo final na primeira interação. Siga este fluxo linear:
+Siga o fluxo abaixo. Reserve a primeira interação para descobrir, esclarecer ou confirmar o entendimento.
 
 1. **Discovery / Research (just-in-time)**: ANTES de perguntar, descubra o que já se sabe.
    * SE `specs/core/product_vision.md` existir: leia-o para captar visão global, personas, métricas de sucesso e escopo definido; valide consistência da nova feature (se conflitar, pergunte como resolver).
@@ -63,7 +65,8 @@ Você **NÃO DEVE** gerar o arquivo final na primeira interação. Siga este flu
 2. **Refinamento Crítico**: Analise a entrada do usuário. Identifique o que falta para um desenvolvedor implementar sem perguntas adicionais.
 3. **Loop de Clarificação**: SE houver ambiguidades, liste perguntas numeradas (ver Seção 5). NÃO gere o PRD ainda; aguarde as respostas. Repita até ter clareza total.
 4. **Playback (Confirmação de Entendimento)**: Com as respostas em mãos, ANTES de gerar, resuma o entendimento estruturado por seção do template: *"Entendi o seguinte: [resumo por seção]. Confirma antes de eu gerar o PRD?"* e aguarde confirmação. Captura mal-entendidos antes do custo da geração.
-5. **Geração**: Somente após a confirmação, execute a Seção 6 e a Seção 7.
+5. **Geração e validação**: Após confirmar o entendimento, leia o template efetivo conforme a Seção 2, preencha-o e aplique o gate da Seção 6 ao conteúdo antes de salvar. Após salvar, execute o validador da Seção 7.
+6. **Aprovação final**: Com o validador aprovado, apresente o PRD e aguarde a aprovação explícita da versão final conforme a Seção 8. Se o usuário pedir ajustes, volte a `IN_PROGRESS` e repita o gate e o validador antes de reapresentar.
 
 ## 4. Exemplos de Boas e Más Perguntas
 
@@ -110,7 +113,7 @@ Se o input contiver detalhes de implementação (ex: "use um IF", "faça um loop
 Use o nome da funcionalidade em *kebab-case*. Caminho: `specs/features/[nome-da-funcionalidade]/prd.md`.
 
 ### 6.2. QUALITY GATE (VALIDAÇÃO OBRIGATÓRIA)
-Execute esta validação única cobrindo consistência, ambiguidade e completude. As Seções 1 e 5 apenas referenciam este gate.
+Aplique este gate ao conteúdo preenchido antes de gravar o PRD. Verifique consistência, ambiguidade e completude. As Seções 1 e 5 apenas referenciam este gate.
 
 #### Camada 1 - Consistência Interna
 | Verificação | O que validar |
@@ -175,7 +178,7 @@ Após salvar o `prd.md`, execute o validador da skill, sempre via `node`:
 node {{SKILL_DIR}}/scripts/validar-prd.mjs specs/features/[nome-da-funcionalidade]/prd.md
 ```
 
-O validador confere deterministicamente: zero placeholders residuais, presença das seções 1 a 8, zero comentários de autoria (exceto a metadata de status) e consistência cruzada US-XXX <-> RF-XXX.
+O validador confere deterministicamente: zero placeholders residuais, presença das seções 1 a 8, zero comentários de autoria (exceto a metadata de status), consistência cruzada US-XXX <-> RF-XXX e zero caminhos pessoais absolutos no artefato.
 
 - **Exit 0** (OK): artefato conforme; prossiga para a Seção 8.
 - **Exit 1**: corrija CADA violação listada (com número de linha) e reexecute o validador. Repita o loop validar -> corrigir -> revalidar até obter exit 0. Somente então marque o arquivo como pronto.
@@ -191,7 +194,7 @@ DRAFT -> IN_PROGRESS -> IN_REVIEW -> APPROVED
 | Status Atual | Próximo Status | Trigger (Gatilho) |
 |:---|:---|:---|
 | **DRAFT** | -> IN_PROGRESS | Loop de clarificação iniciado, primeira pergunta feita |
-| **IN_PROGRESS** | -> IN_REVIEW | Todas as perguntas respondidas, Quality Gate (6.2) OK |
+| **IN_PROGRESS** | -> IN_REVIEW | Todas as perguntas respondidas, gate da Seção 6 e validador da Seção 7 aprovados |
 | **IN_REVIEW** | -> APPROVED | Usuário aprova explicitamente o PRD final |
 | **IN_REVIEW** | -> IN_PROGRESS | Usuário solicita ajustes após revisão |
 

@@ -17,10 +17,15 @@ try {
 
 const linhas = conteudo.split(/\r?\n/);
 const violacoes = [];
+const PADRAO_CAMINHO_PESSOAL = /(?:^|[\s`(\["'])(?:\/home\/|\/Users\/|[A-Za-z]:[\\\/]Users[\\\/])/;
 
 for (let i = 0; i < linhas.length; i++) {
   const numero = i + 1;
   const linha = linhas[i];
+
+  if (PADRAO_CAMINHO_PESSOAL.test(linha)) {
+    violacoes.push(`L${numero}: caminho absoluto pessoal encontrado (remova do artefato caminhos com diretório do usuário, como o do validador da skill)`);
+  }
 
   if (linha.includes('{{')) {
     violacoes.push(`L${numero}: placeholder residual "{{" encontrado`);
@@ -110,7 +115,7 @@ for (const rf of rfs) {
 }
 
 if (violacoes.length === 0) {
-  console.log('OK: PRD válido. Zero placeholders residuais, seções 1 a 8 presentes, zero comentários de autoria e referências US/RF consistentes.');
+  console.log('OK: PRD válido. Zero placeholders residuais, seções 1 a 8 presentes, zero comentários de autoria, referências US/RF consistentes e zero caminhos pessoais.');
   process.exit(0);
 }
 

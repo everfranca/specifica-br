@@ -2,7 +2,7 @@
 name: gerar-tasks
 description: Gera a lista de tasks de implementação a partir do PRD e da Tech Spec, com atomicidade (uma camada tecnológica por task), rastreabilidade total de contratos CT/ENV/SEC-XXX, cruzamento com documentos CORE, task de sincronização de divergências DIV-XXX e checkpoint com DE ACORDO. Use esta skill SEMPRE que o usuário pedir "/gerar-tasks", "gerar tasks", "quebrar em tarefas", "lista de tarefas de implementação", "task breakdown" ou for transformar um PRD e uma Tech Spec aprovados em arquivos task-N.md executáveis, mesmo sem mencionar a palavra task.
 metadata:
-  version: 0.10.0
+  version: 0.10.1
 ---
 
 # Skill: gerar-tasks
@@ -48,8 +48,8 @@ metadata:
    - [ ] Contrato de terceiros não documentado na techspec -> a task NÃO é criada; sinalize a lacuna ao usuário.
    - Se qualquer resposta = NÃO -> corrigir antes de gerar.
 
-8. **DESCOBERTA DE SKILLS E MCPS ANTES DE GERAR TASKS** (Obrigatório): leia e execute `references/descoberta-skills-mcps.md` (BLOCO-DESC, CT-006) nos escopos PROJETO e GLOBAL.
-   - **Momento:** conclua a descoberta ANTES do Checkpoint (item 4 do fluxo de execução).
+8. **DESCOBERTA DE SKILLS E MCPS ANTES DE GERAR TASKS** (Obrigatório): leia e execute `{{SKILL_DIR}}/references/descoberta-skills-mcps.md` (BLOCO-DESC, CT-006) nos escopos PROJETO e GLOBAL.
+   - **Momento:** conclua a descoberta ANTES do Checkpoint (Passo 6 do fluxo de execução).
    - **Independência:** execute-a de forma INDEPENDENTE. É PROIBIDO substituí-la pelo inventário da seção 9 da Tech Spec ou condicioná-la à existência desse registro. Tech Spec de versão anterior sem seção 9 -> prossiga silenciosamente. Skills instaladas após a Tech Spec DEVEM ser capturadas aqui.
    - **Destino:** o inventário alimenta a regra 9 (seleção por task).
 
@@ -68,7 +68,7 @@ metadata:
 
    **PROIBIDO:** registrar credenciais, tokens ou chaves de API de servidores MCP. Declare apenas nome e finalidade.
 
-**Regras 10 e 11 (invioláveis):** o cruzamento com os documentos CORE (regra 10) e a geração da task de sincronização (regra 11) vivem integralmente em `references/cruzamento-core.md` — incluindo os quatro alvos CORE, as categorias de extração, as divergências `DIV-XXX`, as mensagens MSG-001 a MSG-009 e o formato do Checkpoint combinado. Execute-as ANTES do Checkpoint, estritamente de leitura.
+**Regras 10 e 11 (invioláveis):** o cruzamento com os documentos CORE (regra 10) e a geração da task de sincronização (regra 11) vivem integralmente em `{{SKILL_DIR}}/references/cruzamento-core.md` — incluindo os quatro alvos CORE, as categorias de extração, as divergências `DIV-XXX`, as mensagens MSG-001 a MSG-009 e o formato do Checkpoint combinado. Execute-as ANTES do Checkpoint, estritamente de leitura.
 
 </critical>
 
@@ -80,28 +80,30 @@ Você é um **especialista em gerenciamento de projetos de software**. Cria list
 
 - **Entrada:** `PRD_PATH` = `./specs/features/[nome-da-funcionalidade]/prd.md`; `TECHSPEC_PATH` = `./specs/features/[nome-da-funcionalidade]/techspec.md`.
 - **Destino base de cada task:** `./specs/features/[nome-da-funcionalidade]/`; índice: `./specs/features/[nome-da-funcionalidade]/tasks.md`.
-- **Templates:** se `specs/templates/task-template.md` e/ou `specs/templates/tasks-template.md` existirem no projeto, eles PREVALEM; caso contrário, use `{{SKILL_DIR}}/assets/task-template.md` e `{{SKILL_DIR}}/assets/tasks-template.md` desta skill.
+- **Templates:** se `specs/templates/task-template.md` e/ou `specs/templates/tasks-template.md` existirem no sistema de arquivos do projeto (árvore de trabalho atual), eles PREVALEM; caso contrário, use `{{SKILL_DIR}}/assets/task-template.md` e `{{SKILL_DIR}}/assets/tasks-template.md` desta skill.
+- **Regra de existência:** template rastreado no Git mas ausente do disco é INEXISTENTE. NÃO recupere templates do histórico do Git (`git show`, `git log`, `git checkout` de revisão antiga); sem o arquivo no disco, use o template da skill.
+- **Sigilo de caminhos:** caminhos absolutos desta skill servem apenas para localizar e executar recursos nesta execução. NUNCA os transcreva para `tasks.md` ou para as tasks (nenhum caminho com diretório pessoal do usuário, inclusive o do validador); cite recursos da skill por nome.
 
 Antes de gerar, você DEVE ler os templates efetivos (do projeto ou da skill). Gerar tasks sem ler os templates invalida a execução.
 
 ### Resolução do diretório da skill
 
-Os caminhos desta skill apontam para onde ela foi instalada. Se algum caminho de `assets/` ou `scripts/` falhar, resolva o diretório da skill nesta ordem antes de desistir:
+Os caminhos desta skill apontam para onde ela foi instalada. Se algum caminho de recurso falhar, resolva o diretório da skill nesta ordem antes de desistir:
 
 1. Diretório anunciado pelo carregador de skills da sessão (nota de base directory).
 2. Localização do `SKILL.md` desta skill por busca nos diretórios de skills do projeto e do usuário (padrão típico: `**/skills/<nome-da-skill>/SKILL.md`).
 
-Localizado o diretório, use-o como base para todos os templates (`assets/`) e validadores (`scripts/`). Sem localizar a skill, informe o usuário e não prossiga improvisando.
+Localizado o diretório, use-o como base para os caminhos internos da skill. Se o caminho do script tiver espaços, envolva-o em aspas ao executar o comando. Sem localizar a skill, informe o usuário e não prossiga improvisando.
 
 ## 3. Fluxo de Execução (7 passos)
 
 1. **Análise e Contexto:** leia o PRD e o Tech Spec. Entenda o objetivo macro e as restrições.
 2. **Quebra de Tarefas:** identifique dependências, quebre em passos lógicos e sequenciais. Pergunte-se: "um executor realizaria a task só lendo este arquivo?" Se não, detalhe mais.
 3. **Research por task (exploração de código):** para cada task, explore o código existente (arquivos similares, imports, config) para (a) preencher `Arquivos Alvo`/§5 com caminhos reais e (b) produzir 1 exemplo canônico CURTO e representativo no §4, ancorado em um padrão já usado no repositório. Consulte MCPs/skills disponíveis (regra 9) para validar APIs/versões. O exemplo é curto: o few-shot rico vive na task gerada, não no template.
-4. **Descoberta de Skills e MCPs:** execute a regra 8 (BLOCO-DESC) nos escopos PROJETO e GLOBAL e aplique a regra 9 por task. Antes do Checkpoint.
-5. **Cruzamento com os CORE:** execute a regra 10 e prepare a task de sincronização conforme a regra 11 (`references/cruzamento-core.md`). Antes do Checkpoint, estritamente de leitura.
-6. **Checkpoint:** valide o plano com o usuário apresentando, na MESMA mensagem, a lista de tasks e as divergências `DIV-XXX`, no formato da regra 11.1 (`references/cruzamento-core.md`). Aplique a auto-validação da regra 7 ao plano antes de apresentá-lo.
-7. **Geração:** após o "DE ACORDO", crie os arquivos Markdown completos, sem os comentários `<!-- ... -->` dos templates (exceção: o comentário de metadata de status).
+4. **Descoberta de Skills e MCPs:** execute a regra 8 (BLOCO-DESC) nos escopos PROJETO e GLOBAL e aplique a regra 9 por task. Conclua o inventário e o vínculo por task antes do Passo 6.
+5. **Cruzamento com os CORE:** execute a regra 10 e prepare a task de sincronização conforme a regra 11 (`{{SKILL_DIR}}/references/cruzamento-core.md`). Conclua o levantamento das divergências antes do Passo 6, em modo somente leitura.
+6. **Checkpoint:** aplique a auto-validação da regra 7. Apresente na mesma mensagem a lista de tasks e as divergências `DIV-XXX`, conforme a regra 11.1 em `{{SKILL_DIR}}/references/cruzamento-core.md`. Aguarde o `DE ACORDO` antes de gravar. Se o usuário pedir ajustes, revise e reapresente o plano.
+7. **Geração:** após o `DE ACORDO`, leia os dois templates efetivos conforme a Seção 2. Preencha e grave `tasks.md` e cada `task-N.md`. Remova os comentários de autoria `<!-- ... -->` e mantenha o de metadata de status. Execute a validação da Seção 5 antes de anunciar a conclusão.
 
 ## 4. Formato de Saída
 
@@ -123,7 +125,7 @@ Após gravar `tasks.md` e cada `task-N.md`, execute o validador da skill, sempre
 node {{SKILL_DIR}}/scripts/validar-tasks.mjs specs/features/[nome-da-funcionalidade]/techspec.md specs/features/[nome-da-funcionalidade]/tasks.md specs/features/[nome-da-funcionalidade]/task-1.md [task-2.md ...]
 ```
 
-O validador confere deterministicamente, no plano materializado: todo `CT/ENV/SEC-XXX` da techspec mapeado em ao menos uma task, nenhuma task órfã (arquivo sem linha no índice ou linha sem arquivo), uma camada tecnológica por task (via interseção das camadas possíveis dos contratos declarados) e seção 9 de cada task com os cinco campos ou variante de ausência.
+O validador confere deterministicamente, no plano materializado: todo `CT/ENV/SEC-XXX` da techspec mapeado em ao menos uma task, nenhuma task órfã (arquivo sem linha no índice ou linha sem arquivo), uma camada tecnológica por task (via interseção das camadas possíveis dos contratos declarados), seção 9 de cada task com os cinco campos ou variante de ausência e zero caminhos pessoais absolutos nos artefatos.
 
 - **Exit 0** (OK): artefatos conformes; a geração está concluída.
 - **Exit 1**: corrija CADA violação listada (com número de linha) e reexecute o validador. Repita o loop validar -> corrigir -> revalidar até obter exit 0. Somente então considere a execução concluída.
@@ -136,8 +138,8 @@ O validador confere deterministicamente, no plano materializado: todo `CT/ENV/SE
 
 Regressão de custo em qualquer fase é sinal de leitura não dirigida: reduza o escopo de leitura ao exigido pelo passo.
 
-**Nota de sincronização:** o arquivo `references/descoberta-skills-mcps.md` é compartilhado, byte a byte, com a skill `gerar-techspec` (BLOCO-DESC, CT-006). Qualquer alteração neste arquivo DEVE ser replicada no equivalente da skill irmã.
+**Nota de sincronização:** o arquivo `{{SKILL_DIR}}/references/descoberta-skills-mcps.md` é compartilhado, byte a byte, com a skill `gerar-techspec` (BLOCO-DESC, CT-006). Qualquer alteração neste arquivo DEVE ser replicada no equivalente da skill irmã.
 
 <critical>
-Antes de gerar, releia o bloco `<critical>` do topo. Reforço: uma camada por task · todo `CT/ENV/SEC-XXX` mapeado · §9 de cada task com os cinco campos ou ausência justificada (nunca vazia) · metadata com todas as colunas · comentários `<!-- ... -->` removidos dos artefatos · nada de alterar documentos CORE aqui — só a task de sincronização, a partir de divergências aprovadas · checkpoint com "DE ACORDO" · validador `scripts/validar-tasks.mjs` com exit 0.
+Antes de gerar, releia o bloco `<critical>` do topo. Reforço: uma camada por task · todo `CT/ENV/SEC-XXX` mapeado · §9 de cada task com os cinco campos ou ausência justificada (nunca vazia) · metadata com todas as colunas · comentários `<!-- ... -->` removidos dos artefatos · nada de alterar documentos CORE aqui — só a task de sincronização, a partir de divergências aprovadas · checkpoint com "DE ACORDO" · validador `{{SKILL_DIR}}/scripts/validar-tasks.mjs` com exit 0.
 </critical>

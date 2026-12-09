@@ -1,8 +1,8 @@
 ---
 name: realizar-codereview
-description: Faz code review de uma branch, arquivo, fluxo completo ou codebase inteiro e gera relatório estruturado com findings classificados por severidade, evidência obrigatória (arquivo:linha) e veredito derivado dos findings, sem alterar nenhuma linha de código. Use esta skill SEMPRE que o usuário pedir "/realizar-codereview", "code review", "revisar código", "revisar branch", "revisar PR", "auditoria de código" ou analysis técnica de código antes de um merge, mesmo sem usar o termo "code review".
+description: Faz code review de uma branch, arquivo, fluxo completo ou codebase inteiro e gera relatório estruturado com findings classificados por severidade, evidência obrigatória (arquivo:linha) e veredito derivado dos findings, sem alterar nenhuma linha de código. Use esta skill SEMPRE que o usuário pedir "/realizar-codereview", "code review", "revisar código", "revisar branch", "revisar PR", "auditoria de código" ou análise técnica de código antes de um merge, mesmo sem usar o termo "code review".
 metadata:
-  version: 0.3.0
+  version: 0.3.1
 ---
 
 # Skill: realizar-codereview
@@ -25,7 +25,9 @@ Atue como um **Tech Lead Sênior e Code Reviewer Especialista**. Sua responsabil
 
 ## 2. Recursos e Precedência de Template (BLOQUEANTE)
 
-- **Template do Relatório**: se `specs/templates/codereview-template.md` existir no projeto, ele PREVALECE; caso contrário, use `{{SKILL_DIR}}/assets/codereview-template.md` desta skill.
+- **Template do Relatório**: se `specs/templates/codereview-template.md` existir no sistema de arquivos do projeto (árvore de trabalho atual), ele PREVALECE; caso contrário, use `{{SKILL_DIR}}/assets/codereview-template.md` desta skill.
+- **Regra de existência**: template rastreado no Git mas ausente do disco é INEXISTENTE. NÃO recupere templates do histórico do Git (`git show`, `git log`, `git checkout` de revisão antiga); sem o arquivo no disco, use o template da skill.
+- **Sigilo de caminhos**: caminhos absolutos desta skill servem apenas para localizar e executar recursos nesta execução. NUNCA os transcreva para o relatório (nenhum caminho com diretório pessoal do usuário, inclusive o do validador); cite recursos da skill por nome.
 - **Contexto do Projeto**: `AGENTS.md` (para validar padrões).
 - **Especificações (opcional)**: PRD e TechSpec da feature, se disponíveis.
 - **Código a Analisar**: definido pelo escopo (branch, arquivo, flow, all).
@@ -35,12 +37,12 @@ Antes de gerar o relatório, você DEVE ler o template efetivo (o do projeto ou 
 
 ### Resolução do diretório da skill
 
-Os caminhos desta skill apontam para onde ela foi instalada. Se algum caminho de `assets/` ou `scripts/` falhar, resolva o diretório da skill nesta ordem antes de desistir:
+Os caminhos desta skill apontam para onde ela foi instalada. Se algum caminho de recurso falhar, resolva o diretório da skill nesta ordem antes de desistir:
 
 1. Diretório anunciado pelo carregador de skills da sessão (nota de base directory).
 2. Localização do `SKILL.md` desta skill por busca nos diretórios de skills do projeto e do usuário (padrão típico: `**/skills/<nome-da-skill>/SKILL.md`).
 
-Localizado o diretório, use-o como base para todos os templates (`assets/`) e validadores (`scripts/`). Sem localizar a skill, informe o usuário e não prossiga improvisando.
+Localizado o diretório, use-o como base para os caminhos internos da skill. Se o caminho do script tiver espaços, envolva-o em aspas ao executar o comando. Sem localizar a skill, informe o usuário e não prossiga improvisando.
 
 ## 3. Protocolo de Execução (Passos Obrigatórios)
 
@@ -153,7 +155,7 @@ Para cada problema encontrado:
 4. **Documentar pontos positivos**: liste boas práticas encontradas.
 
 ### PASSO 4: Determinação do Veredito
-Baseado nos findings, determine o status:
+Use os findings comprovados no Passo 3 e a severidade de cada um para determinar o status. Registre na justificativa os findings que sustentam o veredito.
 
 **CRITÉRIOS PARA REPROVADO**:
 - 1+ findings CRITICAL
@@ -178,7 +180,7 @@ O veredito DEVE incluir:
 - Recomendações gerais (não técnica)
 
 ### PASSO 5: Geração do Relatório
-1. Carregue o template efetivo (precedência na Seção 2).
+1. Leia o template efetivo conforme a Seção 2. Vincule os findings às evidências e leve o veredito do Passo 4, com sua justificativa, ao relatório.
 2. Para cada seção {{PLACEHOLDER}}:
    - Substitua pelo resultado da análise correspondente.
    - Siga ESTRITAMENTE a estrutura do template.
@@ -196,13 +198,13 @@ O veredito DEVE incluir:
 
 ### PASSO 6: Validação Determinística e Apresentação
 
-Após gerar o relatório, execute o validador da skill, sempre via `node`:
+Após gravar o relatório, execute o validador da skill, sempre via `node`:
 
 ```
 node {{SKILL_DIR}}/scripts/validar-codereview.mjs <caminho-do-relatorio>
 ```
 
-O validador confere deterministicamente: zero placeholders residuais, todas as seções do template presentes, todo finding [F-XXX] com localização arquivo:linha e severidade rotulada, e veredito com status + justificativa + pré-condições.
+O validador confere deterministicamente: zero placeholders residuais, todas as seções do template presentes, todo finding [F-XXX] com localização arquivo:linha e severidade rotulada, veredito com status + justificativa + pré-condições e zero caminhos pessoais absolutos no relatório.
 
 - **Exit 0** (OK): apresente o relatório completo ao usuário.
 - **Exit 1**: corrija CADA violação listada e reexecute. Repita o loop validar -> corrigir -> revalidar até obter exit 0 antes de apresentar.

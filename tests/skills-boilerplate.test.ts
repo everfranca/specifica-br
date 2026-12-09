@@ -1388,3 +1388,116 @@ test('validador do gerar-contexto rejeita artefatos com violacoes conhecidas', (
     rmSync(diretorio, { recursive: true, force: true });
   }
 });
+
+test('validador do gerar-prd rejeita PRD com caminho pessoal absoluto', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-prd-path-'));
+
+  try {
+    const alvo = path.join(diretorio, 'prd.md');
+    const conteudo = PRD_CONFORME + [
+      '',
+      '* Fonte consultada: node /home/usuario/.agents/skills/gerar-prd/scripts/validar-prd.mjs',
+      '* Execução local: node C:\\Users\\Joao\\.claude\\skills\\gerar-prd\\scripts\\validar-prd.mjs'
+    ].join('\n');
+    writeFileSync(alvo, conteudo);
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-prd', 'scripts', 'validar-prd.mjs');
+    const resultado = executarValidador(script, alvo);
+    assert.equal(resultado.codigo, 1, 'PRD com caminho pessoal deveria ser rejeitado');
+    const ocorrencias = resultado.saida.split('caminho absoluto pessoal').length - 1;
+    assert.equal(ocorrencias, 2, 'as duas variantes de caminho pessoal deveriam ser apontadas');
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+test('validador do gerar-techspec rejeita techspec com caminho pessoal absoluto', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-techspec-path-'));
+
+  try {
+    const alvo = path.join(diretorio, 'techspec.md');
+    writeFileSync(alvo, TECHSPEC_CONFORME + '\nValidador executado: node /home/usuario/.agents/skills/gerar-techspec/scripts/validar-techspec.mjs');
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-techspec', 'scripts', 'validar-techspec.mjs');
+    const resultado = executarValidador(script, alvo);
+    assert.equal(resultado.codigo, 1, 'techspec com caminho pessoal deveria ser rejeitada');
+    assert.ok(resultado.saida.includes('caminho absoluto pessoal'), 'saida deveria mencionar o vazamento de caminho');
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+test('validador do gerar-tasks rejeita task com caminho pessoal absoluto', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-tasks-path-'));
+
+  try {
+    const techspec = path.join(diretorio, 'techspec.md');
+    const tasksMd = path.join(diretorio, 'tasks.md');
+    const task1 = path.join(diretorio, 'task-1.md');
+    writeFileSync(techspec, TECHSPEC_PARA_TASKS);
+    writeFileSync(tasksMd, TASKS_MD_CONFORME);
+    writeFileSync(task1, TASK_1_CONFORME + '\nValidador: node /home/usuario/.agents/skills/gerar-tasks/scripts/validar-tasks.mjs');
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-tasks', 'scripts', 'validar-tasks.mjs');
+    const resultado = executarValidador(script, techspec, tasksMd, task1);
+    assert.equal(resultado.codigo, 1, 'task com caminho pessoal deveria ser rejeitada');
+    assert.ok(resultado.saida.includes('caminho absoluto pessoal'), 'saida deveria mencionar o vazamento de caminho');
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+test('validador do gerar-visao rejeita arquitetura com caminho pessoal absoluto', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-visao-path-'));
+
+  try {
+    const visao = path.join(diretorio, 'product_vision.md');
+    const arquitetura = path.join(diretorio, 'architecture.md');
+    writeFileSync(visao, PRODUCT_VISION_CONFORME);
+    writeFileSync(arquitetura, ARCHITECTURE_CONFORME + '\nArtefato validado com node /home/usuario/.agents/skills/gerar-visao/scripts/validar-visao.mjs');
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-visao', 'scripts', 'validar-visao.mjs');
+    const resultado = executarValidador(script, visao, arquitetura, 'HIGH');
+    assert.equal(resultado.codigo, 1, 'arquitetura com caminho pessoal deveria ser rejeitada');
+    assert.ok(resultado.saida.includes('caminho absoluto pessoal'), 'saida deveria mencionar o vazamento de caminho');
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+test('validador do gerar-contexto rejeita arquitetura com caminho pessoal absoluto', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-contexto-path-'));
+
+  try {
+    const arquitetura = path.join(diretorio, 'architecture.md');
+    const visao = path.join(diretorio, 'product_vision.md');
+    writeFileSync(arquitetura, ARCHITECTURE_CONTEXTO_CONFORME + '\nArtefato validado com node /home/usuario/.agents/skills/gerar-contexto/scripts/validar-contexto.mjs');
+    writeFileSync(visao, PRODUCT_VISION_CONTEXTO_CONFORME);
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-contexto', 'scripts', 'validar-contexto.mjs');
+    const resultado = executarValidador(script, arquitetura, visao);
+    assert.equal(resultado.codigo, 1, 'arquitetura com caminho pessoal deveria ser rejeitada');
+    assert.ok(resultado.saida.includes('caminho absoluto pessoal'), 'saida deveria mencionar o vazamento de caminho');
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+test('validador do realizar-codereview rejeita relatorio com caminho pessoal absoluto', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-review-path-'));
+
+  try {
+    const alvo = path.join(diretorio, 'code-review.md');
+    writeFileSync(alvo, CODEREVIEW_CONFORME + '\nValidador executado: node /home/usuario/.agents/skills/realizar-codereview/scripts/validar-codereview.mjs');
+    const script = path.join(DIRETORIO_SKILLS, 'realizar-codereview', 'scripts', 'validar-codereview.mjs');
+    const resultado = executarValidador(script, alvo);
+    assert.equal(resultado.codigo, 1, 'relatorio com caminho pessoal deveria ser rejeitado');
+    assert.ok(resultado.saida.includes('caminho absoluto pessoal'), 'saida deveria mencionar o vazamento de caminho');
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+test('validadores nao geram falso positivo para URL com segmento home', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-url-home-'));
+
+  try {
+    const alvo = path.join(diretorio, 'prd.md');
+    const conteudo = PRD_CONFORME + '\n* Documentação: https://exemplo.com/home/contato';
+    writeFileSync(alvo, conteudo);
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-prd', 'scripts', 'validar-prd.mjs');
+    const resultado = executarValidador(script, alvo);
+    assert.equal(resultado.codigo, 0, `URL com segmento /home/ nao deveria ser rejeitada; saida: ${resultado.saida}`);
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});

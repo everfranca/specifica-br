@@ -110,6 +110,34 @@ test('skills de geracao declaram a precedencia permanente do template do projeto
   }
 });
 
+test('skills de geracao definem existencia pela arvore de trabalho e proibem recuperar template do Git', () => {
+  const skills = [
+    'gerar-prd',
+    'realizar-codereview',
+    'gerar-techspec',
+    'gerar-tasks',
+    'gerar-visao',
+    'gerar-contexto'
+  ];
+
+  for (const skill of skills) {
+    const conteudo = readFileSync(path.join(DIRETORIO_SKILLS, skill, 'SKILL.md'), 'utf-8');
+
+    assert.ok(
+      conteudo.includes('árvore de trabalho atual'),
+      `skill ${skill}: regra de existencia pela arvore de trabalho ausente`
+    );
+    assert.ok(
+      /git show/.test(conteudo),
+      `skill ${skill}: proibicao de recuperar template do historico do Git ausente`
+    );
+    assert.ok(
+      conteudo.includes('Sigilo de caminhos'),
+      `skill ${skill}: regra de sigilo de caminhos absolutos ausente`
+    );
+  }
+});
+
 test('install do Codex instala apenas skills, sem diretorio de comandos', async () => {
   const mappings = await fileService.loadToolsMapping();
   const codex = mappings.filter((m) => m.name === 'Codex');

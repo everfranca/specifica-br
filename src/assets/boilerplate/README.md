@@ -50,12 +50,18 @@ Regras de autoria:
 
 Os templates vivem embutidos nos `assets/` de cada skill; o `init` não copia `specs/templates/` por padrão (a cópia é opt-in via flag `--templates`, para customização e versionamento por override). Ao gerar um artefato, a skill usa:
 
-1. `specs/templates/<template>.md` do projeto, se existir (prevalece; permite customização pelo usuário);
+1. `specs/templates/<template>.md` do projeto, se existir no sistema de arquivos (árvore de trabalho atual; prevalece e permite customização pelo usuário);
 2. caso contrário, `assets/<template>.md` embutido na própria skill.
+
+Existir significa existir no disco. Template rastreado no Git mas removido da árvore de trabalho é inexistente: a skill NÃO recupera templates do histórico do Git (`git show`, `git log`, `git checkout`) e usa o template embutido.
 
 A precedência do projeto é permanente: projetos legados com `specs/templates/` commitado continuam funcionando, e nenhuma geração pode falhar pela ausência do diretório no projeto.
 
 Antes de gerar, a skill DEVE ler o template efetivo. Gerar sem ler o template invalida a execução.
+
+## Sigilo de caminhos absolutos
+
+O `init` carimba `{{SKILL_DIR}}` com o caminho absoluto da instalação para que qualquer modelo resolva os recursos. Esse caminho é interno da execução: serve para ler templates, referências e rodar validadores. As skills proíbem transcrever caminhos absolutos (com diretório pessoal do usuário) para dentro dos artefatos gerados, e os validadores rejeitam deterministicamente artefatos que contenham caminhos pessoais (prefixos `/home/`, `/Users/` e `C:\Users\`).
 
 A fonte única dos templates é `boilerplate/templates/`, carimbada em build time para dentro dos `assets/` das skills pelo script `scripts/carimbar-templates.mjs` (idempotente). O modo `--check` detecta divergência entre a cópia commitada e o template canônico e encerra com erro, apontando os arquivos divergentes.
 

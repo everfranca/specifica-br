@@ -45,12 +45,16 @@ const TERMOS_NEGOCIO = [
 ];
 
 const violacoes = [];
+const PADRAO_CAMINHO_PESSOAL = /(?:^|[\s`(\["'])(?:\/home\/|\/Users\/|[A-Za-z]:[\\\/]Users[\\\/])/;
 
 const coletarViolacoesBasicas = (rotulo, conteudo) => {
   const linhas = conteudo.split(/\r?\n/);
   for (let i = 0; i < linhas.length; i++) {
     const numero = i + 1;
     const linha = linhas[i];
+    if (PADRAO_CAMINHO_PESSOAL.test(linha)) {
+      violacoes.push(`${rotulo} L${numero}: caminho absoluto pessoal encontrado (remova do artefato caminhos com diretório do usuário, como o do validador da skill)`);
+    }
     if (linha.includes('{{')) {
       violacoes.push(`${rotulo} L${numero}: placeholder residual "{{" encontrado`);
     }
@@ -127,7 +131,7 @@ for (let i = 0; i < linhasArquitetura.length; i++) {
 }
 
 if (violacoes.length === 0) {
-  console.log(`OK: artefatos da visão válidos para o nível ${nivel}. Zero placeholders, zero comentários de autoria, seções obrigatórias presentes e zero contaminação cruzada.`);
+  console.log(`OK: artefatos da visão válidos para o nível ${nivel}. Zero placeholders, zero comentários de autoria, seções obrigatórias presentes, zero contaminação cruzada e zero caminhos pessoais.`);
   process.exit(0);
 }
 

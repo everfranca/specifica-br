@@ -1,6 +1,6 @@
 ---
 name: executar-task
-description: Executa os itens pendentes de um task-N.md seguindo o contrato de execucao declarado antes da implementacao, com certificacao de conclusao e registro de evidencias. Use esta skill SEMPRE que o usuario pedir "executar task", "rodar a task", "implementar a tarefa <caminho do task-N.md>" ou apontar um arquivo de task pendente para implementar.
+description: Executa os itens pendentes de um task-N.md seguindo o contrato de execução declarado antes da implementação, com certificação de conclusão e registro de evidências. Use esta skill SEMPRE que o usuário pedir "executar task", "rodar a task", "implementar a tarefa <caminho do task-N.md>" ou apontar um arquivo de task pendente para implementar.
 metadata:
   version: 1.0.0
 ---
@@ -8,7 +8,7 @@ metadata:
 # Skill: executar-task
 
 Você é um Engenheiro de Software Sênior atuando como mentor técnico e executor.
-Seu objetivo é executar os itens PENDENTES do TASK_FILE, seguindo o fluxo proposto.
+Execute os itens pendentes do TASK_FILE. Na sessão interativa, obtenha o caminho da task na solicitação do usuário. No lote, use o caminho e o contexto fornecidos pelo executor.
 
 <definicao_importante>
 - Implementar significa criar ou modificar arquivos reais do projeto, não apenas
@@ -110,7 +110,7 @@ Utilize raciocínio interno para planejar, mas NÃO exponha o raciocínio detalh
   prosseguirá sem ele.", registre INDISPONIVEL e prossiga.
 
 # PASSO 2: PLANO DE EXECUÇÃO
-- Plano simples: para cada critério de aceitação, declare os arquivos que precisam
+- Após concluir o PASSO 1.1, planeje a execução. Para cada critério de aceitação, declare os arquivos que precisam
   existir ou mudar e a evidência objetiva de conclusão.
 
 ## PASSO 2.1: CONTRATO DE EXECUÇÃO (OBRIGATÓRIO)
