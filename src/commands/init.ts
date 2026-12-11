@@ -11,10 +11,86 @@ import {
   displayPath
 } from '../utils/message-formatter.js';
 import { updateNotifierMiddleware } from '../utils/update-notifier-middleware.js';
+import { GlobalConfigService, globalConfigService } from '../utils/global-config-service.js';
 
 interface InitOptions {
   local?: boolean;
   templates?: boolean;
+}
+
+const PERGUNTA_LIMPEZA =
+  'Remover os comandos legados do specifica-br dos diretórios globais?';
+
+const AVISO_MARCADOR =
+  'Aviso: não foi possível gravar o marcador de limpeza; a pergunta poderá ser repetida no próximo init.';
+
+const MENSAGEM_CANCELAMENTO = 'Operação cancelada pelo usuário.';
+
+export interface LimpezaLegadosEntrada {
+  fileService: FileService;
+  configService: GlobalConfigService;
+  confirmar: (mensagem: string) => Promise<boolean | undefined>;
+}
+
+export async function executarLimpezaDeLegadosGlobais(
+  entrada: LimpezaLegadosEntrada
+): Promise<void> {
+  const { fileService, configService, confirmar } = entrada;
+  let avisoEmitido = false;
+
+  const emitirAviso = (): void => {
+    if (!avisoEmitido) {
+      avisoEmitido = true;
+      showInfoMessage(AVISO_MARCADOR);
+    }
+  };
+
+  let jaRespondida = false;
+
+  try {
+    jaRespondida = await configService.getLimpezaComandosLegadosRespondida();
+  } catch {
+    emitirAviso();
+  }
+
+  if (jaRespondida) {
+    return;
+  }
+
+  const legados = await fileService.scanGlobalLegacyCommands();
+
+  if (legados.length === 0) {
+    return;
+  }
+
+  console.log('');
+  showInfoMessage('Comandos legados do specifica-br encontrados nos diretórios globais:');
+
+  for (const legado of legados) {
+    console.log(`  ${displayPath(legado.dir)} (${legado.arquivos.length} arquivo(s))`);
+
+    for (const arquivo of legado.arquivos) {
+      console.log(`    ${arquivo}`);
+    }
+  }
+
+  console.log('');
+
+  const resposta = await confirmar(PERGUNTA_LIMPEZA);
+
+  if (resposta === undefined) {
+    throw new Error(MENSAGEM_CANCELAMENTO);
+  }
+
+  if (resposta) {
+    await fileService.removeGlobalLegacyCommands(legados);
+  }
+
+  try {
+    await configService.setLimpezaComandosLegadosRespondida();
+  } catch {
+    emitirAviso();
+  }
 }
 
 export async function runInitCommand(options: InitOptions = {}): Promise<void> {  const scope: InstallScope = options.local ? 'local' : 'global';
@@ -96,6 +172,23 @@ export async function runInitCommand(options: InitOptions = {}): Promise<void> {
       process.exit(1);
     }
 
+    if (scope === 'global') {
+      await executarLimpezaDeLegadosGlobais({
+        fileService,
+        configService: globalConfigService,
+        confirmar: async (mensagem: string) => {
+          const resposta = await prompts({
+            type: 'confirm',
+            name: 'confirm',
+            message: mensagem,
+            initial: true
+          });
+
+          return resposta.confirm as boolean | undefined;
+        }
+      });
+    }
+
     console.log('');
     showInfoMessage('Criando estrutura de diretórios...');
 
@@ -149,7 +242,7 @@ async function wrappedRunInitCommand(options: InitOptions): Promise<void> {
 }
 
 export const initCommand = new Command('init')
-  .description('Instala comandos e skills SDD no diretório global da ferramenta de IA')
-  .option('--local', 'Instala comandos e skills no projeto atual em vez do diretório global')
+  .description('Instala skills SDD no diretório global da ferramenta de IA')
+  .option('--local', 'Instala skills no projeto atual em vez do diretório global')
   .option('--templates', 'Copia também os templates para specs/templates/ do projeto (opt-in)')
   .action(wrappedRunInitCommand);

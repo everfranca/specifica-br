@@ -9,7 +9,7 @@
 
 Ferramenta de linha de comando que automatiza o workflow de Spec Driven Development (SDD) com IA, do contexto do produto até a execução das tarefas. É para times e pessoas que desenvolvem com assistentes de IA e querem especificação antes de código, com todos os artefatos em português brasileiro.
 
-O `specifica-br` instala os comandos e as skills SDD na sua ferramenta de IA — OpenCode, ClaudeCode, Cursor, Gemini CLI, Kiro ou Codex — e executa as tarefas geradas em lote.
+O `specifica-br` instala as skills SDD na sua ferramenta de IA — OpenCode, ClaudeCode, Cursor, Gemini CLI, Kiro ou Codex — e executa as tarefas geradas em lote.
 
 ## O que é SDD
 
@@ -21,25 +21,39 @@ Spec Driven Development é a metodologia que coloca a documentação antes da es
 npm install -g specifica-br
 ```
 
+Após instalar, execute o passo obrigatório que instala as 9 skills SDD no diretório global da sua ferramenta de IA:
+
+```bash
+specifica-br init
+```
+
+> Se o init for esquecido, a própria CLI detecta a ausência das skills na primeira
+> execução de qualquer comando e oferece executar o init na hora.
+
+> **Versão 2.0 (breaking change):** a camada de comandos customizados foi removida; o
+> fluxo SDD é distribuído exclusivamente pelas 9 skills. Vindo da série 1.x, rode
+> `specifica-br init` global e aceite a limpeza dos comandos legados oferecida na
+> primeira execução.
+
 ## Quick start
 
 ```bash
 specifica-br init
 ```
 
-O `init` instala os 7 comandos e as 8 skills no diretório global da sua ferramenta de IA — uma vez por máquina. Os templates ficam embutidos nas próprias skills; use `init --templates` para copiá-los também em `specs/templates/` do projeto.
+O `init` instala as 9 skills no diretório global da sua ferramenta de IA — uma vez por máquina. Os templates ficam embutidos nas próprias skills; use `init --templates` para copiá-los também em `specs/templates/` do projeto.
 
 Com isso, o workflow SDD tem sete passos:
 
-| Passo | Comando | Resultado |
+| Passo | Skill | Resultado |
 |:---|:---|:---|
-| 1. Inicialização | `specifica-br init` | Comandos e skills instalados (`--templates` copia os templates) |
-| 2. Contexto | `/gerar-visao` (projeto novo) ou `/gerar-contexto` (projeto existente) | `specs/core/product_vision.md` e `specs/core/architecture.md` |
-| 3. PRD | `/gerar-prd` | Requisitos funcionais e regras de negócio |
-| 4. Tech Spec | `/gerar-techspec` | Arquitetura, componentes e plano técnico |
-| 5. Tasks | `/gerar-tasks` | Tarefas executáveis a partir do plano |
-| 6. Execução | `/executar-task` ou `specifica-br executar-tasks` | Implementação, individual ou em lote |
-| 7. Code review | `/realizar-codereview` | Relatório de revisão do código implementado |
+| 1. Inicialização | `specifica-br init` | Skills instaladas (`--templates` copia os templates) |
+| 2. Contexto | `skill gerar-visao` (projeto novo) ou `skill gerar-contexto` (projeto existente) | `specs/core/product_vision.md` e `specs/core/architecture.md` |
+| 3. PRD | `skill gerar-prd` | Requisitos funcionais e regras de negócio |
+| 4. Tech Spec | `skill gerar-techspec` | Arquitetura, componentes e plano técnico |
+| 5. Tasks | `skill gerar-tasks` | Tarefas executáveis a partir do plano |
+| 6. Execução | `skill executar-task` ou `specifica-br executar-tasks` | Implementação, individual ou em lote |
+| 7. Code review | `skill realizar-codereview` | Relatório de revisão do código implementado |
 
 Saída real do `specifica-br help`:
 
@@ -48,7 +62,7 @@ Usage:
   specifica-br [options] [command]
 
 Commands:
-  init              Instala comandos e skills SDD no diretório global (--local para o projeto, --templates para copiar templates)
+  init              Instala skills SDD no diretório global (--local para o projeto, --templates para copiar templates)
   executar-tasks    Executa em lote os task-*.md de uma feature
   config            Exibe e altera o layout e a ferramenta de IA
   help [command]    display help for command
@@ -59,7 +73,7 @@ Commands:
 
 | Comando | Descrição |
 |:---|:---|
-| `specifica-br init` | Instala comandos e skills no diretório global da ferramenta de IA. `--local` instala tudo dentro do projeto. `--templates` copia também os 7 templates para `specs/templates/` (o template do projeto prevalece sobre o da skill). |
+| `specifica-br init` | Instala as skills no diretório global da ferramenta de IA. `--local` instala tudo dentro do projeto. `--templates` copia também os 7 templates para `specs/templates/` (o template do projeto prevalece sobre o da skill). |
 | `specifica-br executar-tasks <diretório>` | Executa em lote os `task-*.md` de uma feature, na ordem numérica, pulando as que já estão `DONE`. Possui mais de vinte opções de modelo, orçamento, permissão e contexto. |
 | `specifica-br config` | Exibe e altera o layout de exibição e a ferramenta de IA registrada para o projeto. |
 | `specifica-br upgrade` | Atualiza a CLI para a versão mais recente do npm. |
@@ -67,19 +81,21 @@ Commands:
 
 As opções completas de `executar-tasks`, incluindo tabelas de padrões, capacidades por ferramenta e regras de orçamento, estão no README do GitHub.
 
-## Comandos de IA
+## Skills distribuídas
 
-Instalados pelo `init` e usados dentro da sua ferramenta de IA:
+Instaladas pelo `init` no diretório de skills da sua ferramenta de IA e invocadas pedindo pela skill pelo nome:
 
-| Comando | Descrição |
+| Skill | Descrição |
 |:---|:---|
-| `/gerar-visao` | Cria a visão de produto e a arquitetura de um projeto novo |
-| `/gerar-contexto` | Analisa um projeto existente e infere visão e arquitetura |
-| `/gerar-prd` | Gera o PRD de uma funcionalidade |
-| `/gerar-techspec` | Gera a Especificação Técnica a partir do PRD |
-| `/gerar-tasks` | Gera a lista de tasks a partir do PRD e da Tech Spec |
-| `/executar-task` | Executa uma task e atualiza o status |
-| `/realizar-codereview` | Faz code review e gera relatório |
+| `gerar-visao` | Cria a visão de produto e a arquitetura de um projeto novo |
+| `gerar-contexto` | Analisa um projeto existente e infere visão e arquitetura |
+| `gerar-prd` | Gera o PRD de uma funcionalidade |
+| `gerar-techspec` | Gera a Especificação Técnica a partir do PRD |
+| `gerar-tasks` | Gera a lista de tasks a partir do PRD e da Tech Spec |
+| `executar-task` | Executa uma task e atualiza o status |
+| `realizar-codereview` | Faz code review e gera relatório |
+| `product-manager` | Apoia a criação de PRDs com discovery e priorização |
+| `techspec-generator` | Apoia a criação de Tech Specs com decisões técnicas |
 
 ## Documentação completa
 

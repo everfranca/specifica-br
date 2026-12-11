@@ -1,24 +1,13 @@
-import path from 'node:path';
 import process from 'node:process';
-import fs from 'fs-extra';
 import prompts from 'prompts';
 import type { ToolSlug } from '../types/config.js';
 import { TOOL_SLUGS } from '../types/config.js';
 import type { GlobalConfigService } from './global-config-service.js';
-import type { FileService } from './file-service.js';
 import { getToolDisplayName, normalizeToolSlug } from './tool-adapters/tool-registry.js';
 import { createPainter, detectLevel, status } from './terminal/index.js';
 
-const DETECCAO_INCONCLUSIVA_MESSAGE =
-  'nenhuma ferramenta registrada para este projeto e a deteccao foi inconclusiva. Informe --tool';
-
-const NOME_MAPEAMENTO_PARA_SLUG: Record<string, ToolSlug> = {
-  ClaudeCode: 'claudecode',
-  Cursor: 'cursor',
-  'Gemini CLI': 'gemini-cli',
-  Kiro: 'kiro',
-  OpenCode: 'opencode',
-};
+const RESOLUCAO_INCONCLUSIVA_MESSAGE =
+  'nenhuma ferramenta registrada para este projeto. Informe --tool ou registre com: specifica-br config ferramenta <slug>';
 
 /**
  * Entrada interativa injetavel: envolve a biblioteca `prompts` para permitir teste
@@ -54,15 +43,14 @@ const entradaInterativaPadrao: EntradaInterativa = {
 };
 
 /**
- * Resolve a ferramenta de IA de um projeto na ordem de RF-011: `--tool` informado,
- * depois o valor registrado, depois a deteccao pelos diretorios `commands` que o
- * `init` cria. A ferramenta efetivamente usada e sempre gravada como a ultima do
+ * Resolve a ferramenta de IA de um projeto na ordem de RF-003.2: `--tool`
+ * informado, depois o valor registrado, depois a escolha interativa em terminal
+ * interativo. A ferramenta efetivamente usada e sempre gravada como a ultima do
  * projeto, exceto quando a selecao interativa foi cancelada.
  */
 export class ToolResolver {
   constructor(
     private readonly config: GlobalConfigService,
-    private readonly fileService: FileService,
     private readonly entradaInterativa: EntradaInterativa = entradaInterativaPadrao,
     private readonly isTTY: () => boolean = () => Boolean(process.stdin.isTTY),
     private readonly onInfo: (texto: string) => void = emitirInfoPadrao
@@ -71,18 +59,16 @@ export class ToolResolver {
   /**
    * @param projeto Identificador do projeto ja resolvido (CT-024).
    * @param toolOpcao Valor de `--tool`, quando informado.
-   * @param cwd Raiz do projeto onde procurar os diretorios de deteccao.
    * @returns O slug resolvido, ou `null` quando a selecao interativa foi cancelada
    *   pelo usuario — nesse caso nada e gravado.
    * @throws {Error} Quando `--tool` traz um valor fora dos cinco slugs, ou quando a
-   *   deteccao e inconclusiva fora de um terminal interativo.
+   *   resolucao e inconclusiva fora de um terminal interativo.
    */
   public async resolve(
     projeto: string,
-    toolOpcao: string | undefined,
-    cwd: string
+    toolOpcao: string | undefined
   ): Promise<ToolSlug | null> {
-    const resolvida = await this.determinar(projeto, toolOpcao, cwd);
+    const resolvida = await this.determinar(projeto, toolOpcao);
 
     if (resolvida === null) {
       return null;
@@ -94,8 +80,7 @@ export class ToolResolver {
 
   private async determinar(
     projeto: string,
-    toolOpcao: string | undefined,
-    cwd: string
+    toolOpcao: string | undefined
   ): Promise<ToolSlug | null> {
     if (toolOpcao !== undefined && toolOpcao !== '') {
       const slug = normalizeToolSlug(toolOpcao);
@@ -114,13 +99,6 @@ export class ToolResolver {
       return registrada;
     }
 
-    const detectadas = await this.detectar(cwd);
-
-    if (detectadas.length === 1) {
-      this.onInfo(`ferramenta detectada: ${getToolDisplayName(detectadas[0])}`);
-      return detectadas[0];
-    }
-
     if (this.isTTY()) {
       const choices = TOOL_SLUGS.map((slug) => ({
         title: getToolDisplayName(slug),
@@ -133,36 +111,6 @@ export class ToolResolver {
       return escolhida ?? null;
     }
 
-    throw new Error(DETECCAO_INCONCLUSIVA_MESSAGE);
-  }
-
-  private async detectar(cwd: string): Promise<ToolSlug[]> {
-    const mapeamento = await this.fileService.loadToolsMapping();
-    const encontradas: ToolSlug[] = [];
-
-    for (const tool of mapeamento) {
-      const slug = NOME_MAPEAMENTO_PARA_SLUG[tool.name];
-
-      if (!slug) {
-        continue;
-      }
-
-      // O diretorio legado conta como deteccao da mesma ferramenta (CT-037):
-      // projetos inicializados por versoes anteriores do produto trazem
-      // `.opencode/commands/` no lugar de `.opencode/command/`. Os dois presentes
-      // contam UMA vez, nunca duas.
-      const candidatos = [tool.commands, tool.legacyCommands].filter(
-        (relativo): relativo is string => typeof relativo === 'string' && relativo !== ''
-      );
-
-      for (const relativo of candidatos) {
-        if (await fs.pathExists(path.join(cwd, relativo))) {
-          encontradas.push(slug);
-          break;
-        }
-      }
-    }
-
-    return encontradas;
+    throw new Error(RESOLUCAO_INCONCLUSIVA_MESSAGE);
   }
 }

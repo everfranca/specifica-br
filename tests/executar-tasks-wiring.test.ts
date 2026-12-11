@@ -11,6 +11,7 @@ import {
   prepararArquivoDeApoio,
 } from '../dist/utils/executar-tasks-wiring.js';
 import { OpenCodeExecutorConfigService } from '../dist/utils/opencode-executor-config.js';
+import { lerCorpoDeExecucao } from '../dist/utils/corpo-execucao.js';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -178,6 +179,60 @@ test('a instancia usada e a informada pelo seam, nunca uma criada por dentro', a
   });
 
   assert.equal(servico, informada);
+
+  await fs.remove(home);
+});
+
+test('o adapter montado carrega o Corpo de Execucao Empacotado ao preparar (RF-003.1)', async () => {
+  const home = await homeTemporario();
+  const { adapter } = montarAdapter({
+    ferramenta: 'opencode',
+    home,
+    onAviso: () => undefined,
+  });
+  const corpo = await lerCorpoDeExecucao();
+
+  assert.equal(typeof adapter.preparar, 'function');
+  await adapter.preparar?.();
+
+  const args = adapter.buildTaskArgs({
+    taskPath: '/abs/task-1.md',
+    opcoes: {
+      tool: 'opencode',
+      model: 'modelo-x',
+      effort: 'medium',
+      fallbackModel: '',
+      autoApprove: true,
+      permissionMode: '',
+      skillDirs: true,
+      maxBudgetUsd: 0,
+      windowBudgetTokens: 0,
+      stopOnFailure: false,
+      sleep: 0,
+      cacheTuning: true,
+      contextPack: true,
+      contextInjection: 'prompt',
+      maxWait: '6h',
+      waitOnLimit: true,
+      packMaxTokens: 8000,
+      packTimeout: 900,
+      tasks: '',
+      allow: [],
+      preflight: true,
+      skipPreflight: false,
+      requireCmd: [],
+      mcpTimeout: 15,
+      mcpCheck: true,
+      dryRun: false,
+      yes: false,
+    },
+    extraDirs: [],
+    contextoExecucaoPath: null,
+    contextoExecucaoConteudo: null,
+  });
+
+  assert.equal(args[args.length - 1], `${corpo}\n\n/abs/task-1.md`);
+  assert.ok(corpo.trim().length > 0);
 
   await fs.remove(home);
 });

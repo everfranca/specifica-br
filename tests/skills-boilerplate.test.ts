@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 
 const RAIZ_PROJETO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIRETORIO_SKILLS = path.join(RAIZ_PROJETO, 'src', 'assets', 'boilerplate', 'skills');
-const DIRETORIO_COMMANDS = path.join(RAIZ_PROJETO, 'src', 'assets', 'boilerplate', 'commands');
 
 function extrairFrontmatter(conteudo: string): Record<string, string> {
   const linhas = conteudo.split(/\r?\n/);
@@ -352,52 +351,93 @@ test('toda skill do boilerplate tem frontmatter com name igual ao diretorio e de
   }
 });
 
-test('dispatchers das skills convertidas apontam para a skill e sao neutros de ferramenta e SO', () => {
-  const casos = [
-    { arquivo: 'gerar-prd.md', skill: 'gerar-prd', argumentHint: '"[descrição da funcionalidade]"' },
-    { arquivo: 'realizar-codereview.md', skill: 'realizar-codereview', argumentHint: '"[branch, arquivo ou diretório]"' },
-    { arquivo: 'gerar-techspec.md', skill: 'gerar-techspec', argumentHint: '"[caminho do prd.md]"' },
-    { arquivo: 'gerar-tasks.md', skill: 'gerar-tasks', argumentHint: '"[caminho do prd.md] [caminho do techspec.md]"' },
-    { arquivo: 'gerar-visao.md', skill: 'gerar-visao', argumentHint: '"[ideia do projeto]"' },
-    { arquivo: 'gerar-contexto.md', skill: 'gerar-contexto', argumentHint: '"[caminho do projeto]"' }
+test('skill executar-task tem frontmatter com name, description e metadata.version, corpo nao vazio e menos de 500 linhas', () => {
+  const diretorio = path.join(DIRETORIO_SKILLS, 'executar-task');
+  const conteudo = readFileSync(path.join(diretorio, 'SKILL.md'), 'utf-8');
+  const frontmatter = extrairFrontmatter(conteudo);
+
+  assert.equal(path.basename(diretorio), 'executar-task', 'nome do diretorio fora do esperado');
+  assert.equal(frontmatter.name, 'executar-task', 'name do frontmatter difere do nome do diretorio');
+  assert.ok(
+    frontmatter.description && frontmatter.description.length > 0,
+    'skill executar-task: description vazia'
+  );
+  assert.ok(
+    frontmatter.description.includes('Use esta skill SEMPRE'),
+    'skill executar-task: description sem gatilhos de uso'
+  );
+  assert.match(
+    conteudo,
+    /^metadata:\n {2}version: 1\.1\.0$/m,
+    'skill executar-task: metadata.version ausente ou diferente de 1.1.0'
+  );
+
+  const corpo = conteudo.replace(/^---\n[\s\S]*?\n---\n/, '');
+  assert.ok(corpo.trim().length > 0, 'skill executar-task: corpo vazio apos remocao do frontmatter');
+  assert.ok(corpo.length > 1000, 'skill executar-task: corpo perdeu o conteudo integral da conversao');
+
+  const totalLinhas = conteudo.split(/\r?\n/).length;
+  assert.ok(totalLinhas < 500, `skill executar-task: SKILL.md com ${totalLinhas} linhas (limite 500)`);
+});
+
+test('skill executar-task preserva os cinco marcadores do corpo literalmente', () => {
+  const conteudo = readFileSync(path.join(DIRETORIO_SKILLS, 'executar-task', 'SKILL.md'), 'utf-8');
+  const marcadores = [
+    '{{content_of_task_XX_md}}',
+    '{{user_input_context}}',
+    '{{[Link PRD]}}',
+    '{{[Link TECHSPEC]}}',
+    '{{content_of_agents_md}}'
   ];
-
-  for (const caso of casos) {
-    const conteudo = readFileSync(path.join(DIRETORIO_COMMANDS, caso.arquivo), 'utf-8');
-    const frontmatter = extrairFrontmatter(conteudo);
-
-    assert.ok(
-      frontmatter.description && frontmatter.description.length > 0,
-      `${caso.arquivo}: description derivada da skill esta vazia`
-    );
-    assert.equal(frontmatter['argument-hint'], caso.argumentHint, `${caso.arquivo}: argument-hint do frontmatter alterado`);
-    assert.ok(conteudo.includes(`\`${caso.skill}\``), `${caso.arquivo}: dispatcher nao referencia a skill ${caso.skill}`);
-    assert.ok(conteudo.includes('assets/'), `${caso.arquivo}: dispatcher nao menciona assets/`);
-    assert.ok(conteudo.includes('scripts/'), `${caso.arquivo}: dispatcher nao menciona scripts/`);
-
-    const ferramentas = ['Claude', 'OpenCode', 'Cursor', 'Gemini', 'Kiro', 'Codex'];
-    for (const ferramenta of ferramentas) {
-      assert.ok(!conteudo.includes(ferramenta), `${caso.arquivo}: dispatcher menciona ferramenta "${ferramenta}"`);
-    }
-
-    assert.ok(!conteudo.includes('\\'), `${caso.arquivo}: dispatcher contem barra invertida`);
+  for (const marcador of marcadores) {
+    assert.ok(conteudo.includes(marcador), `skill executar-task: marcador ${marcador} ausente no corpo`);
   }
 });
 
-test('executar-task permanece comando integral, nunca dispatcher gerado', () => {
-  const conteudo = readFileSync(path.join(DIRETORIO_COMMANDS, 'executar-task.md'), 'utf-8');
-  const frontmatter = extrairFrontmatter(conteudo);
+test('skill executar-task nao possui subdiretorios nem token de diretorio da skill', () => {
+  const diretorio = path.join(DIRETORIO_SKILLS, 'executar-task');
+  const subdiretorios = readdirSync(diretorio, { withFileTypes: true })
+    .filter((entrada) => entrada.isDirectory());
 
-  assert.equal(
-    frontmatter.description,
-    'Executa os itens pendentes de um task-N.md e atualiza o status na task e no tasks.md.',
-    'executar-task.md: description alterada'
+  assert.equal(subdiretorios.length, 0, 'skill executar-task nao deveria ter subdiretorios');
+
+  const conteudo = readFileSync(path.join(diretorio, 'SKILL.md'), 'utf-8');
+  assert.ok(!conteudo.includes('{{SKILL_DIR}}'), 'skill executar-task: sem recursos internos, o token de diretorio e proibido');
+});
+
+test('skill executar-task cobre a essencia do comando convertido', () => {
+  const conteudo = readFileSync(path.join(DIRETORIO_SKILLS, 'executar-task', 'SKILL.md'), 'utf-8');
+  const corpo = conteudo.replace(/^---\n[\s\S]*?\n---\n/, '');
+
+  // (1) Contrato de Execucao declarado antes da implementacao, com aborto
+  assert.ok(corpo.includes('CONTRATO DE EXECUÇÃO (OBRIGATÓRIO)'), 'contrato de execucao ausente');
+  assert.ok(corpo.includes('ABORTE'), 'aborto diante de criterio inatendivel ausente');
+  assert.ok(
+    corpo.indexOf('CONTRATO DE EXECUÇÃO') < corpo.indexOf('# PASSO 3: IMPLEMENTAÇÃO'),
+    'contrato de execucao deveria preceder a implementacao'
+  );
+  // (2) Certificacao de Conclusao com compilacao, arquivos, codigo completo e suite
+  assert.ok(corpo.includes('CERTIFICACAO DE CONCLUSAO'), 'certificacao de conclusao ausente');
+  assert.ok(corpo.includes('a aplicacao compila sem erros'), 'criterio de compilacao ausente');
+  assert.ok(corpo.includes('completa passa (PASSO 4.1)'), 'criterio de suite completa ausente');
+  // (3) Leitura dirigida das fontes, jamais importacao integral
+  assert.ok(corpo.includes('LEITURA DIRIGIDA'), 'leitura dirigida ausente');
+  assert.ok(corpo.includes('PROIBIDO importar o arquivo inteiro'), 'proibicao de importacao integral ausente');
+  // (4) Carregamento bloqueante da secao 9 antes do contrato
+  assert.ok(
+    corpo.includes('PASSO 1.1: CARREGAMENTO DE SKILLS E MCPS (OBRIGATORIO E BLOQUEANTE)'),
+    'carregamento bloqueante de skills e MCPs ausente'
   );
   assert.ok(
-    !conteudo.includes('apenas um dispatcher'),
-    'executar-task.md: virou dispatcher - a conversao e proibida'
+    corpo.indexOf('PASSO 1.1: CARREGAMENTO DE SKILLS E MCPS') < corpo.indexOf('PASSO 2.1: CONTRATO DE EXECUÇÃO'),
+    'carregamento da secao 9 deveria preceder o contrato de execucao'
   );
-  assert.ok(conteudo.length > 1000, 'executar-task.md: conteudo integral foi perdido');
+  // (5) Evidencias obrigatorias antes da conclusao, com atualizacao pontual
+  assert.ok(corpo.includes('Evidencia de Skills e MCPs'), 'evidencia de skills e MCPs ausente');
+  assert.ok(corpo.includes('Evidencia de Contexto de Execucao'), 'evidencia de contexto de execucao ausente');
+  assert.ok(corpo.includes('EDICAO PONTUAL'), 'atualizacao pontual da task ausente');
+  // bloco critical permanece no rodape
+  assert.ok(corpo.trimEnd().endsWith('</critical>'), 'bloco critical deveria encerrar o corpo');
 });
 
 test('validador do gerar-prd aprova PRD conforme', () => {
@@ -1344,6 +1384,119 @@ test('validador do gerar-contexto rejeita artefatos com violacoes conhecidas', (
     for (const esperado of esperados) {
       assert.ok(resultado.saida.includes(esperado), `saida deveria mencionar: ${esperado}`);
     }
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+
+test('validador do gerar-prd rejeita PRD com caminho pessoal absoluto', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-prd-path-'));
+
+  try {
+    const alvo = path.join(diretorio, 'prd.md');
+    const conteudo = PRD_CONFORME + [
+      '',
+      '* Fonte consultada: node /home/usuario/.agents/skills/gerar-prd/scripts/validar-prd.mjs',
+      '* Execução local: node C:\\Users\\Joao\\.claude\\skills\\gerar-prd\\scripts\\validar-prd.mjs'
+    ].join('\n');
+    writeFileSync(alvo, conteudo);
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-prd', 'scripts', 'validar-prd.mjs');
+    const resultado = executarValidador(script, alvo);
+    assert.equal(resultado.codigo, 1, 'PRD com caminho pessoal deveria ser rejeitado');
+    const ocorrencias = resultado.saida.split('caminho absoluto pessoal').length - 1;
+    assert.equal(ocorrencias, 2, 'as duas variantes de caminho pessoal deveriam ser apontadas');
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+test('validador do gerar-techspec rejeita techspec com caminho pessoal absoluto', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-techspec-path-'));
+
+  try {
+    const alvo = path.join(diretorio, 'techspec.md');
+    writeFileSync(alvo, TECHSPEC_CONFORME + '\nValidador executado: node /home/usuario/.agents/skills/gerar-techspec/scripts/validar-techspec.mjs');
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-techspec', 'scripts', 'validar-techspec.mjs');
+    const resultado = executarValidador(script, alvo);
+    assert.equal(resultado.codigo, 1, 'techspec com caminho pessoal deveria ser rejeitada');
+    assert.ok(resultado.saida.includes('caminho absoluto pessoal'), 'saida deveria mencionar o vazamento de caminho');
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+test('validador do gerar-tasks rejeita task com caminho pessoal absoluto', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-tasks-path-'));
+
+  try {
+    const techspec = path.join(diretorio, 'techspec.md');
+    const tasksMd = path.join(diretorio, 'tasks.md');
+    const task1 = path.join(diretorio, 'task-1.md');
+    writeFileSync(techspec, TECHSPEC_PARA_TASKS);
+    writeFileSync(tasksMd, TASKS_MD_CONFORME);
+    writeFileSync(task1, TASK_1_CONFORME + '\nValidador: node /home/usuario/.agents/skills/gerar-tasks/scripts/validar-tasks.mjs');
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-tasks', 'scripts', 'validar-tasks.mjs');
+    const resultado = executarValidador(script, techspec, tasksMd, task1);
+    assert.equal(resultado.codigo, 1, 'task com caminho pessoal deveria ser rejeitada');
+    assert.ok(resultado.saida.includes('caminho absoluto pessoal'), 'saida deveria mencionar o vazamento de caminho');
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+test('validador do gerar-visao rejeita arquitetura com caminho pessoal absoluto', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-visao-path-'));
+
+  try {
+    const visao = path.join(diretorio, 'product_vision.md');
+    const arquitetura = path.join(diretorio, 'architecture.md');
+    writeFileSync(visao, PRODUCT_VISION_CONFORME);
+    writeFileSync(arquitetura, ARCHITECTURE_CONFORME + '\nArtefato validado com node /home/usuario/.agents/skills/gerar-visao/scripts/validar-visao.mjs');
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-visao', 'scripts', 'validar-visao.mjs');
+    const resultado = executarValidador(script, visao, arquitetura, 'HIGH');
+    assert.equal(resultado.codigo, 1, 'arquitetura com caminho pessoal deveria ser rejeitada');
+    assert.ok(resultado.saida.includes('caminho absoluto pessoal'), 'saida deveria mencionar o vazamento de caminho');
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+test('validador do gerar-contexto rejeita arquitetura com caminho pessoal absoluto', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-contexto-path-'));
+
+  try {
+    const arquitetura = path.join(diretorio, 'architecture.md');
+    const visao = path.join(diretorio, 'product_vision.md');
+    writeFileSync(arquitetura, ARCHITECTURE_CONTEXTO_CONFORME + '\nArtefato validado com node /home/usuario/.agents/skills/gerar-contexto/scripts/validar-contexto.mjs');
+    writeFileSync(visao, PRODUCT_VISION_CONTEXTO_CONFORME);
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-contexto', 'scripts', 'validar-contexto.mjs');
+    const resultado = executarValidador(script, arquitetura, visao);
+    assert.equal(resultado.codigo, 1, 'arquitetura com caminho pessoal deveria ser rejeitada');
+    assert.ok(resultado.saida.includes('caminho absoluto pessoal'), 'saida deveria mencionar o vazamento de caminho');
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+test('validador do realizar-codereview rejeita relatorio com caminho pessoal absoluto', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-review-path-'));
+
+  try {
+    const alvo = path.join(diretorio, 'code-review.md');
+    writeFileSync(alvo, CODEREVIEW_CONFORME + '\nValidador executado: node /home/usuario/.agents/skills/realizar-codereview/scripts/validar-codereview.mjs');
+    const script = path.join(DIRETORIO_SKILLS, 'realizar-codereview', 'scripts', 'validar-codereview.mjs');
+    const resultado = executarValidador(script, alvo);
+    assert.equal(resultado.codigo, 1, 'relatorio com caminho pessoal deveria ser rejeitado');
+    assert.ok(resultado.saida.includes('caminho absoluto pessoal'), 'saida deveria mencionar o vazamento de caminho');
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+test('validadores nao geram falso positivo para URL com segmento home', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'validar-url-home-'));
+
+  try {
+    const alvo = path.join(diretorio, 'prd.md');
+    const conteudo = PRD_CONFORME + '\n* Documentação: https://exemplo.com/home/contato';
+    writeFileSync(alvo, conteudo);
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-prd', 'scripts', 'validar-prd.mjs');
+    const resultado = executarValidador(script, alvo);
+    assert.equal(resultado.codigo, 0, `URL com segmento /home/ nao deveria ser rejeitada; saida: ${resultado.saida}`);
   } finally {
     rmSync(diretorio, { recursive: true, force: true });
   }

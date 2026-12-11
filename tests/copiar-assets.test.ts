@@ -23,8 +23,7 @@ test('copiar-assets produz o layout esperado em dist', () => {
 test('arquivos copiados em dist sao identicos a fonte em src/assets', () => {
   const paresDeArquivos = [
     ['tokens.json', path.join(DIST, 'tokens.json')],
-    ['tokens.json', path.join(DIST, 'assets', 'tokens.json')],
-    [path.join('boilerplate', 'commands', 'gerar-prd.md'), path.join(DIST, 'boilerplate', 'commands', 'gerar-prd.md')]
+    ['tokens.json', path.join(DIST, 'assets', 'tokens.json')]
   ];
 
   for (const [origemRelativa, destino] of paresDeArquivos) {

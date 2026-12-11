@@ -3,7 +3,29 @@
 Todas as mudanças relevantes deste projeto são registradas aqui, da versão mais recente para a mais
 antiga.
 
-## Próxima versão
+## 2.0.0
+
+### Breaking change: camada de comandos removida
+
+* A versão 2.0 assume publicamente a quebra de compatibilidade: a troca é direta, sem
+  período de transição e sem convivência entre comandos e skills.
+* A camada de comandos customizados sai do pacote: a distribuição do fluxo SDD é
+  exclusiva por skills. São 9 skills distribuídas (as 8 existentes mais a nova skill
+  `executar-task`, conversão do comando monolítico) para os 6 harnesses mapeados;
+  nenhuma instalação grava comandos em diretórios de comandos das ferramentas.
+* O lote `executar-tasks` fica desacoplado de comandos: cada task é invocada com o corpo
+  de execução empacotado — o `SKILL.md` da skill `executar-task` publicado no próprio
+  pacote, sem o frontmatter — seguido do caminho da task. A dependência externa
+  obrigatória do lote passa a ser exclusivamente a CLI da ferramenta de IA no PATH, e o
+  **Codex** passa a ter contrato de execução validado, ao lado de ClaudeCode e OpenCode.
+* A resolução da ferramenta do lote passa a ser, nesta ordem: `--tool`, ferramenta
+  registrada para o projeto e escolha interativa. A detecção automática pelos diretórios
+  do projeto foi removida.
+* O `init`, em modo global, oferece uma única vez por máquina a remoção dos comandos
+  legados da série 1.x dos diretórios globais, com marcador persistente em
+  `~/.specifica-br/config.json`; o modo `--local` não acessa nenhum diretório global.
+* **Migração da série 1.x:** atualize o pacote, execute `specifica-br init` global e
+  aceite a limpeza dos comandos legados oferecida na primeira execução.
 
 ### `--effort` literal no OpenCode
 
@@ -15,6 +37,36 @@ antiga.
   expõem a variante `medium` (ex.: `zai-coding-plan/glm-5.4`), `--effort medium` gasta uma tentativa
   recusada, sem consumo de tokens, antes de seguir sem esforço.
 * No Claude Code nada muda: o valor já seguia cru em `--effort`.
+
+### `--auto-approve` por padrão em todas as ferramentas
+
+* O acesso total sem prompts de permissão passa a ser o default do lote para todas as ferramentas.
+  Antes era `true` fixo apenas no Codex e `false` nas demais, o que fazia o preflight reprovar o lote
+  com "nenhuma permissao concedida" sempre que a flag não vinha na linha de comando.
+* A nova `--no-auto-approve` desativa o acesso total; nesse caso, sem `--permission-mode`, o preflight
+  reprova com mensagem atualizada. O registro `run_start` continua gravando `auto_approve` com o valor
+  efetivo e a confirmação pré-lote segue exibindo o aviso de acesso total.
+
+### Tetos de tokens do Contexto de Execução removidos
+
+* `--pack-max-tokens` passa a defaultar `0` (sem teto): o destilado pode exceder 8.000 tokens sem
+  aviso. Informado, o teto volta a valer como aviso e registro `pack_over_ceiling`, sem abortar.
+* O prompt de destilação perde o orçamento interno (alvo de 3.500 + 1.200 tokens por contrato, teto
+  de 1,3x e a ordem de corte mapa e prosa): a seção de invariantes preserva tudo, sem cortes, e a
+  linha `Tamanho` sai do template. Aplicado nas duas fontes: `scripts/context-pack/` e a cópia
+  embutida no binário.
+
+### Skills: continuidade da TechSpec e pré-autorização da execução
+
+* `gerar-techspec` 0.7.2: nova regra de continuidade automática no Passo 4 — fechadas as lacunas
+  ALTO/MÉDIO, o mesmo turno segue para geração, gate e validador até exit 0; proibido encerrar o
+  turno pedindo permissão para continuar. Corrige a parada após as rodadas de perguntas, que exigia
+  provocação do usuário para concluir a Tech Spec.
+* `executar-task` 1.1.0: pré-autorização para comandos de build, teste e ambiente de teste exigidos
+  pela task (docker compose, banco de teste, migrations, runners) — executar sem pedir permissão ao
+  usuário, perguntando apenas para ação fora do escopo. O Passo 5 passa a listar os três alvos
+  obrigatórios (checkboxes do task-N.md, campo Status IN_PROGRESS para DONE na tabela de metadata e a
+  linha no tasks.md) e proíbe encerrar o turno com a atualização pendente.
 
 ## 1.13.0
 

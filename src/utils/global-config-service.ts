@@ -141,7 +141,15 @@ class GlobalConfigService {
       }
     }
 
-    return { version: CONFIG_SCHEMA_VERSION, layout, cabecalho, projetos };
+    const config: ResolvedGlobalConfig = { version: CONFIG_SCHEMA_VERSION, layout, cabecalho, projetos };
+
+    // Marcador opcional: so entra no tipo normalizado quando e booleano `true`.
+    // Qualquer outro valor vira ausente, e a leitura seguinte devolve `false`.
+    if (root.limpezaComandosLegadosRespondida === true) {
+      config.limpezaComandosLegadosRespondida = true;
+    }
+
+    return config;
   }
 
   /**
@@ -210,6 +218,31 @@ class GlobalConfigService {
 
     const config = await this.load();
     config.cabecalho = estilo;
+    await this.save(config);
+  }
+
+  /**
+   * Indica se a pergunta unica de limpeza de comandos legados ja foi respondida
+   * nesta maquina (CT-002). `true` apenas quando o marcador gravado e booleano
+   * `true`; ausente, invalido ou arquivo inexistente devolve `false`.
+   *
+   * @throws {Error} `INVALID_CONFIG_MESSAGE` quando a leitura falha; o chamador
+   *   trata como nao respondido.
+   */
+  public async getLimpezaComandosLegadosRespondida(): Promise<boolean> {
+    const config = await this.load();
+    return config.limpezaComandosLegadosRespondida === true;
+  }
+
+  /**
+   * Grava o marcador de limpeza respondida pela mesma leitura-modificacao-gravacao
+   * de `setLayout`, preservando `layout`, `cabecalho` e `projetos` (CT-002).
+   *
+   * @throws {Error} `WRITE_DENIED_MESSAGE` em `EACCES` ou `EPERM`.
+   */
+  public async setLimpezaComandosLegadosRespondida(): Promise<void> {
+    const config = await this.load();
+    config.limpezaComandosLegadosRespondida = true;
     await this.save(config);
   }
 

@@ -18,11 +18,8 @@ import type { ProcessRunner } from './process-runner.js';
 import type { FileService } from './file-service.js';
 import type { TaskDiscoveryService } from './task-discovery.js';
 import { getExecutavel, getToolDisplayName } from './tool-adapters/tool-registry.js';
-import { resolverTemplateDoComando, detectarMarcadores } from './opencode-command-template.js';
+import { lerCorpoDeExecucao } from './corpo-execucao.js';
 import { parseJsonc } from './jsonc.js';
-
-const COMANDO_EXECUTAR_TASK = 'executar-task.md';
-const SKILL_EXECUTAR_TASK = path.join('executar-task', 'SKILL.md');
 
 /**
  * Piso de versao da CLI por ferramenta (CT-034). Versao abaixo do piso e AVISO, nunca
@@ -123,7 +120,7 @@ export class PreflightService {
         }
       }
     } else {
-      await this.protegido('B', 'grupo-b', () => this.grupoB(contexto, mapping));
+      await this.protegido('B', 'grupo-b', () => this.grupoB());
       await this.protegido('C', 'grupo-c', () => this.grupoC(contexto, ferramenta));
     }
     await this.protegido('D', 'grupo-d', () => this.grupoD(contexto));
@@ -203,80 +200,18 @@ export class PreflightService {
   }
 
   /**
-   * Grupo B: o executor do lote depende do artefato `executar-task`.
-   *
-   * No ramo OpenCode a resolucao e delegada a CT-053: projeto, global e pacote,
-   * nesta ordem. No ClaudeCode a verificacao de comandos e skills permanece
-   * com a logica atual, congelada desde a task-1.
+   * Grupo B (RF-003.1): o executor do lote depende do Corpo de Execucao
+   * Empacotado (CT-008), lido do proprio pacote. Corpo legivel e nao vazio gera
+   * OK; falha gera ERRO nominal antes de qualquer gasto de tokens. Nenhum
+   * comando customizado instalado e exigido.
    */
-  private async grupoB(
-    contexto: PreflightContexto,
-    mapping: ToolMapping | null
-  ): Promise<void> {
-    if (contexto.ferramenta === 'opencode') {
-      const resolvido = await resolverTemplateDoComando(contexto.projetoDir, contexto.home);
-      if (resolvido === null) {
-        this.add(
-          'B',
-          'comando-executar-task',
-          'ERRO',
-          'comando executar-task nao instalado para OpenCode. Rode: specifica-br init'
-        );
-        return;
-      }
-      this.add('B', 'comando-executar-task', 'OK', `comando executar-task instalado: ${resolvido.caminho}`);
-      if (detectarMarcadores(resolvido.corpo)) {
-        this.add(
-          'B',
-          'comando-executar-task-marcadores',
-          'AVISO',
-          'o comando executar-task instalado usa marcadores nao expandidos na execucao em lote - serao entregues literalmente ao modelo'
-        );
-      }
-      return;
+  private async grupoB(): Promise<void> {
+    try {
+      await lerCorpoDeExecucao();
+      this.add('B', 'corpo-execucao', 'OK', 'Corpo de Execucao Empacotado legivel no pacote');
+    } catch (erro) {
+      this.add('B', 'corpo-execucao', 'ERRO', mensagemDe(erro));
     }
-
-    if (!mapping) {
-      this.add('B', 'comando-executar-task', 'AVISO', 'ferramenta sem mapeamento de comandos - verificacao pulada');
-      return;
-    }
-
-    const candidatosComando: string[] = [];
-    if (mapping.commands) {
-      candidatosComando.push(path.resolve(contexto.projetoDir, mapping.commands, COMANDO_EXECUTAR_TASK));
-    }
-    if (mapping.global?.commands) {
-      candidatosComando.push(path.join(this.caminhoGlobal(mapping.global.commands, contexto.home), COMANDO_EXECUTAR_TASK));
-    }
-
-    for (const candidato of candidatosComando) {
-      if (await fs.pathExists(candidato)) {
-        this.add('B', 'comando-executar-task', 'OK', `comando executar-task instalado: ${candidato}`);
-        return;
-      }
-    }
-
-    const candidatosSkill: string[] = [];
-    if (mapping.skills) {
-      candidatosSkill.push(path.resolve(contexto.projetoDir, mapping.skills, SKILL_EXECUTAR_TASK));
-    }
-    if (mapping.global?.skills) {
-      candidatosSkill.push(path.join(this.caminhoGlobal(mapping.global.skills, contexto.home), SKILL_EXECUTAR_TASK));
-    }
-
-    for (const candidato of candidatosSkill) {
-      if (await fs.pathExists(candidato)) {
-        this.add('B', 'comando-executar-task', 'OK', `comando executar-task disponivel via skill: ${candidato}`);
-        return;
-      }
-    }
-
-    this.add(
-      'B',
-      'comando-executar-task',
-      'ERRO',
-      `comando executar-task nao instalado para ${this.nomeNaMensagem(contexto.ferramenta)}. Rode: specifica-br init`
-    );
   }
 
   private async grupoC(contexto: PreflightContexto, ferramenta: ToolSlug): Promise<void> {
@@ -287,7 +222,7 @@ export class PreflightService {
         'C',
         'permissao',
         'ERRO',
-        'nenhuma permissao concedida - as tasks travariam nos prompts. Use --auto-approve'
+        'nenhuma permissao concedida - as tasks travariam nos prompts. Remova --no-auto-approve ou informe --permission-mode'
       );
     } else {
       this.add('C', 'permissao', 'OK', `modo de permissao efetivo: ${modo}`);

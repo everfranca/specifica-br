@@ -2,7 +2,7 @@
 name: gerar-techspec
 description: Gera a Especificação Técnica (Tech Spec) de uma funcionalidade a partir do PRD e do código existente, com varredura de 8 fronteiras de contratos, rastreabilidade DESCOBERTO/SOLICITADO/PROPOSTO, gate de qualidade único e validador determinístico pós-geração. Use esta skill SEMPRE que o usuário pedir "/gerar-techspec", "tech spec", "especificação técnica", "spec técnica" ou for transformar um PRD aprovado em decisões técnicas de implementação, mesmo sem mencionar o termo Tech Spec.
 metadata:
-  version: 0.7.0
+  version: 0.7.2
 ---
 
 # Skill: gerar-techspec
@@ -39,7 +39,9 @@ Toda decisão deve ser:
 
 ## 2. Recursos e Precedência de Template (BLOQUEANTE)
 
-- **Template da Tech Spec:** se `specs/templates/techspec-template.md` existir no projeto, ele PREVALECE; caso contrário, use `{{SKILL_DIR}}/assets/techspec-template.md` desta skill.
+- **Template da Tech Spec:** se `specs/templates/techspec-template.md` existir no sistema de arquivos do projeto (árvore de trabalho atual), ele PREVALECE; caso contrário, use `{{SKILL_DIR}}/assets/techspec-template.md` desta skill.
+- **Regra de existência:** template rastreado no Git mas ausente do disco é INEXISTENTE. NÃO recupere templates do histórico do Git (`git show`, `git log`, `git checkout` de revisão antiga); sem o arquivo no disco, use o template da skill.
+- **Sigilo de caminhos:** caminhos absolutos desta skill servem apenas para localizar e executar recursos nesta execução. NUNCA os transcreva para a tech spec (nenhum caminho com diretório pessoal do usuário, inclusive o do validador); em fontes e referências, cite recursos da skill por nome.
 - **Contexto:** `README.md`, `AGENTS.md`, `specs/core/architecture.md` (se existir)
 - **Entrada:** `./specs/features/[nome-da-funcionalidade]/prd.md`
 - **Saída:** `./specs/features/[nome-da-funcionalidade]/techspec.md`
@@ -49,16 +51,16 @@ Antes de gerar, você DEVE ler o template efetivo (o do projeto ou o da skill). 
 
 ### Resolução do diretório da skill
 
-Os caminhos desta skill apontam para onde ela foi instalada. Se algum caminho de `assets/` ou `scripts/` falhar, resolva o diretório da skill nesta ordem antes de desistir:
+Os caminhos desta skill apontam para onde ela foi instalada. Se algum caminho de recurso falhar, resolva o diretório da skill nesta ordem antes de desistir:
 
 1. Diretório anunciado pelo carregador de skills da sessão (nota de base directory).
 2. Localização do `SKILL.md` desta skill por busca nos diretórios de skills do projeto e do usuário (padrão típico: `**/skills/<nome-da-skill>/SKILL.md`).
 
-Localizado o diretório, use-o como base para todos os templates (`assets/`) e validadores (`scripts/`). Sem localizar a skill, informe o usuário e não prossiga improvisando.
+Localizado o diretório, use-o como base para os caminhos internos da skill. Se o caminho do script tiver espaços, envolva-o em aspas ao executar o comando. Sem localizar a skill, informe o usuário e não prossiga improvisando.
 
 ## 3. Protocolo de Execução (6 Passos)
 
-Fluxo linear. Não pule passos.
+Siga a ordem abaixo e use a saída de cada análise como entrada da próxima etapa. Aguarde as decisões do usuário sempre que o fluxo exigir clarificação.
 
 ### PASSO 0: Verificação de Arquitetura Global (Opcional)
 
@@ -86,7 +88,7 @@ Extrair invariantes do projeto ANTES de olhar o PRD:
 2. **Descobrir padrões implícitos (2.2):** mapear o que não está documentado mas é usado consistentemente — estrutura de pastas (by feature / by layer), convenções de nome (classes, métodos, interfaces, testes), padrões de código (DI, tratamento de erro, validação), utilitários compartilhados, config, framework/organização de testes.
 3. **Detecção de Stack (2.3) [Crítico]:** registre a stack **EM USO** (não a apenas instalada) para não recriar o que já existe. Olhe arquivos de config, imports no código, migrations/schema e integrações citadas no PRD; confirme cada item por evidência (`arquivo:linha`). Cubra: **UI/Frontend** (lib de componentes, design system/theming, formatters, hooks, composição de páginas/forms/tabelas) · **Banco** (tipo + versão, ORM/query builder, migrations, convenção de tabelas/colunas/PK/FK/índices, seeds) · **Infra** (Docker e serviços, mensageria, cache + TTL, storage/CDN, CI/CD, observabilidade). **Context7:** para qualquer tecnologia detectada mas não reconhecida com certeza, consulte-o (obrigatório quando disponível) antes de decidir.
 4. **Features similares (2.4):** escolher 1-2 features da mesma complexidade/camada já implementadas e extrair: quantos arquivos, estrutura de pastas, camadas tocadas, padrão arquitetural e decisões técnicas. Serve de molde para a nova feature.
-5. **Detecção de Contratos Existentes (2.5) [Crítico]:** siga integralmente `references/varredura-fronteiras.md` — a varredura obrigatória das 8 fronteiras com a Tabela de Contratos rotulada por origem (DESCOBERTO/SOLICITADO/PROPOSTO).
+5. **Detecção de Contratos Existentes (2.5) [Crítico]:** siga integralmente `{{SKILL_DIR}}/references/varredura-fronteiras.md` — a varredura obrigatória das 8 fronteiras com a Tabela de Contratos rotulada por origem (DESCOBERTO/SOLICITADO/PROPOSTO).
 
 **Output do Passo 2:** Tabela de Invariantes atualizada · padrões implícitos · features similares · varredura das 8 fronteiras · Tabela de Contratos com origem (base do Passo 4.4).
 
@@ -106,7 +108,7 @@ Extrair invariantes do projeto ANTES de olhar o PRD:
 
 ### PASSO 3.5: Descoberta e Carregamento de Skills e MCPs
 
-Leia e execute `references/descoberta-skills-mcps.md` (BLOCO-DESC, CT-006) — o procedimento de descoberta nos escopos PROJETO e GLOBAL com o formato obrigatório de inventário.
+Leia e execute `{{SKILL_DIR}}/references/descoberta-skills-mcps.md` (BLOCO-DESC, CT-006) — o procedimento de descoberta nos escopos PROJETO e GLOBAL com o formato obrigatório de inventário.
 
 **Momento e destino do resultado:**
 1. A descoberta e o carregamento DEVEM ser concluídos ANTES do PASSO 4, para que as skills influenciem tanto as perguntas quanto o conteúdo gerado.
@@ -118,7 +120,7 @@ Leia e execute `references/descoberta-skills-mcps.md` (BLOCO-DESC, CT-006) — o
 
 **Validação bloqueante:** elaborar a Tech Spec sem carregar os itens pertinentes e disponíveis é execução inválida.
 
-**Nota de sincronização:** o arquivo `references/descoberta-skills-mcps.md` é compartilhado, byte a byte, com a skill `gerar-tasks` (BLOCO-DESC, CT-006). Qualquer alteração neste arquivo DEVE ser replicada no equivalente da skill irmã.
+**Nota de sincronização:** o arquivo `{{SKILL_DIR}}/references/descoberta-skills-mcps.md` é compartilhado, byte a byte, com a skill `gerar-tasks` (BLOCO-DESC, CT-006). Qualquer alteração neste arquivo DEVE ser replicada no equivalente da skill irmã.
 
 ### PASSO 4: Clarificação (Entrevista Técnica)
 
@@ -135,6 +137,12 @@ Resolver lacunas via entrevista estruturada. Só pergunte o que a exploração (
 3. Ofereça 2-3 opções com trade-offs.
 4. Máx. 8 perguntas por rodada, do maior impacto ao menor.
 5. Aguarde a resposta antes de prosseguir; repita até zero lacunas ALTO/MÉDIO.
+6. **CONTINUIDADE AUTOMÁTICA:** assim que a resposta do usuário fechar as lacunas
+   ALTO/MÉDIO restantes (ou não houver lacuna alguma), siga IMEDIATAMENTE, no mesmo
+   turno, ao PASSO 5 e ao PASSO 6, até o validador sair com exit 0 e o status ser
+   atualizado. É PROIBIDO encerrar o turno pedindo permissão para continuar ("devo
+   prosseguir?", "posso gerar?") ou parar depois de apenas processar as respostas. A
+   entrevista é o único ponto de pausa; concluída ela, a TechSpec é concluída.
 
 **Anatomia de uma pergunta efetiva:** contexto (o que o PRD pede + o que a análise achou) → pergunta com opções rotuladas → impacto da decisão.
 
@@ -144,15 +152,17 @@ Resolver lacunas via entrevista estruturada. Só pergunte o que a exploração (
 
 **Contratos SOLICITADOS (4.4):** para cada contrato marcado SOLICITADO no Passo 2.5, peça o contrato da integração — não importa se é terceiro ou interno. Modelo: fronteira + contexto (o que o PRD pede, o que não foi achado) + perguntas (integração já existe? onde? / é nova? qual API, versão, operações? / webhooks? / auth?). Ofereça propor um contrato padrão via Context7 se o usuário não souber.
 
-Classifique cada resposta: usuário forneceu schema → DESCOBERTO/SOLICITADO (confirmado); pediu para propor → Context7 + PROPOSTO; disse que não precisa → remover da lista.
+Classifique cada resposta conforme sua origem. Registre como DESCOBERTO/SOLICITADO (confirmado) se o usuário fornecer o schema. Consulte Context7 e registre como PROPOSTO se o usuário pedir uma proposta. Remova o contrato se o usuário confirmar que ele é dispensável.
+
+**Saídas da clarificação:** registro de decisões com justificativas, matriz RF → decisão atualizada e tabela de contratos revisada com schema e origem. Leve as três saídas ao Passo 5.
 
 ### PASSO 5: Gate de Qualidade (Validação Canônica)
 
-Este é o **Gate de Qualidade único** da skill. Os Passos 3 e 6 referenciam este gate — ele não é repetido em outro lugar. Leia e execute `references/gate-qualidade.md` antes de gerar e de novo após preencher o template.
+Leia e aplique o gate canônico em `{{SKILL_DIR}}/references/gate-qualidade.md` às saídas da análise e da clarificação antes da geração. Trate pendências conforme a referência e avance ao Passo 6 quando o gate permitir. Use o mesmo gate após preencher o template.
 
 ### PASSO 6: Geração
 
-1. Preencher o template efetivo (Seção 2), seção por seção, com as decisões consolidadas.
+1. Leia o template efetivo conforme a Seção 2 e preencha cada seção com as decisões e contratos consolidados.
 2. **Saída limpa (obrigatório):** os comentários `<!-- ... -->` do template são só para autoria e NÃO devem aparecer no `techspec.md` final. Remova-os ao gerar o artefato (exceção: o comentário de metadata de status).
 3. **Validar contra o Gate de Qualidade do Passo 5.** Se algo falhar, corrigir a seção e reexecutar o gate.
 4. Salvar em `./specs/features/[nome-da-funcionalidade]/techspec.md`. Status inicial `DRAFT` (ou `IN_PROGRESS` se houve clarificação).
@@ -165,7 +175,7 @@ Após salvar o `techspec.md`, execute o validador da skill, sempre via `node`:
 node {{SKILL_DIR}}/scripts/validar-techspec.mjs specs/features/[nome-da-funcionalidade]/techspec.md
 ```
 
-O validador confere deterministicamente: zero placeholders residuais, seções obrigatórias 1 a 9 presentes, zero comentários de autoria (exceto a metadata de status), origem preenchida (DESCOBERTO/SOLICITADO/PROPOSTO) em toda linha da Tabela Resumo de Contratos e em todo campo `Como Obtido`, e seção 9 preenchida (itens ou variante de ausência).
+O validador confere deterministicamente: zero placeholders residuais, seções obrigatórias 1 a 9 presentes, zero comentários de autoria (exceto a metadata de status), origem preenchida (DESCOBERTO/SOLICITADO/PROPOSTO) em toda linha da Tabela Resumo de Contratos e em todo campo `Como Obtido`, seção 9 preenchida (itens ou variante de ausência) e zero caminhos pessoais absolutos no artefato.
 
 - **Exit 0** (OK): artefato conforme; prossiga para a Seção 5.
 - **Exit 1**: corrija CADA violação listada (com número de linha) e reexecute o validador. Repita o loop validar -> corrigir -> revalidar até obter exit 0. Somente então marque o arquivo como pronto.
@@ -183,5 +193,5 @@ Fluxo: `DRAFT → IN_PROGRESS → APPROVED`. `DRAFT` ao iniciar o Passo 1; `IN_P
 Regressão de custo em qualquer fase é sinal de leitura não dirigida: reduza o escopo de leitura ao exigido pelo passo.
 
 <critical>
-Antes de gerar o artefato, releia o bloco `<critical>` do topo. Reforço: precedência EXPLORAR -> PROPOR -> PERGUNTAR · zero suposições silenciosas (todo não-extrído é `PROPOSTO` com justificativa) · varredura das 8 fronteiras com origem em todo contrato · skills/MCPs descobertos e carregados antes do Passo 4 · seção 9 obrigatória (itens ou ausência declarada) · Gate de Qualidade sem problemas ALTO/MÉDIO · validador `scripts/validar-techspec.mjs` com exit 0.
+Antes de gerar o artefato, releia o bloco `<critical>` do topo. Reforço: precedência EXPLORAR -> PROPOR -> PERGUNTAR · zero suposições silenciosas (todo não-extrído é `PROPOSTO` com justificativa) · varredura das 8 fronteiras com origem em todo contrato · skills/MCPs descobertos e carregados antes do Passo 4 · seção 9 obrigatória (itens ou ausência declarada) · Gate de Qualidade sem problemas ALTO/MÉDIO · validador `{{SKILL_DIR}}/scripts/validar-techspec.mjs` com exit 0 · continuidade automática: fechadas as lacunas ALTO/MÉDIO, geração, gate e validador no mesmo turno, sem pedir permissão para prosseguir.
 </critical>

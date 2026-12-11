@@ -7,6 +7,7 @@ import fs from 'fs-extra';
 import { ClaudeCodeAdapter } from '../dist/utils/tool-adapters/claude-code-adapter.js';
 import { OpenCodeAdapter } from '../dist/utils/tool-adapters/opencode-adapter.js';
 import { OpenCodeExecutorConfigService } from '../dist/utils/opencode-executor-config.js';
+import { lerCorpoDeExecucao } from '../dist/utils/corpo-execucao.js';
 import type { ExecutarTasksOptions } from '../dist/types/executar-tasks.js';
 import type { BuildTaskArgsInput, ToolAdapter } from '../dist/types/tool-adapter.js';
 
@@ -97,8 +98,32 @@ function novoAdapter(runner: ReturnType<typeof fakeRunner>): ClaudeCodeAdapter {
   return new ClaudeCodeAdapter(runner as never);
 }
 
-test('buildTaskArgs produz a ordem estavel de CT-020', () => {
-  const adapter = new ClaudeCodeAdapter(fakeRunner({}) as never);
+async function adapterPreparado(runner: ReturnType<typeof fakeRunner> = fakeRunner({})): Promise<ClaudeCodeAdapter> {
+  const adapter = novoAdapter(runner);
+  await adapter.preparar();
+  return adapter;
+}
+
+test('preparar carrega o Corpo de Execucao Empacotado e buildTaskArgs o injeta com o caminho da task', async () => {
+  const adapter = await adapterPreparado();
+  const corpo = await lerCorpoDeExecucao();
+
+  const args = adapter.buildTaskArgs(entrada({ taskPath: '/abs/specs/features/f/task-9.md' }));
+
+  assert.equal(args[0], '-p');
+  assert.equal(args[1], `${corpo}\n\n/abs/specs/features/f/task-9.md`);
+});
+
+test('buildTaskArgs sem preparar previo lanca o erro nominal do guardiao', () => {
+  assert.throws(
+    () => novoAdapter(fakeRunner({})).buildTaskArgs(entrada()),
+    /preparar\(\) precisa ser executado antes do lote/
+  );
+});
+
+test('buildTaskArgs produz a ordem estavel de CT-020', async () => {
+  const adapter = await adapterPreparado();
+  const corpo = await lerCorpoDeExecucao();
 
   const args = adapter.buildTaskArgs(
     entrada({
@@ -117,7 +142,7 @@ test('buildTaskArgs produz a ordem estavel de CT-020', () => {
 
   assert.deepEqual(args, [
     '-p',
-    '/executar-task /abs/specs/features/f/task-1.md',
+    `${corpo}\n\n/abs/specs/features/f/task-1.md`,
     '--output-format',
     'json',
     '--model',
@@ -142,14 +167,14 @@ test('buildTaskArgs produz a ordem estavel de CT-020', () => {
   ]);
 });
 
-test('buildTaskArgs repassa verbatim esforco fora dos cinco niveis canonicos', () => {
-  const adapter = new ClaudeCodeAdapter(fakeRunner({}) as never);
+test('buildTaskArgs repassa verbatim esforco fora dos cinco niveis canonicos', async () => {
+  const adapter = await adapterPreparado();
   const args = adapter.buildTaskArgs(entrada({ opcoes: opcoesBase({ effort: 'default' }) }));
   assert.equal(args[args.indexOf('--effort') + 1], 'default');
 });
 
-test('buildTaskArgs omite --max-budget-usd quando 0', () => {
-  const adapter = new ClaudeCodeAdapter(fakeRunner({}) as never);
+test('buildTaskArgs omite --max-budget-usd quando 0', async () => {
+  const adapter = await adapterPreparado();
   const semBudget = adapter.buildTaskArgs(entrada({ opcoes: opcoesBase({ maxBudgetUsd: 0 }) }));
   assert.equal(semBudget.includes('--max-budget-usd'), false);
 
@@ -158,16 +183,16 @@ test('buildTaskArgs omite --max-budget-usd quando 0', () => {
   assert.equal(comBudget[comBudget.indexOf('--max-budget-usd') + 1], '3');
 });
 
-test('buildTaskArgs omite --permission-mode quando o modo efetivo e vazio', () => {
-  const adapter = new ClaudeCodeAdapter(fakeRunner({}) as never);
+test('buildTaskArgs omite --permission-mode quando o modo efetivo e vazio', async () => {
+  const adapter = await adapterPreparado();
   const args = adapter.buildTaskArgs(
     entrada({ opcoes: opcoesBase({ autoApprove: false, permissionMode: '' }) })
   );
   assert.equal(args.includes('--permission-mode'), false);
 });
 
-test('buildTaskArgs usa bypassPermissions com --auto-approve e o valor explicito quando informado', () => {
-  const adapter = new ClaudeCodeAdapter(fakeRunner({}) as never);
+test('buildTaskArgs usa bypassPermissions com --auto-approve e o valor explicito quando informado', async () => {
+  const adapter = await adapterPreparado();
 
   const auto = adapter.buildTaskArgs(entrada({ opcoes: opcoesBase({ autoApprove: true }) }));
   assert.equal(auto[auto.indexOf('--permission-mode') + 1], 'bypassPermissions');
@@ -179,7 +204,7 @@ test('buildTaskArgs usa bypassPermissions com --auto-approve e o valor explicito
 });
 
 test('resolveExtraDirs adiciona apenas diretorios existentes e nenhum com --no-skill-dirs', async () => {
-  const adapter = new ClaudeCodeAdapter(fakeRunner({}) as never);
+  const adapter = await adapterPreparado();
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'cca-home-'));
   const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'cca-cwd-'));
 
@@ -476,7 +501,7 @@ test('runTask invoca o runner sem timeout e normaliza a resposta', async () => {
     exitCode: 0,
     stdout: JSON.stringify({ session_id: 's', is_error: false, usage: { input_tokens: 4 } }),
   });
-  const adapter = novoAdapter(runner);
+  const adapter = await adapterPreparado(runner);
 
   const resultado = await adapter.runTask(entrada(), '/proj');
   assert.equal(resultado.sessionId, 's');
@@ -490,8 +515,9 @@ test('runTask invoca o runner sem timeout e normaliza a resposta', async () => {
 // mudanca de valor ou de posicao quebra estes testes de proposito: CT-020, CT-021 e
 // ENV-001 precisam permanecer identicos enquanto novas ferramentas sao adicionadas.
 
-test('CT-020: buildTaskArgs congela a sequencia de argv da execucao de task', () => {
-  const adapter = novoAdapter(fakeRunner({}));
+test('CT-020: buildTaskArgs congela a sequencia de argv da execucao de task', async () => {
+  const adapter = await adapterPreparado();
+  const corpo = await lerCorpoDeExecucao();
 
   const args = adapter.buildTaskArgs(
     entrada({
@@ -503,7 +529,7 @@ test('CT-020: buildTaskArgs congela a sequencia de argv da execucao de task', ()
 
   assert.deepStrictEqual(args, [
     '-p',
-    '/executar-task /abs/specs/features/exemplo/task-1.md',
+    `${corpo}\n\n/abs/specs/features/exemplo/task-1.md`,
     '--output-format',
     'json',
     '--model',
@@ -577,8 +603,9 @@ test('ENV-001: buildEnv preserva CLAUDE_CODE_PROMPT_CACHE_TTL ja definido no amb
   assert.deepStrictEqual(env, { CLAUDE_CODE_PROMPT_CACHE_TTL: '5m' });
 });
 
-test('CT-020: buildTaskArgs congela a ordem do argv com todas as opcoes preenchidas', () => {
-  const adapter = novoAdapter(fakeRunner({}));
+test('CT-020: buildTaskArgs congela a ordem do argv com todas as opcoes preenchidas', async () => {
+  const adapter = await adapterPreparado();
+  const corpo = await lerCorpoDeExecucao();
 
   const args = adapter.buildTaskArgs(
     entrada({
@@ -600,7 +627,7 @@ test('CT-020: buildTaskArgs congela a ordem do argv com todas as opcoes preenchi
 
   assert.deepStrictEqual(args, [
     '-p',
-    '/executar-task /abs/specs/features/exemplo/task-1.md',
+    `${corpo}\n\n/abs/specs/features/exemplo/task-1.md`,
     '--output-format',
     'json',
     '--model',
@@ -626,8 +653,9 @@ test('CT-020: buildTaskArgs congela a ordem do argv com todas as opcoes preenchi
   ]);
 });
 
-test('CT-020: buildTaskArgs omite os opcionais quando nada foi informado', () => {
-  const adapter = novoAdapter(fakeRunner({}));
+test('CT-020: buildTaskArgs omite os opcionais quando nada foi informado', async () => {
+  const adapter = await adapterPreparado();
+  const corpo = await lerCorpoDeExecucao();
 
   const args = adapter.buildTaskArgs(
     entrada({
@@ -640,7 +668,7 @@ test('CT-020: buildTaskArgs omite os opcionais quando nada foi informado', () =>
 
   assert.deepStrictEqual(args, [
     '-p',
-    '/executar-task /abs/t.md',
+    `${corpo}\n\n/abs/t.md`,
     '--output-format',
     'json',
     '--model',
@@ -743,8 +771,9 @@ test('runPack sem teto informado nao passa timeoutMs ao runner', async () => {
   assert.equal(runner.calls[0]?.opts.timeoutMs, undefined);
 });
 
-test('RF-010: buildTaskArgs congela o argv da fixture com permissionMode explicito e budget zero omitido', () => {
-  const adapter = novoAdapter(fakeRunner({}));
+test('RF-010: buildTaskArgs congela o argv da fixture com permissionMode explicito e budget zero omitido', async () => {
+  const adapter = await adapterPreparado();
+  const corpo = await lerCorpoDeExecucao();
 
   const args = adapter.buildTaskArgs(
     entrada({
@@ -764,7 +793,7 @@ test('RF-010: buildTaskArgs congela o argv da fixture com permissionMode explici
 
   assert.deepStrictEqual(args, [
     '-p',
-    '/executar-task /abs/projeto/specs/features/exemplo/task-1.md',
+    `${corpo}\n\n/abs/projeto/specs/features/exemplo/task-1.md`,
     '--output-format',
     'json',
     '--model',
@@ -806,12 +835,12 @@ test('RNF-007: buildEnv do OpenCode nunca define CLAUDE_CODE_PROMPT_CACHE_TTL', 
   );
 });
 
-test('CT-055: ClaudeCodeAdapter declara modoDeExecucao null e nao implementa preparar', () => {
+test('CT-055: ClaudeCodeAdapter declara modoDeExecucao null e implementa preparar', () => {
   const adapter = new ClaudeCodeAdapter(fakeRunner({}) as never);
   const contratual: ToolAdapter = adapter;
 
   assert.strictEqual(contratual.modoDeExecucao, null);
-  assert.strictEqual('preparar' in adapter, false);
+  assert.strictEqual(typeof contratual.preparar, 'function');
 });
 
 test('CT-055: OpenCodeAdapter declara modoDeExecucao processo_privado na serie 2.0', () => {

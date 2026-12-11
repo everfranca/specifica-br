@@ -17,10 +17,15 @@ try {
 
 const linhas = conteudo.split(/\r?\n/);
 const violacoes = [];
+const PADRAO_CAMINHO_PESSOAL = /(?:^|[\s`(\["'])(?:\/home\/|\/Users\/|[A-Za-z]:[\\\/]Users[\\\/])/;
 
 for (let i = 0; i < linhas.length; i++) {
   const numero = i + 1;
   const linha = linhas[i];
+
+  if (PADRAO_CAMINHO_PESSOAL.test(linha)) {
+    violacoes.push(`L${numero}: caminho absoluto pessoal encontrado (remova do artefato caminhos com diretório do usuário, como o do validador da skill)`);
+  }
 
   if (linha.includes('{{')) {
     violacoes.push(`L${numero}: placeholder residual "{{" encontrado`);
@@ -111,7 +116,7 @@ if (!linhas.some(linha => /\*\*Pré-condições para merge\*\*/.test(linha))) {
 }
 
 if (violacoes.length === 0) {
-  console.log('OK: relatório válido. Zero placeholders residuais, seções do template presentes, findings com localização e severidade, veredito completo.');
+  console.log('OK: relatório válido. Zero placeholders residuais, seções do template presentes, findings com localização e severidade, veredito completo e zero caminhos pessoais.');
   process.exit(0);
 }
 

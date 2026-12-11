@@ -28,10 +28,35 @@ test('a ajuda curta lista executar-tasks e config', async () => {
   assert.match(stdout, /\bconfig\b/);
 });
 
+test('a ajuda curta descreve o init como instalacao exclusiva de skills', async () => {
+  const { stdout } = await rodar(['help']);
+  assert.match(stdout, /Instala skills SDD no diretório global/);
+  assert.doesNotMatch(stdout, /comandos e skills/);
+});
+
 test('a ajuda --completo documenta o passo 6 do workflow com a forma em lote', async () => {
   const { stdout } = await rodar(['help', '--completo']);
   assert.match(stdout, /6\. Execução de Tarefas/);
   assert.match(stdout, /specifica-br executar-tasks/);
+});
+
+test('a ajuda --completo descreve o workflow de 7 passos pelas skills, sem invocacao por barra de comando', async () => {
+  const { stdout } = await rodar(['help', '--completo']);
+  assert.match(stdout, /1\. Inicialização/);
+  assert.match(stdout, /Instala as skills SDD no diretório global/);
+  assert.match(stdout, /skill gerar-visao/);
+  assert.match(stdout, /skill gerar-contexto/);
+  assert.match(stdout, /skill gerar-prd/);
+  assert.match(stdout, /skill gerar-techspec/);
+  assert.match(stdout, /skill gerar-tasks/);
+  assert.match(stdout, /skill executar-task/);
+  assert.match(stdout, /skill realizar-codereview/);
+  assert.doesNotMatch(stdout, /\/gerar-prd|\/gerar-techspec|\/gerar-tasks|\/gerar-visao|\/gerar-contexto|\/executar-task|\/realizar-codereview/);
+});
+
+test('a ajuda --completo lista as ferramentas com contrato de execução validado, incluindo Codex', async () => {
+  const { stdout } = await rodar(['help', '--completo']);
+  assert.match(stdout, /ClaudeCode, OpenCode e Codex/);
 });
 
 test('os dois subcomandos estao registrados no program', async () => {
@@ -54,6 +79,8 @@ test('o program usa parseAsync e os comandos existentes continuam funcionando', 
 
   const init = await rodar(['init', '--help']);
   assert.match(init.stdout, /--local/);
+  assert.match(init.stdout, /Instala skills SDD/);
+  assert.doesNotMatch(init.stdout, /comandos/i);
   const upgrade = await rodar(['upgrade', '--help']);
   assert.match(upgrade.stdout, /Usage: specifica-br upgrade/);
   const help = await rodar(['help']);

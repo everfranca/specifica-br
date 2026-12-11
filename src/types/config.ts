@@ -15,6 +15,7 @@ export interface GlobalConfig {
   version: number;
   layout?: LayoutName;
   cabecalho?: HeaderStyle;
+  limpezaComandosLegadosRespondida?: boolean;
   projetos?: Record<string, ProjectConfig>;
 }
 

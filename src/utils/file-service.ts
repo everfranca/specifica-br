@@ -10,13 +10,31 @@ import type {
   ProjectCleanup,
   TargetKind
 } from '../types/init.js';
-import { resolveGlobalPath } from './path-resolver.js';
+import { resolveGlobalPath, shortenPath } from './path-resolver.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const GLOBAL_BASES = ['home', 'config'];
 
 const TOKEN_SKILL_DIR = '{{SKILL_DIR}}';
+
+export const COMANDOS_HISTORICOS = [
+  'gerar-prd.md',
+  'gerar-techspec.md',
+  'gerar-tasks.md',
+  'gerar-contexto.md',
+  'gerar-visao.md',
+  'realizar-codereview.md',
+  'executar-task.md'
+];
+
+export const DIRETORIOS_GLOBAIS_COMANDOS_LEGADOS: GlobalPath[] = [
+  { base: 'home', path: '.claude/commands/' },
+  { base: 'home', path: '.cursor/commands/' },
+  { base: 'home', path: '.gemini/commands/' },
+  { base: 'home', path: '.kiro/commands/' },
+  { base: 'config', path: 'opencode/command/' }
+];
 
 function isValidGlobalPath(value: unknown): value is GlobalPath {
   if (typeof value !== 'object' || value === null) {
@@ -77,7 +95,7 @@ export class FileService {
         throw new Error('Erro: Arquivo tools-mapping.json com formato inválido.');
       }
 
-      for (const field of ['commands', 'legacyCommands', 'skills', 'templates'] as const) {
+      for (const field of ['skills', 'templates'] as const) {
         const value = toolMapping[field];
 
         if (value !== undefined && (typeof value !== 'string' || value.trim().length === 0)) {
@@ -92,7 +110,7 @@ export class FileService {
 
         const globalMapping = toolMapping.global as Record<string, unknown>;
 
-        for (const field of ['commands', 'skills'] as const) {
+        for (const field of ['skills'] as const) {
           const value = globalMapping[field];
 
           if (value !== undefined && !isValidGlobalPath(value)) {
@@ -131,14 +149,12 @@ export class FileService {
     };
 
     for (const tool of tools) {
-      for (const kind of ['commands', 'skills'] as const) {
-        const dir = scope === 'global'
-          ? this.resolveGlobalDir(tool, kind)
-          : this.resolveProjectDir(tool[kind]);
+      const skillsDir = scope === 'global'
+        ? this.resolveGlobalDir(tool)
+        : this.resolveProjectDir(tool.skills);
 
-        if (dir) {
-          add(kind, dir, tool.name);
-        }
+      if (skillsDir) {
+        add('skills', skillsDir, tool.name);
       }
 
       if (!includeTemplates) {
@@ -156,8 +172,8 @@ export class FileService {
     return Array.from(targets.values());
   }
 
-  private resolveGlobalDir(tool: ToolMapping, kind: 'commands' | 'skills'): string | undefined {
-    const entry = tool.global?.[kind];
+  private resolveGlobalDir(tool: ToolMapping): string | undefined {
+    const entry = tool.global?.skills;
 
     if (!entry) {
       return undefined;
@@ -196,29 +212,8 @@ export class FileService {
       target.files.push(...files);
     }
 
-    // No modo --local o diretorio legado do OpenCode continua sendo tratado aqui.
-    // No modo global ele entra na varredura de artefatos do projeto (scanProjectArtifacts).
+    // A instalacao distribui exclusivamente skills; nao ha artefatos legados a limpar.
     const projectCleanup: ProjectCleanup = { removed: [], keptDirs: [] };
-
-    if (scope === 'local') {
-      for (const tool of tools) {
-        if (!tool.commands || !tool.legacyCommands) {
-          continue;
-        }
-
-        const legacyDir = path.join(process.cwd(), tool.legacyCommands);
-        const result = await this.removeLegacyCommands(
-          path.join(this.boilerplateRoot, 'commands'),
-          legacyDir
-        );
-
-        projectCleanup.removed.push(...result.removed.map(file => path.join(legacyDir, file)));
-
-        if (result.kept) {
-          projectCleanup.keptDirs.push(legacyDir);
-        }
-      }
-    }
 
     return { scope, targets, projectCleanup };
   }
@@ -227,7 +222,7 @@ export class FileService {
    * Nomes de arquivos e diretorios que o boilerplate gera -- a base para decidir
    * o que pode ser removido de uma instalacao antiga sem tocar em arquivos de terceiros.
    */
-  private async ownedEntries(kind: 'commands' | 'skills'): Promise<Set<string>> {
+  private async ownedEntries(kind: 'skills'): Promise<Set<string>> {
     const sourceDir = path.join(this.boilerplateRoot, kind);
 
     if (!(await fs.pathExists(sourceDir))) {
@@ -242,22 +237,16 @@ export class FileService {
    * de TODAS as ferramentas -- nao apenas as selecionadas -- para que a migracao para o
    * escopo global limpe tambem restos de ferramentas usadas no passado.
    * Templates (specs/) e .specifica-br/ ficam de fora por serem artefatos do projeto.
+   * Apenas diretorios de skills sao varridos: o produto nao distribui comandos.
    */
   async scanProjectArtifacts(
     toolsMapping: ToolMapping[]
   ): Promise<Array<{ dir: string; entries: string[] }>> {
-    const ownedCommands = await this.ownedEntries('commands');
     const ownedSkills = await this.ownedEntries('skills');
 
     const candidates = new Map<string, Set<string>>();
 
     for (const tool of toolsMapping) {
-      for (const relative of [tool.commands, tool.legacyCommands]) {
-        if (relative) {
-          candidates.set(path.join(process.cwd(), relative), ownedCommands);
-        }
-      }
-
       if (tool.skills) {
         candidates.set(path.join(process.cwd(), tool.skills), ownedSkills);
       }
@@ -309,26 +298,8 @@ export class FileService {
   }
 
   /**
-   * Remove a instalacao antiga de comandos em um diretorio que a ferramenta nao le mais.
-   * Apaga somente os arquivos que o proprio boilerplate gera; qualquer arquivo de terceiros
-   * mantem o diretorio de pe, e nesse caso apenas sinalizamos para o usuario decidir.
-   */
-  async removeLegacyCommands(
-    boilerplateCommandsDir: string,
-    legacyDir: string
-  ): Promise<{ removed: string[]; kept: boolean }> {
-    if (!(await fs.pathExists(legacyDir))) {
-      return { removed: [], kept: false };
-    }
-
-    const owned = new Set(await fs.readdir(boilerplateCommandsDir));
-
-    return this.removeOwnedEntries(legacyDir, owned);
-  }
-
-  /**
-   * Apaga de `dir` apenas as entradas presentes em `owned` -- arquivos (comandos) ou
-   * diretorios (skills). Se sobrar qualquer coisa de terceiros o diretorio e preservado
+   * Apaga de `dir` apenas as entradas presentes em `owned` -- diretorios de skill.
+   * Se sobrar qualquer coisa de terceiros o diretorio e preservado
    * e devolvemos `kept: true` para que o usuario decida o que fazer.
    */
   async removeOwnedEntries(dir: string, owned: Set<string>): Promise<{ removed: string[]; kept: boolean }> {
@@ -365,6 +336,104 @@ export class FileService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Varre os diretorios globais de comandos das ferramentas (primeiro nivel apenas)
+   * em busca dos nomes historicos que o produto distribuia antes da versao 2.0.
+   * A decisao e exclusivamente por nome; nenhum conteudo de arquivo e lido.
+   * Diretorios inexistentes ou ilegiveis sao pulados sem abortar o init.
+   */
+  async scanGlobalLegacyCommands(): Promise<Array<{ dir: string; arquivos: string[] }>> {
+    const historicos = new Set(COMANDOS_HISTORICOS);
+    const encontrados: Array<{ dir: string; arquivos: string[] }> = [];
+
+    for (const entry of DIRETORIOS_GLOBAIS_COMANDOS_LEGADOS) {
+      const dir = path.resolve(resolveGlobalPath(entry));
+
+      if (!(await fs.pathExists(dir))) {
+        continue;
+      }
+
+      let existing: string[];
+      try {
+        existing = await fs.readdir(dir);
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && (error.code === 'EACCES' || error.code === 'EPERM')) {
+          continue;
+        }
+        throw error;
+      }
+
+      const arquivos = existing.filter(nome => historicos.has(nome));
+
+      if (arquivos.length > 0) {
+        encontrados.push({ dir, arquivos });
+      }
+    }
+
+    return encontrados;
+  }
+
+  /**
+   * Remove apenas os arquivos de comando legados detectados por `scanGlobalLegacyCommands`.
+   * Arquivos de terceiros nunca sao tocados; o diretorio so e removido quando fica vazio.
+   * Falha de permissao em qualquer exclusao aborta com a mensagem nominal do contrato.
+   */
+  async removeGlobalLegacyCommands(
+    legados: Array<{ dir: string; arquivos: string[] }>
+  ): Promise<string[]> {
+    const historicos = new Set(COMANDOS_HISTORICOS);
+    const removidos: string[] = [];
+
+    for (const legado of legados) {
+      for (const arquivo of legado.arquivos) {
+        if (!historicos.has(arquivo)) {
+          continue;
+        }
+
+        const alvo = path.join(legado.dir, arquivo);
+
+        try {
+          await fs.remove(alvo);
+        } catch (error) {
+          if (error instanceof Error && 'code' in error && (error.code === 'EACCES' || error.code === 'EPERM')) {
+            throw new Error('Erro: Sem permissão para remover os comandos legados.');
+          }
+          throw error;
+        }
+
+        removidos.push(alvo);
+        console.log(`Removido: ${shortenPath(alvo)}`);
+      }
+
+      let restantes: string[];
+      try {
+        restantes = await fs.readdir(legado.dir);
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          'code' in error &&
+          (error.code === 'ENOENT' || error.code === 'EACCES' || error.code === 'EPERM')
+        ) {
+          continue;
+        }
+        throw error;
+      }
+
+      if (restantes.length === 0) {
+        try {
+          await fs.remove(legado.dir);
+        } catch (error) {
+          if (error instanceof Error && 'code' in error && (error.code === 'EACCES' || error.code === 'EPERM')) {
+            throw new Error('Erro: Sem permissão para remover os comandos legados.');
+          }
+          throw error;
+        }
+      }
+    }
+
+    return removidos;
   }
 
   async copyDirectoryContents(sourceDir: string, destDir: string): Promise<string[]> {
@@ -487,32 +556,25 @@ export class FileService {
   }
 
   /**
-   * Verdadeiro quando qualquer artefato do boilerplate (comando ou skill) existe
-   * nos diretorios globais ou do projeto corrente. Base do aviso de onboarding:
-   * sem artefatos, o init ainda nao foi executado nesta maquina/projeto.
+   * Verdadeiro quando alguma skill do boilerplate existe nos diretorios globais ou
+   * do projeto corrente. Base do aviso de onboarding: sem skills, o init ainda nao
+   * foi executado nesta maquina/projeto.
    */
   async existeInstalacaoEmQualquerEscopo(tools: ToolMapping[]): Promise<boolean> {
-    const ownedCommands = await this.ownedEntries('commands');
     const ownedSkills = await this.ownedEntries('skills');
     const candidates = new Set<string>();
 
     for (const tool of tools) {
-      for (const kind of ['commands', 'skills'] as const) {
-        const globalDir = this.resolveGlobalDir(tool, kind);
+      const globalDir = this.resolveGlobalDir(tool);
 
-        if (globalDir) {
-          candidates.add(globalDir);
-        }
+      if (globalDir) {
+        candidates.add(globalDir);
+      }
 
-        const projectDir = this.resolveProjectDir(tool[kind]);
+      const projectDir = this.resolveProjectDir(tool.skills);
 
-        if (projectDir) {
-          candidates.add(projectDir);
-        }
-
-        if (kind === 'commands' && tool.legacyCommands) {
-          candidates.add(path.join(process.cwd(), tool.legacyCommands));
-        }
+      if (projectDir) {
+        candidates.add(projectDir);
       }
     }
 
@@ -531,7 +593,7 @@ export class FileService {
         throw error;
       }
 
-      if (existing.some(entry => ownedCommands.has(entry) || ownedSkills.has(entry))) {
+      if (existing.some(entry => ownedSkills.has(entry))) {
         return true;
       }
     }

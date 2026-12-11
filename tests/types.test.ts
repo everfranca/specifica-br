@@ -16,6 +16,11 @@ import type {
 } from '../dist/types/executar-tasks.js';
 import { OPENCODE_CONFIG_SCHEMA } from '../dist/types/executar-tasks.js';
 import type { McpCheckResult } from '../dist/types/tool-adapter.js';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const RAIZ_PROJETO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
  * Exaustividade de `ContextInjection` (CT-030): o `never` da clausula final faz
@@ -49,6 +54,14 @@ test('DEFAULT_LAYOUT e coluna, conforme RF-016', () => {
 
 test('CONFIG_SCHEMA_VERSION e 1, conforme CT-010', () => {
   assert.strictEqual(CONFIG_SCHEMA_VERSION, 1);
+});
+
+test('TargetKind e ToolMapping nao declaram campos de comandos (CT-001)', () => {
+  const fonte = readFileSync(path.join(RAIZ_PROJETO, 'src', 'types', 'init.ts'), 'utf-8');
+
+  assert.match(fonte, /export type TargetKind = 'skills' \| 'templates';/);
+  assert.doesNotMatch(fonte, /commands/);
+  assert.doesNotMatch(fonte, /legacyCommands/);
 });
 
 test('ContextInjection cobre exatamente prompt e instructions', () => {

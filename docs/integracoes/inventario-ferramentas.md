@@ -174,7 +174,7 @@ Regras de orquestração (`context-pack-service.ts`):
   existir depois. Falha nunca bloqueia — emite `[ AVIS]` e segue sem o destilado.
 - **Estimativa de tamanho** (`:175`, `:260`): `Math.floor(bytes * 10 / 35)` (~3,5 caracteres
   por token). É a única heurística de estimativa de tokens do código.
-- Teto `--pack-max-tokens` (default `8000`) → aviso e `pack_over_ceiling: true`, sem abortar.
+- Teto `--pack-max-tokens` (default `0`, sem teto) → informado, aviso e `pack_over_ceiling: true`, sem abortar.
 - Em `--dry-run` a construção é pulada por inteiro (`executar-tasks.ts:416-424`).
 
 ### 3.4 Comando 3 — Versão (CT-023)
@@ -290,7 +290,7 @@ Frequência de invocação: a CLI é chamada **no máximo duas vezes fora do loo
 | `--model <modelo>` | `sonnet` | não vazio |
 | `--effort <nivel>` | `medium` | valor livre: níveis canônicos + variante do provedor (ex.: `default`); recusa `#` e vazio |
 | `--fallback-model <modelo>` | `''` | não vazio quando informado |
-| `--auto-approve` | `false` | — |
+| `--auto-approve` | `true` | `--no-auto-approve` entrega `false` |
 | `--permission-mode <modo>` | `''` | enum de 5 valores |
 | `--no-skill-dirs` | `skillDirs = true` | — |
 | `--max-budget-usd <n>` | `0` | finito, ≥ 0 |
@@ -301,7 +301,7 @@ Frequência de invocação: a CLI é chamada **no máximo duas vezes fora do loo
 | `--no-context-pack` | `contextPack = true` | — |
 | `--pack-model <modelo>` | `sonnet` | não vazio |
 | `--pack-effort <nivel>` | `low` | enum de esforço |
-| `--pack-max-tokens <n>` | `8000` | inteiro, ≥ 0 |
+| `--pack-max-tokens <n>` | `0` | inteiro, ≥ 0 |
 | `--pack-timeout <segundos>` | `900` | inteiro, ≥ 0 (`0` desliga o teto) |
 | `--tasks <selecao>` | `''` | `/^[0-9,\-\s]+$/` |
 | `--allow <regra>` (repetível) | `[]` | entradas não vazias |

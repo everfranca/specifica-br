@@ -21,6 +21,7 @@ const PADRAO_ID = /\b(?:CT|ENV|SEC)-\d+\b/g;
 const extrairIds = texto => new Set(texto.match(PADRAO_ID) || []);
 
 const violacoes = [];
+const PADRAO_CAMINHO_PESSOAL = /(?:^|[\s`(\["'])(?:\/home\/|\/Users\/|[A-Za-z]:[\\\/]Users[\\\/])/;
 
 const techspec = lerArquivo(argumentos[0]);
 const idsTechspec = extrairIds(techspec);
@@ -31,6 +32,9 @@ const linhasTasks = conteudoTasks.split(/\r?\n/);
 for (let i = 0; i < linhasTasks.length; i++) {
   const numero = i + 1;
   const linha = linhasTasks[i];
+  if (PADRAO_CAMINHO_PESSOAL.test(linha)) {
+    violacoes.push(`tasks.md L${numero}: caminho absoluto pessoal encontrado (remova do artefato caminhos com diretório do usuário, como o do validador da skill)`);
+  }
   if (linha.includes('{{')) {
     violacoes.push(`tasks.md L${numero}: placeholder residual "{{" encontrado`);
   }
@@ -188,6 +192,9 @@ for (const caminhoTask of arquivosTasks) {
   for (let i = 0; i < linhasTask.length; i++) {
     const numero = i + 1;
     const linha = linhasTask[i];
+    if (PADRAO_CAMINHO_PESSOAL.test(linha)) {
+      violacoes.push(`${nomeArquivo} L${numero}: caminho absoluto pessoal encontrado (remova do artefato caminhos com diretório do usuário, como o do validador da skill)`);
+    }
     if (linha.includes('{{')) {
       violacoes.push(`${nomeArquivo} L${numero}: placeholder residual "{{" encontrado`);
     }
@@ -238,7 +245,7 @@ for (const idTechspec of idsTechspec) {
 }
 
 if (violacoes.length === 0) {
-  console.log('OK: tasks válidas. Cobertura completa de CT/ENV/SEC-XXX, nenhuma task órfã, isolamento de camada preservado, seções 1 a 9 presentes e seção 9 de cada task com cinco campos ou ausência justificada.');
+  console.log('OK: tasks válidas. Cobertura completa de CT/ENV/SEC-XXX, nenhuma task órfã, isolamento de camada preservado, seções 1 a 9 presentes, seção 9 de cada task com cinco campos ou ausência justificada e zero caminhos pessoais.');
   process.exit(0);
 }
 

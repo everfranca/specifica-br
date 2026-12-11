@@ -4,9 +4,10 @@ import type { ExecutarTasksOptions, PreflightContexto } from '../../types/execut
 import type { ProcessStdio, RunOptions, RunResult } from '../../types/process-runner.js';
 import type { BuildContextPackArgsInput, BuildTaskArgsInput, DesfechoDoFilho, TaskResult, ToolAdapter, ToolCapabilities } from '../../types/tool-adapter.js';
 import { ProcessRunner, processRunner } from '../process-runner.js';
+import { removerFrontmatter } from '../corpo-execucao.js';
 import { impedimentosCodex, lerDependenciasDeSkill, lerRequisitosCodex, temEvidenciaCodex, type RequisitoCodex } from './codex-task-requirements.js';
 
-const PROCEDIMENTO = new URL('../../boilerplate/commands/executar-task.md', import.meta.url);
+const PROCEDIMENTO = new URL('../../boilerplate/skills/executar-task/SKILL.md', import.meta.url);
 const TIMEOUT_RPC_MS = 30_000;
 const NOTIFICACOES_DO_TURNO = new Set(['model/rerouted', 'thread/tokenUsage/updated', 'turn/completed', 'item/completed']);
 type OpcoesCodex = Pick<ExecutarTasksOptions, 'model' | 'effort'>;
@@ -300,10 +301,11 @@ export class CodexAdapter implements ToolAdapter {
 
   private async carregarProcedimento(): Promise<string> {
     const conteudo = await readFile(PROCEDIMENTO, 'utf8').catch(() => '');
-    if (!conteudo.trim()) {
-      throw new Error('Procedimento empacotado executar-task.md ausente, vazio ou ilegível');
+    const corpo = removerFrontmatter(conteudo);
+    if (!corpo.trim()) {
+      throw new Error('Procedimento empacotado executar-task/SKILL.md ausente, vazio ou ilegível');
     }
-    return conteudo;
+    return corpo;
   }
 
   private async executarDialogo(

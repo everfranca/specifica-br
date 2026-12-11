@@ -122,9 +122,9 @@ async function executar(
     );
   }
 
-  // 5. Resolucao da ferramenta (RF-011). Sempre gravada pelo resolver.
-  // O `painter` e criado aqui, antes do layout, porque a deteccao de ferramenta
-  // ja fala com o usuario e toda saida do comando passa pela paleta (RF-013).
+  // 5. Resolucao da ferramenta (RF-003.2). Sempre gravada pelo resolver.
+  // O `painter` e criado aqui, antes do layout, porque a resolucao da ferramenta
+  // pode falar com o usuario e toda saida do comando passa pela paleta (RF-013).
   const painter = createPainter(detectLevel());
   const emitirInfo = (texto: string): void => {
     process.stdout.write(`${status('info', texto, painter)}\n`);
@@ -146,7 +146,6 @@ async function executar(
   const fileService = new FileService();
   const toolResolver = new ToolResolver(
     configService,
-    fileService,
     undefined,
     undefined,
     emitirInfo
@@ -155,13 +154,13 @@ async function executar(
   try {
     ferramenta = validadas.tool === 'codex'
       ? 'codex'
-      : await toolResolver.resolve(identidade.nome, validadas.tool || undefined, process.cwd());
+      : await toolResolver.resolve(identidade.nome, validadas.tool || undefined);
   } catch (erro) {
     throw new AbortoExecucao((erro as Error).message);
   }
   if (!ferramenta) {
     throw new AbortoExecucao(
-      'nenhuma ferramenta registrada para este projeto e a deteccao foi inconclusiva. Informe --tool'
+      'nenhuma ferramenta registrada para este projeto. Informe --tool ou registre com: specifica-br config ferramenta <slug>'
     );
   }
 
@@ -726,10 +725,13 @@ async function acaoEnvolvida(
 
 /**
  * Subcomando `executar-tasks` (CT-001). As 26 opcoes da secao 4.1 do techspec
- * mais a `--yes` de RF-025, na forma exata da coluna "Declaracao Commander".
- * As quatro negativas sao
+ * mais a `--yes` de RF-025 e a `--no-auto-approve`, na forma exata da coluna
+ * "Declaracao Commander". As quatro negativas sao
  * declaradas sozinhas: em Commander 14 isso lhes da default `true` e `false`
- * quando informadas, e nenhuma opcao positiva correspondente e exposta.
+ * quando informadas, e nenhuma opcao positiva correspondente e exposta. A
+ * excecao e `--auto-approve`: default `true` em todas as ferramentas (o lote
+ * nao tem quem responda prompts de permissao), com a negativa `--no-auto-approve`
+ * para desativar — a unica opcao cujas formas positiva e negativa convivem.
  * `--model` e `--effort` nao usam `requiredOption` de proposito: a mensagem
  * literal com exemplo de invocacao (RF-011) e produzida por `validateOptions`,
  * primeira instrucao da acao. `allowUnknownOption` fica desligado (padrao),
@@ -743,7 +745,8 @@ export const executarTasksCommand = new Command('executar-tasks')
   .option('--model <modelo>', 'Modelo da ferramenta (obrigatoria)')
   .option('--effort <nivel>', 'Nivel de esforco ou variante do provedor, repassado verbatim (ex.: low|medium|high|xhigh|max|default) (obrigatoria)')
   .option('--fallback-model <modelo>', 'Modelo de fallback', '')
-  .option('--auto-approve', 'Concede acesso total sem prompts de permissao', false)
+  .option('--auto-approve', 'Concede acesso total sem prompts de permissao (default; --no-auto-approve desativa)', true)
+  .option('--no-auto-approve', 'Desativa o acesso total do lote')
   .option('--permission-mode <modo>', 'Modo de permissao explicito')
   .option('--no-skill-dirs', 'Nao adiciona os diretorios de skills como --add-dir')
   .option('--max-budget-usd <n>', 'Teto de custo por task em USD', '0')
@@ -766,7 +769,7 @@ export const executarTasksCommand = new Command('executar-tasks')
     '--no-wait-on-limit',
     'Nao aguarda a renovacao da cota; encerra o lote no primeiro limite de uso'
   )
-  .option('--pack-max-tokens <n>', 'Teto de tamanho do Contexto de Execucao', '8000')
+  .option('--pack-max-tokens <n>', 'Teto de tamanho do Contexto de Execucao (default 0, sem teto)', '0')
   .option(
     '--pack-timeout <segundos>',
     'Teto de tempo da construcao do Contexto de Execucao (0 desliga)',

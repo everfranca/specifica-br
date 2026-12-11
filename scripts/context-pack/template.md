@@ -21,13 +21,6 @@ O DOCUMENTO-FONTE VENCE, sempre.
 |:---|:---|
 | **Gerado em** | {{DATA_GERACAO}} |
 | **Feature** | {{FEATURE_NAME}} |
-| **Tamanho** | {{CONTRATOS_N}} contratos, alvo {{ALVO_TOKENS}} tokens, estimado {{EST_TOKENS}} tokens - {{DENTRO_OU_ACIMA}} |
-
-<!--
-A linha Tamanho e OBRIGATORIA. alvo = 3.500 + 1.200 por contrato da secao 1.1;
-teto = alvo x 1,3. Declare ACIMA quando for o caso: quem executa o loop mede o
-arquivo, e uma declaracao falsa e pior que nenhuma.
--->
 
 ---
 
@@ -131,4 +124,4 @@ Se não houver lacuna, escrever exatamente: Nenhuma lacuna identificada.
 
 ---
 
-Template Version: 0.1.0
+Template Version: 0.2.0
