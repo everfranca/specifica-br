@@ -21,6 +21,15 @@ Spec Driven Development é a metodologia que coloca a documentação antes da es
 npm install -g specifica-br
 ```
 
+Após instalar, execute o passo obrigatório que instala as 9 skills SDD no diretório global da sua ferramenta de IA:
+
+```bash
+specifica-br init
+```
+
+> Se o init for esquecido, a própria CLI detecta a ausência das skills na primeira
+> execução de qualquer comando e oferece executar o init na hora.
+
 > **Versão 2.0 (breaking change):** a camada de comandos customizados foi removida; o
 > fluxo SDD é distribuído exclusivamente pelas 9 skills. Vindo da série 1.x, rode
 > `specifica-br init` global e aceite a limpeza dos comandos legados oferecida na

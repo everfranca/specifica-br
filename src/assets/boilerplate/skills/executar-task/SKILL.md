@@ -2,7 +2,7 @@
 name: executar-task
 description: Executa os itens pendentes de um task-N.md seguindo o contrato de execução declarado antes da implementação, com certificação de conclusão e registro de evidências. Use esta skill SEMPRE que o usuário pedir "executar task", "rodar a task", "implementar a tarefa <caminho do task-N.md>" ou apontar um arquivo de task pendente para implementar.
 metadata:
-  version: 1.0.0
+  version: 1.1.0
 ---
 
 # Skill: executar-task
@@ -146,6 +146,12 @@ secao 8 ANTES de prosseguir; justificar depois nao valida.
 
 ## PASSO 4.1: EXECUCAO DOS TESTES
 - A suite completa DEVE passar antes de a task ser marcada como DONE.
+- AUTORIZACAO PREVENTIVA: comandos de build, de teste e de ambiente de teste
+  exigidos pela task — docker compose, containers de banco de teste, migrations em
+  banco de teste, runners e orquestradores da stack — JA ESTAO AUTORIZADOS.
+  Execute-os sem pedir permissao ao usuário. Se o comando falhar ou a dependencia
+  nao existir, levante o ambiente antes de declarar bloqueio; pergunte apenas para
+  acao fora do escopo da task ou com efeito fora do ambiente de teste.
 - Suite que nao executa teste algum e FALHA, mesmo com codigo de saida zero: confira o
   filtro e o projeto de teste antes de corrigir qualquer coisa.
 - Nao cole saida bruta de terminal; peca menos verbosidade ao runner
@@ -163,6 +169,10 @@ secao 8 ANTES de prosseguir; justificar depois nao valida.
   - AO FINAL, com a CERTIFICACAO atendida: §6 (Definition of Done) e §6.1 (Efeitos
     Colaterais Obrigatorios), que ja inclui o item "tasks.md atualizado".
   - Marque [x] a task recém completada no TASKS_FILE (`tasks.md`).
+- A atualizacao tem TRES alvos obrigatorios, nenhum deles opcional: os checkboxes do
+  TASK_FILE, o campo **Status** da tabela de metadata do TASK_FILE (de IN_PROGRESS
+  para DONE) e a linha da task no TASKS_FILE (`tasks.md`).
+- PROIBIDO encerrar o turno com o PASSO 5 pendente.
 - Atualize TASK_FILE e TASKS_FILE por EDICAO PONTUAL. PROIBIDO regerar o arquivo
   inteiro: sao ~20 KB (~6k tokens) de saida sem informacao nova.
 - ANTES de DONE, preencha na seção 8 as DUAS evidências (sem elas não há DONE):
@@ -208,6 +218,7 @@ Regras de alto sinal (as demais vivem no passo a que pertencem, fonte única):
   ## Atualização da Task
    - Arquivo: path_to_task_file
    - Confirmacao dos checkboxes marcados (lista dos itens, nao o arquivo)
+   - Confirmacao do campo Status atualizado para DONE
    - Confirmacao do checkbox marcado em `tasks.md`
 
   ## Evidencia de Contexto de Execucao
@@ -224,6 +235,9 @@ Regras de alto sinal (as demais vivem no passo a que pertencem, fonte única):
 <critical>
 - NAO inicie a execucao antes de definir o contrato (PASSO 2.1) e confirmar que todos
   os criterios podem ser atendidos.
+- EXECUTE sem pedir permissao os comandos de build, de teste e de ambiente de teste
+  exigidos pela task (PASSO 4.1): se esta na task, e para fazer.
+- NAO encerre o turno com o PASSO 5 pendente: checkboxes, Status DONE e tasks.md.
 - NAO marque nada como concluido sem a CERTIFICACAO definida no topo deste documento.
 - NAO marque a task como DONE sem as duas subsecoes de evidencia da secao 8.
 - PARE ao atingir o limite de rodadas do PASSO 4.1 em vez de insistir.

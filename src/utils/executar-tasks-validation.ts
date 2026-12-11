@@ -274,7 +274,7 @@ export function validateOptions(brutas: Record<string, unknown>): ValidatedOptio
     inteiro: true,
   });
   const sleep = numero(b.sleep, 0, '--sleep', { min: 0 });
-  const packMaxTokens = numero(b.packMaxTokens, 8000, '--pack-max-tokens', {
+  const packMaxTokens = numero(b.packMaxTokens, 0, '--pack-max-tokens', {
     min: 0,
     inteiro: true,
   });
@@ -302,7 +302,9 @@ export function validateOptions(brutas: Record<string, unknown>): ValidatedOptio
     model,
     effort,
     fallbackModel,
-    autoApprove: flag(b.autoApprove),
+    // `--auto-approve` e default `true` em todas as ferramentas; `--no-auto-approve`
+    // entrega `false`. `!== false` cobre o default, a negacao e o `undefined`.
+    autoApprove: b.autoApprove !== false,
     permissionMode,
     // As quatro opcoes negativas do Commander entregam `true` por padrao e
     // `false` quando informadas; `!== false` cobre ambos e o caso `undefined`.

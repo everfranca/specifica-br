@@ -23,6 +23,7 @@ const OPCOES_ESPERADAS = [
   '--no-cache-tuning',
   '--no-context-pack',
   '--context-injection',
+  '--no-auto-approve',
   '--no-mcp-check',
   '--no-skill-dirs',
   '--no-wait-on-limit',
@@ -47,9 +48,9 @@ const ESFORCO_AUSENTE =
 
 const BASE = { model: 'sonnet', effort: 'medium' };
 
-test('as 27 opcoes de RF-002, CT-030, P1-3 e RF-025 estao declaradas, nem mais nem menos', () => {
+test('as 28 opcoes de RF-002, CT-030, P1-3 e RF-025 estao declaradas, nem mais nem menos', () => {
   const longs = executarTasksCommand.options.map((o) => o.long).sort();
-  assert.equal(executarTasksCommand.options.length, 27);
+  assert.equal(executarTasksCommand.options.length, 28);
   assert.deepEqual(longs, OPCOES_ESPERADAS);
 });
 
@@ -147,12 +148,18 @@ test('as quatro opcoes negativas entregam true por padrao e false quando informa
 test('os defaults da tabela da secao 4.1 sao aplicados', () => {
   const v = validateOptions(BASE);
   assert.equal(v.fallbackModel, '');
-  assert.equal(v.packMaxTokens, 8000);
+  assert.equal(v.packMaxTokens, 0);
   assert.equal(v.mcpTimeout, 15);
   assert.equal(v.maxBudgetUsd, 0);
   assert.equal(v.sleep, 0);
   assert.deepEqual(v.allow, []);
   assert.deepEqual(v.requireCmd, []);
+});
+
+test('--auto-approve e true por padrao e --no-auto-approve entrega false', () => {
+  assert.equal(validateOptions(BASE).autoApprove, true);
+  assert.equal(validateOptions({ ...BASE, autoApprove: true }).autoApprove, true);
+  assert.equal(validateOptions({ ...BASE, autoApprove: false }).autoApprove, false);
 });
 
 test('--model e --effort informadas seguem para o objeto validado (RF-011)', () => {

@@ -222,7 +222,7 @@ export class PreflightService {
         'C',
         'permissao',
         'ERRO',
-        'nenhuma permissao concedida - as tasks travariam nos prompts. Use --auto-approve'
+        'nenhuma permissao concedida - as tasks travariam nos prompts. Remova --no-auto-approve ou informe --permission-mode'
       );
     } else {
       this.add('C', 'permissao', 'OK', `modo de permissao efetivo: ${modo}`);

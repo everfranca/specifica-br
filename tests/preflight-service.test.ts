@@ -405,7 +405,7 @@ test('Grupo C marca ERRO quando nenhum modo de permissao foi informado', async (
   const erro = itemErro(resultado, (i) => i.item === 'permissao');
   assert.strictEqual(
     erro?.mensagem,
-    'nenhuma permissao concedida - as tasks travariam nos prompts. Use --auto-approve'
+    'nenhuma permissao concedida - as tasks travariam nos prompts. Remova --no-auto-approve ou informe --permission-mode'
   );
 });
 
@@ -443,7 +443,7 @@ test('Grupo C marca ERRO quando o adapter devolve modo de permissao vazio', asyn
   const erro = itemErro(resultado, (i) => i.item === 'permissao');
   assert.strictEqual(
     erro?.mensagem,
-    'nenhuma permissao concedida - as tasks travariam nos prompts. Use --auto-approve'
+    'nenhuma permissao concedida - as tasks travariam nos prompts. Remova --no-auto-approve ou informe --permission-mode'
   );
 });
 

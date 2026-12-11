@@ -2,7 +2,7 @@
 name: gerar-techspec
 description: Gera a Especificação Técnica (Tech Spec) de uma funcionalidade a partir do PRD e do código existente, com varredura de 8 fronteiras de contratos, rastreabilidade DESCOBERTO/SOLICITADO/PROPOSTO, gate de qualidade único e validador determinístico pós-geração. Use esta skill SEMPRE que o usuário pedir "/gerar-techspec", "tech spec", "especificação técnica", "spec técnica" ou for transformar um PRD aprovado em decisões técnicas de implementação, mesmo sem mencionar o termo Tech Spec.
 metadata:
-  version: 0.7.1
+  version: 0.7.2
 ---
 
 # Skill: gerar-techspec
@@ -137,6 +137,12 @@ Resolver lacunas via entrevista estruturada. Só pergunte o que a exploração (
 3. Ofereça 2-3 opções com trade-offs.
 4. Máx. 8 perguntas por rodada, do maior impacto ao menor.
 5. Aguarde a resposta antes de prosseguir; repita até zero lacunas ALTO/MÉDIO.
+6. **CONTINUIDADE AUTOMÁTICA:** assim que a resposta do usuário fechar as lacunas
+   ALTO/MÉDIO restantes (ou não houver lacuna alguma), siga IMEDIATAMENTE, no mesmo
+   turno, ao PASSO 5 e ao PASSO 6, até o validador sair com exit 0 e o status ser
+   atualizado. É PROIBIDO encerrar o turno pedindo permissão para continuar ("devo
+   prosseguir?", "posso gerar?") ou parar depois de apenas processar as respostas. A
+   entrevista é o único ponto de pausa; concluída ela, a TechSpec é concluída.
 
 **Anatomia de uma pergunta efetiva:** contexto (o que o PRD pede + o que a análise achou) → pergunta com opções rotuladas → impacto da decisão.
 
@@ -187,5 +193,5 @@ Fluxo: `DRAFT → IN_PROGRESS → APPROVED`. `DRAFT` ao iniciar o Passo 1; `IN_P
 Regressão de custo em qualquer fase é sinal de leitura não dirigida: reduza o escopo de leitura ao exigido pelo passo.
 
 <critical>
-Antes de gerar o artefato, releia o bloco `<critical>` do topo. Reforço: precedência EXPLORAR -> PROPOR -> PERGUNTAR · zero suposições silenciosas (todo não-extrído é `PROPOSTO` com justificativa) · varredura das 8 fronteiras com origem em todo contrato · skills/MCPs descobertos e carregados antes do Passo 4 · seção 9 obrigatória (itens ou ausência declarada) · Gate de Qualidade sem problemas ALTO/MÉDIO · validador `{{SKILL_DIR}}/scripts/validar-techspec.mjs` com exit 0.
+Antes de gerar o artefato, releia o bloco `<critical>` do topo. Reforço: precedência EXPLORAR -> PROPOR -> PERGUNTAR · zero suposições silenciosas (todo não-extrído é `PROPOSTO` com justificativa) · varredura das 8 fronteiras com origem em todo contrato · skills/MCPs descobertos e carregados antes do Passo 4 · seção 9 obrigatória (itens ou ausência declarada) · Gate de Qualidade sem problemas ALTO/MÉDIO · validador `{{SKILL_DIR}}/scripts/validar-techspec.mjs` com exit 0 · continuidade automática: fechadas as lacunas ALTO/MÉDIO, geração, gate e validador no mesmo turno, sem pedir permissão para prosseguir.
 </critical>

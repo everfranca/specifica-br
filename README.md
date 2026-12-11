@@ -33,6 +33,15 @@ Para instalar o Specifica-BR como uma ferramenta CLI global:
 npm install -g specifica-br
 ```
 
+A instalação do pacote entrega apenas a CLI. O passo obrigatório seguinte instala as 9 skills SDD no diretório global da sua ferramenta de IA, uma única vez por máquina:
+
+```bash
+specifica-br init
+```
+
+> Se você executar qualquer comando da CLI antes do init, a própria CLI detecta a
+> ausência das skills e oferece executar o init na hora.
+
 > **Breaking change da versão 2.0:** a camada de comandos customizados foi removida; a
 > distribuição do fluxo SDD é exclusiva por skills. Migração da série 1.x: atualize o
 > pacote, execute `specifica-br init` global e aceite a limpeza dos comandos legados
@@ -182,7 +191,7 @@ O comando roda **a partir de qualquer diretório de qualquer projeto** e **não 
 | `--model <modelo>` | **obrigatória** | Modelo da ferramenta. Não há valor padrão: a opção precisa ser informada em toda invocação. |
 | `--effort <nível>` | **obrigatória** | Nível de esforço canônico (`low`, `medium`, `high`, `xhigh`, `max`) ou nome de variante do provedor, repassado verbatim (ex.: `default`); o valor não pode conter `#`. Não há valor padrão: a opção precisa ser informada em toda invocação. |
 | `--fallback-model <modelo>` | `''` | Modelo de fallback. |
-| `--auto-approve` | `true` fixo no Codex, `false` nos demais | Concede acesso total, sem prompts de permissão. No Codex, vale para o preflight, o Contexto de Execução e as tasks. |
+| `--auto-approve` | `true` para todas as ferramentas | Concede acesso total, sem prompts de permissão. No Codex, vale para o preflight, o Contexto de Execução e as tasks. `--no-auto-approve` desativa o acesso total (o preflight então exige `--permission-mode`). |
 | `--permission-mode <modo>` | `''` | `acceptEdits`, `auto`, `dontAsk`, `manual`, `bypassPermissions`. |
 | `--no-skill-dirs` | dirs ligados | Não adiciona os diretórios de skills como `--add-dir`. |
 | `--max-budget-usd <n>` | `0` | Teto de custo em USD (`0` desliga). Além do teto nativo por task, quando a ferramenta o oferece, o próprio comando verifica o custo acumulado entre as tasks, para qualquer ferramenta que reporte custo, e encerra o lote antes de iniciar a task que ultrapassaria o teto. |
@@ -194,7 +203,7 @@ O comando roda **a partir de qualquer diretório de qualquer projeto** e **não 
 | `--context-injection <forma>` | `prompt` | Forma de injeção do Contexto de Execução: `prompt` concatena o destilado ao prompt da task; `instructions` declara o caminho do destilado na definição do agente de execução. Só tem efeito no OpenCode. |
 | `--max-wait <duração>` | `6h` | Teto de espera acumulada pela renovação da cota, somando todas as esperas de todas as tasks do lote. Aceita segundos (`90`), minutos (`30m`), horas (`6h`) e a forma composta (`1h30m`). O teto absoluto é de 12 horas. |
 | `--no-wait-on-limit` | espera ligada | Não aguarda a renovação da cota: encerra o lote no primeiro limite de uso. |
-| `--pack-max-tokens <n>` | `8000` | Teto de tamanho do Contexto de Execução (`0` desliga o teto). |
+| `--pack-max-tokens <n>` | `0` | Teto de tamanho do Contexto de Execução (`0`, default, deixa o Contexto crescer sem teto e sem aviso). |
 | `--pack-timeout <segundos>` | `900` | Teto de tempo da construção do Contexto de Execução (`0` desliga o teto). Estourado o teto, o processo é encerrado, o lote segue sem o destilado e a mensagem nomeia o motivo. |
 | `--tasks <seleção>` | `''` | Seleção de tasks, ex.: `1-3,7`. |
 | `--allow <regra>` | `[]` | Regra adicional de `--allowedTools` (repetível). |
@@ -253,7 +262,7 @@ O comando roda **a partir de qualquer diretório de qualquer projeto** e **não 
 
 **Opções que dependem de capacidade ausente são recusadas com aviso nominal, e o lote prossegue** — nunca são ignoradas em silêncio e nunca causam aborto. Com OpenCode, `--no-skill-dirs`, `--fallback-model` e `--no-cache-tuning` produzem um aviso cada e as funcionalidades correspondentes ficam desativadas para a execução; nenhuma configuração de cache específica de outra ferramenta é repassada ao OpenCode. `--permission-mode` com modo sem equivalente também é recusado com aviso. Do outro lado, `--context-injection` informada para o ClaudeCode é recusada com aviso.
 
-**Permissão durante o lote com OpenCode:** o lote opera com **permissão total**, sobrepondo deliberadamente as regras de permissão configuradas no projeto, inclusive negações explícitas. Sem isso, um projeto que negue a edição de arquivos faria todas as tasks falharem em escrever código. A sobreposição é **relatada nas verificações prévias**, nunca aplicada em silêncio, e vale apenas enquanto o lote executa: **nenhum arquivo é escrito dentro do projeto**, porque a permissão é entregue por um arquivo de apoio mantido em `~/.specifica-br/opencode/` e removido ao final. A razão técnica: na série 2.0 as regras de permissão formam uma lista ordenada em que a última regra que casa vence, e as regras do agente de execução são concatenadas depois das globais, de modo que o agente de permissão total vence qualquer negação do projeto sem nada escrever nele. Regras adicionais informadas por `--allow` são traduzidas para o OpenCode quando têm equivalente, sempre como liberação e nunca como negação; a forma sem equivalente, como as regras de MCP, é recusada com aviso. Nomes de ação vigentes na tradução (caixa ignorada): `shell`, `edit`, `subagent`, `read`, `glob`, `grep`, `webfetch`, `websearch` e `skill`; equivalências da série anterior: `bash` vira `shell`, `task` vira `subagent`, `write` e `patch` viram `edit`, inclusive na forma `Ferramenta(padrao)`, com o padrão repassado sem alteração. Sobre `--permission-mode`: `bypassPermissions` é o comportamento padrão do lote e `acceptEdits` é tratado como permissão total sem aviso, porque em lote não há quem responda a uma pergunta. Não informar modo algum nem `--auto-approve` continua sendo ERRO no preflight.
+**Permissão durante o lote com OpenCode:** o lote opera com **permissão total**, sobrepondo deliberadamente as regras de permissão configuradas no projeto, inclusive negações explícitas. Sem isso, um projeto que negue a edição de arquivos faria todas as tasks falharem em escrever código. A sobreposição é **relatada nas verificações prévias**, nunca aplicada em silêncio, e vale apenas enquanto o lote executa: **nenhum arquivo é escrito dentro do projeto**, porque a permissão é entregue por um arquivo de apoio mantido em `~/.specifica-br/opencode/` e removido ao final. A razão técnica: na série 2.0 as regras de permissão formam uma lista ordenada em que a última regra que casa vence, e as regras do agente de execução são concatenadas depois das globais, de modo que o agente de permissão total vence qualquer negação do projeto sem nada escrever nele. Regras adicionais informadas por `--allow` são traduzidas para o OpenCode quando têm equivalente, sempre como liberação e nunca como negação; a forma sem equivalente, como as regras de MCP, é recusada com aviso. Nomes de ação vigentes na tradução (caixa ignorada): `shell`, `edit`, `subagent`, `read`, `glob`, `grep`, `webfetch`, `websearch` e `skill`; equivalências da série anterior: `bash` vira `shell`, `task` vira `subagent`, `write` e `patch` viram `edit`, inclusive na forma `Ferramenta(padrao)`, com o padrão repassado sem alteração. Sobre `--permission-mode`: `bypassPermissions` é o comportamento padrão do lote e `acceptEdits` é tratado como permissão total sem aviso, porque em lote não há quem responda a uma pergunta. Desativar o acesso total com `--no-auto-approve` sem informar `--permission-mode` é ERRO no preflight.
 
 **Contrato de execução com OpenCode série 2.0:** cada task executa `opencode run --standalone --format json --model <modelo[#variante]> --agent specifica-executor --auto "<mensagem>"`, em que a mensagem é o corpo de execução empacotado — o `SKILL.md` da skill `executar-task` publicado no pacote, sem o frontmatter — seguido do caminho da task e, na forma de injeção `prompt`, do destilado do Contexto de Execução. O nível de `--effort` viaja como sufixo `#variante` no `--model`, de forma literal e para qualquer valor: `low` vira `#low`, `medium` vira `#medium`, `xhigh` vira `#xhigh`, e qualquer outro valor (ex.: `default`) também é repassado como veio; nenhum parâmetro separado de variante é emitido. Quem valida a existência da variante é o provedor. Variante recusada pelo provedor repete a task uma única vez sem o sufixo, com aviso nominal, e o lote prossegue sem sufixo.
 
@@ -681,7 +690,7 @@ seu-projeto/
 ## Opções por Comando
 
 - `init --local`: Instala as skills no projeto atual em vez do diretório global
-- `executar-tasks`: `--tool`, `--model` (**obrigatória**), `--effort` (**obrigatória**), `--fallback-model`, `--auto-approve`, `--permission-mode`, `--no-skill-dirs`, `--max-budget-usd` (`0`), `--window-budget-tokens` (`0`), `--stop-on-failure`, `--sleep` (`0`), `--no-cache-tuning`, `--no-context-pack`, `--context-injection` (`prompt`), `--max-wait` (`6h`), `--no-wait-on-limit` (espera ligada), `--pack-max-tokens` (`8000`), `--pack-timeout` (`900`), `--tasks`, `--allow`, `--preflight`, `--skip-preflight`, `--require-cmd`, `--mcp-timeout` (`15`), `--no-mcp-check`, `--dry-run`, `--yes`/`-y` (`false`) — ver a tabela completa em **Comandos Básicos**
+- `executar-tasks`: `--tool`, `--model` (**obrigatória**), `--effort` (**obrigatória**), `--fallback-model`, `--auto-approve` (`true`), `--no-auto-approve`, `--permission-mode`, `--no-skill-dirs`, `--max-budget-usd` (`0`), `--window-budget-tokens` (`0`), `--stop-on-failure`, `--sleep` (`0`), `--no-cache-tuning`, `--no-context-pack`, `--context-injection` (`prompt`), `--max-wait` (`6h`), `--no-wait-on-limit` (espera ligada), `--pack-max-tokens` (`0`), `--pack-timeout` (`900`), `--tasks`, `--allow`, `--preflight`, `--skip-preflight`, `--require-cmd`, `--mcp-timeout` (`15`), `--no-mcp-check`, `--dry-run`, `--yes`/`-y` (`false`) — ver a tabela completa em **Comandos Básicos**
 - `config [chave] [valor]`: sem argumentos exibe a configuração e abre o carrossel interativo — layout, estilo de cabeçalho e ferramenta do projeto, um cartão por vez com pré-visualização; `config layout <nome>`, `config cabecalho <estilo>` e `config ferramenta <slug>` gravam sem interação
 
 ## Desenvolvimento
@@ -815,6 +824,8 @@ O tarball deve conter apenas `dist/**/*`, `package.json`, `README.md` e `LICENSE
 MIT
 
 ## Suporte
+
+**Instalei o pacote, mas as skills não aparecem na minha ferramenta de IA.** O `npm install` entrega apenas a CLI. Execute `specifica-br init` para instalar as skills.
 
 Para mais informações, use:
 

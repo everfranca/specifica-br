@@ -139,39 +139,6 @@ omitida custa um bug.
 
 Se não houver nenhuma, escreva exatamente: `Nenhuma lacuna identificada.`
 
-### Passo 5 — Verificação de tamanho
-
-O orçamento **escala com o número de contratos**, porque uma feature com cinco
-contratos tem legitimamente mais invariantes que uma com um:
-
-```
-alvo = 3.500 tokens + 1.200 tokens por contrato registrado em 1.1
-teto = alvo x 1,3
-```
-
-Uma feature sem contrato de fronteira fica em ~3.500 tokens; uma com cinco fica
-em ~9.500. Cada 3,5 caracteres contam como um token.
-
-**Declare o resultado na seção 0**, na linha `Tamanho`: o número de contratos, o
-alvo calculado, o tamanho estimado, e `DENTRO` ou `ACIMA`. Esta declaração é
-**obrigatória**, inclusive — principalmente — quando o resultado for `ACIMA`.
-
-Se estourar, corte **nesta ordem**, e pare assim que couber:
-
-1. **Mapa (seção 2)** — é só ponteiro; o executor acha o assunto de outro jeito.
-2. **Prosa dentro das invariantes** — justificativa, motivação, citação
-   explicativa e texto de apoio. Mantenha `Content-Type` obrigatorio, corte o
-   "Outro valor resulta em 415." O **valor** e a **referência de origem** ficam;
-   a explicação do valor sai.
-3. **Nada mais.** Se ainda estourar depois de 1 e 2, **mantenha todas as
-   invariantes** e declare `ACIMA` na seção 0. Perder uma invariante é perder
-   precisão, que é exatamente o que este artefato existe para preservar — um
-   pacote grande e correto é melhor que um pacote pequeno e errado.
-
-Não conte com ninguém revisando este número: quem executa o loop mede o arquivo e
-compara com o teto. Uma declaração `DENTRO` num arquivo que estourou é pior que
-nenhuma declaração.
-
 ---
 
 ## Restrições
@@ -196,11 +163,9 @@ nenhuma declaração.
 - Registrar numero de linha de arquivo de codigo em qualquer lugar do pacote
 - Criar linha de mapa para assunto marcado como "nao aplicavel" na fonte
 - Deixar a seção 3 vazia sem escrever `Nenhuma lacuna identificada.`
-- Omitir a linha `Tamanho` da secao 0, ou declarar `DENTRO` num pacote que estourou
-- Cortar invariante antes de ter cortado o mapa e a prosa explicativa
 - Editar qualquer arquivo além do `contexto-execucao.md`
 - Abortar a geração porque um documento-fonte não existe
 
 **Se qualquer anti-pattern ocorrer, a geração é considerada inválida.**
 
-Prompt Version: 0.3.0
+Prompt Version: 0.4.0

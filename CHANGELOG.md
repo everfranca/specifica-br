@@ -38,6 +38,36 @@ antiga.
   recusada, sem consumo de tokens, antes de seguir sem esforço.
 * No Claude Code nada muda: o valor já seguia cru em `--effort`.
 
+### `--auto-approve` por padrão em todas as ferramentas
+
+* O acesso total sem prompts de permissão passa a ser o default do lote para todas as ferramentas.
+  Antes era `true` fixo apenas no Codex e `false` nas demais, o que fazia o preflight reprovar o lote
+  com "nenhuma permissao concedida" sempre que a flag não vinha na linha de comando.
+* A nova `--no-auto-approve` desativa o acesso total; nesse caso, sem `--permission-mode`, o preflight
+  reprova com mensagem atualizada. O registro `run_start` continua gravando `auto_approve` com o valor
+  efetivo e a confirmação pré-lote segue exibindo o aviso de acesso total.
+
+### Tetos de tokens do Contexto de Execução removidos
+
+* `--pack-max-tokens` passa a defaultar `0` (sem teto): o destilado pode exceder 8.000 tokens sem
+  aviso. Informado, o teto volta a valer como aviso e registro `pack_over_ceiling`, sem abortar.
+* O prompt de destilação perde o orçamento interno (alvo de 3.500 + 1.200 tokens por contrato, teto
+  de 1,3x e a ordem de corte mapa e prosa): a seção de invariantes preserva tudo, sem cortes, e a
+  linha `Tamanho` sai do template. Aplicado nas duas fontes: `scripts/context-pack/` e a cópia
+  embutida no binário.
+
+### Skills: continuidade da TechSpec e pré-autorização da execução
+
+* `gerar-techspec` 0.7.2: nova regra de continuidade automática no Passo 4 — fechadas as lacunas
+  ALTO/MÉDIO, o mesmo turno segue para geração, gate e validador até exit 0; proibido encerrar o
+  turno pedindo permissão para continuar. Corrige a parada após as rodadas de perguntas, que exigia
+  provocação do usuário para concluir a Tech Spec.
+* `executar-task` 1.1.0: pré-autorização para comandos de build, teste e ambiente de teste exigidos
+  pela task (docker compose, banco de teste, migrations, runners) — executar sem pedir permissão ao
+  usuário, perguntando apenas para ação fora do escopo. O Passo 5 passa a listar os três alvos
+  obrigatórios (checkboxes do task-N.md, campo Status IN_PROGRESS para DONE na tabela de metadata e a
+  linha no tasks.md) e proíbe encerrar o turno com a atualização pendente.
+
 ## 1.13.0
 
 ### `--effort` com valor livre (pass-through de variante)
