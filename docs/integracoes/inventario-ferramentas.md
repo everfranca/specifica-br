@@ -3,7 +3,7 @@
 | Metadado | Valor |
 |:---|:---|
 | **Documento** | Inventário de referência (documento vivo) |
-| **Última atualização** | 14/10/2026 |
+| **Última atualização** | 24/12/2026 |
 | **Escopo** | Comando `specifica-br executar-tasks` |
 | **Estado** | 2 de 5 ferramentas com contrato validado |
 | **Fontes** | Código-fonte em `src/`, `specs/features/comando-executar-tasks-global/techspec.md` (CT-020 a CT-024) e documentação oficial atual das CLIs (via MCP `context7`) |
@@ -39,6 +39,22 @@ forma de injeção selecionável. As desligadas são: liberação de diretórios
 custo nativo, modelo de fallback, otimização de cache de prompt e relato de negações de
 permissão. `formaDeInjecaoSelecionavel` é a única ligada no OpenCode e desligada no
 ClaudeCode.
+
+**Roteamento por task (feature `roteamento-execucao-por-task`):** o `executar-tasks`
+aceita, no diretório da feature, um arquivo `roteamento-tasks.json` (formato JSONC) que
+declara ferramenta, modelo e esforço em três níveis — `padrao`, `grupos` e `tasks`;
+o formato completo está documentado no `README.md`. Duas restrições vigentes:
+
+- **Codex é ferramenta de lote exclusivo.** Declarar `codex` como ferramenta de grupo ou
+  de task no roteamento, ou combinar `--tool codex` com um arquivo que roteia ferramenta
+  por grupo/task, é recusado nominalmente na validação do plano, com a mensagem
+  `codex vale apenas para o lote inteiro: remova a tool de grupo/task do roteamento ou nao use --tool codex`.
+  O Codex segue válido como ferramenta do lote inteiro, com o fluxo que tem hoje.
+- **Lote misto é suportado por ClaudeCode e OpenCode.** Tasks consecutivas podem executar
+  com ferramentas distintas no mesmo lote, na ordem numérica — cada ferramenta distinta do
+  plano recebe verificação de ambiente própria no preflight e ajuste por capacidades próprio,
+  com avisos nominais emitidos por ferramenta. O Codex não participa do lote misto, por ser
+  ferramenta de lote exclusivo.
 
 **Como ler este documento:** a seção 2 define o contrato que qualquer ferramenta precisa
 cumprir; a seção 3 é o inventário completo da única integração existente (Claude Code);

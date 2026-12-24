@@ -153,6 +153,12 @@ export interface PreflightContexto {
   projetoDir: string;
   home: string;
   ferramenta: ExecutorToolSlug;
+  /**
+   * Ferramentas do plano, em ordem de primeira ocorrencia (CT-062). Ausente ou
+   * vazio equivale a `[ferramenta]`: o preflight de um lote de ferramenta unica
+   * permanece identico ao congelado (RNF-001).
+   */
+  ferramentas?: ExecutorToolSlug[];
   tasksSelecionadas: string[];
   logsDir: string;
   opcoes: Pick<
@@ -220,6 +226,20 @@ export interface RunEventRunStart {
   wait_on_limit: boolean;
   cabecalho: HeaderStyle;
   modo_de_execucao?: string;
+  roteamento?: RunEventRoteamento;
+}
+
+export interface RunEventRoteamentoTask {
+  task: number;
+  tool: ExecutorToolSlug;
+  model: string;
+  effort: EffortLevel;
+}
+
+export interface RunEventRoteamento {
+  arquivo: string | null;
+  resolvido: RunEventRoteamentoTask[];
+  sobreposicoes: Array<'tool' | 'model' | 'effort' | 'tasks'>;
 }
 
 export interface RunEventPreflightItem {
@@ -539,10 +559,12 @@ export interface ExecutorConfig {
  * forma e decidida por `renderCabecalho`. Por isso a lista e fechada — as tres
  * formas exibem **todos** estes campos e nenhum campo fora deles.
  *
- * `contextoInjecao` e o unico dado condicional: `null` quando a ferramenta nao
- * oferece escolha de forma de injecao, caso em que a linha e omitida porque
- * anuncia-la onde nao ha escolha seria mentira (CT-030). Nenhum outro campo e
- * opcional, e nenhuma outra linha pode ser suprimida por qualquer forma.
+ * `contextoInjecao` e `resumoDoPlano` sao os unicos dados condicionais:
+ * `contextoInjecao` e `null` quando a ferramenta nao oferece escolha de forma
+ * de injecao, caso em que a linha e omitida porque anuncia-la onde nao ha
+ * escolha seria mentira (CT-030); `resumoDoPlano` e ausente quando nao ha
+ * arquivo de roteamento e a linha segue o mesmo precedente (CT-058). Nenhuma
+ * outra linha pode ser suprimida por qualquer forma.
  */
 export interface DadosDeAbertura {
   /** Grupo `alvo`: diretorio da feature, como digitado. */
@@ -567,6 +589,12 @@ export interface DadosDeAbertura {
   fallbackModel: string;
   /** Grupo `motor`: descricao do modo de permissao. */
   permissoes: string;
+  /**
+   * Grupo `motor`: resumo do plano de roteamento no formato
+   * `<K> ferramentas, <G> grupos, <N> tasks`, ou ausente/`null` quando nao ha
+   * roteamento — linha omitida pelas tres formas (CT-058).
+   */
+  resumoDoPlano?: string | null;
   /** Grupo `contexto`: mecanismo do Contexto de Execucao ligado. */
   contextoLigado: boolean;
   /** Grupo `contexto`: `--dry-run` — ligado, mas nada sera construido. */

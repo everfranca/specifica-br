@@ -29,6 +29,11 @@ export interface PerguntaDeConfirmacao {
   model: string;
   effort: string;
   acessoTotal: boolean;
+  /**
+   * Slugs distintos do plano de roteamento, em ordem de primeira ocorrencia
+   * no lote. Ausente quando nao ha plano: o trio vigente entra no lugar.
+   */
+  ferramentasDoPlano?: string[];
 }
 
 export interface CanaisDeConfirmacao {
@@ -57,9 +62,18 @@ export function devePerguntar(condicoes: CondicoesDeConfirmacao): boolean {
  * Texto da pergunta, sem o `> ` nem a dica `(Y/n)` — esses sao da camada de
  * escrita, que os pinta. O `(acesso total)` entra no texto porque faz parte do
  * risco que o usuario esta avaliando, e nao da acao de responder.
+ *
+ * Com plano de roteamento (CT-060) o trio ferramenta/modelo/esforco cede
+ * lugar ao resumo das ferramentas do lote — `iniciar a execucao? <N> tasks com
+ * <K> ferramentas (<slugs>)` —, com o plural fixo inclusive para `1`; sem
+ * plano, o texto vigente com o trio unico.
  */
 export function montarPergunta(pergunta: PerguntaDeConfirmacao): string {
-  const base = `iniciar a execucao? ${pergunta.tasks} tasks com ${pergunta.ferramenta}/${pergunta.model}/${pergunta.effort}`;
+  const motor =
+    pergunta.ferramentasDoPlano !== undefined
+      ? `${pergunta.ferramentasDoPlano.length} ferramentas (${pergunta.ferramentasDoPlano.join(', ')})`
+      : `${pergunta.ferramenta}/${pergunta.model}/${pergunta.effort}`;
+  const base = `iniciar a execucao? ${pergunta.tasks} tasks com ${motor}`;
   return pergunta.acessoTotal ? `${base} (acesso total)` : base;
 }
 

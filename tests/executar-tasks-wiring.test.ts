@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import {
+  FabricaDeAdapters,
   montarAdapter,
   prepararArquivoDeApoio,
 } from '../dist/utils/executar-tasks-wiring.js';
@@ -181,6 +182,87 @@ test('a instancia usada e a informada pelo seam, nunca uma criada por dentro', a
   assert.equal(servico, informada);
 
   await fs.remove(home);
+});
+
+test('a fabrica devolve o MESMO AdapterMontado nas montagens seguintes do mesmo slug', async () => {
+  const home = await homeTemporario();
+  const fabrica = new FabricaDeAdapters({ home, onAviso: () => undefined });
+
+  const primeira = fabrica.montar('opencode');
+  const segunda = fabrica.montar('opencode');
+
+  assert.equal(primeira === segunda, true);
+  assert.equal(primeira.servico === segunda.servico, true);
+
+  await fs.remove(home);
+});
+
+test('plano com opencode e claudecode monta dois adapters sem erro, com servico apenas no OpenCode', async () => {
+  const home = await homeTemporario();
+  const fabrica = new FabricaDeAdapters({ home, onAviso: () => undefined });
+
+  const aberto = fabrica.montar('opencode');
+  const fechado = fabrica.montar('claudecode');
+
+  assert.notEqual(aberto.adapter, fechado.adapter);
+  assert.notEqual(aberto.servico, null);
+  assert.equal(fechado.servico, null);
+  assert.equal(fabrica.montar('claudecode') === fechado, true);
+
+  await fs.remove(home);
+});
+
+test('a recusa nominal de contrato alcanca cada ferramenta do plano e nao e memoizada', () => {
+  const fabrica = new FabricaDeAdapters({ home: os.tmpdir(), onAviso: () => undefined });
+
+  fabrica.montar('claudecode');
+  assert.throws(() => fabrica.montar('kiro'), /contrato de execucao de Kiro ainda nao validado/);
+  assert.throws(() => fabrica.montar('kiro'), /contrato de execucao de Kiro ainda nao validado/);
+  assert.equal(fabrica.montar('claudecode').adapter.slug, 'claudecode');
+});
+
+test('a montagem memoizada mantem OPENCODE_CONFIG apontando para o arquivo gravado pelo comando (ENV-002)', async () => {
+  const home = await homeTemporario();
+  const fabrica = new FabricaDeAdapters({ home, onAviso: () => undefined });
+
+  const { adapter } = fabrica.montar('opencode');
+  const { executorConfig } = await prepararArquivoDeApoio(fabrica.montar('opencode').servico, {
+    runId: 'RUN',
+    pid: 88,
+    opcoes: { contextInjection: 'prompt', allow: [] },
+  });
+
+  assert.notEqual(executorConfig, null);
+  const caminho = fabrica.montar('opencode').servico!.caminho;
+  assert.equal(adapter.buildEnv(false, { PATH: '/usr/bin' }).OPENCODE_CONFIG, caminho);
+  assert.equal(await fs.pathExists(caminho as string), true);
+
+  await fs.remove(home);
+});
+
+test('o comando fia K ferramentas: fabrica memoizada, base com padrao.tool, apoio e preflight pelo plano (RF-003, RF-006, CT-062, CT-035)', () => {
+  const fonte = readFileSync(
+    path.join(raiz, 'src', 'commands', 'executar-tasks.ts'),
+    'utf-8'
+  );
+
+  assert.ok(
+    fonte.includes('validadas.tool || planoRoteamento?.padrao?.tool'),
+    'a ferramenta base deveria aceitar padrao.tool como entrada equivalente a --tool'
+  );
+  assert.ok(fonte.includes('new FabricaDeAdapters('), 'o comando deveria usar a fabrica memoizada');
+  assert.ok(
+    fonte.includes("ferramentasDoPlano.includes('opencode')"),
+    'o arquivo de apoio deveria ser gravado quando o plano contem opencode'
+  );
+  assert.ok(
+    fonte.includes('(slug) => fabrica.montar(slug).adapter'),
+    'o preflight deveria receber o adapter memoizado de cada ferramenta do plano'
+  );
+  assert.ok(
+    fonte.includes('ferramentas: ferramentasDoPlano'),
+    'o contexto do preflight deveria carregar as ferramentas do plano'
+  );
 });
 
 test('o adapter montado carrega o Corpo de Execucao Empacotado ao preparar (RF-003.1)', async () => {

@@ -42,9 +42,9 @@ const OPCOES_ESPERADAS = [
 ].sort();
 
 const MODELO_AUSENTE =
-  '--model é obrigatória. Informe o modelo que a ferramenta deve usar no lote. Exemplo: specifica-br executar-tasks specs/features/minha-feature --model sonnet --effort medium';
+  '--model é obrigatória. Informe o modelo que a ferramenta deve usar no lote. Exemplo: specifica-br executar-tasks specs/features/minha-feature --model sonnet --effort medium ou declare model/effort no roteamento';
 const ESFORCO_AUSENTE =
-  '--effort é obrigatória. Informe o nível de esforço ou a variante do provedor (ex.: low, medium, high, xhigh, max, default). Exemplo: specifica-br executar-tasks specs/features/minha-feature --model sonnet --effort medium';
+  '--effort é obrigatória. Informe o nível de esforço ou a variante do provedor (ex.: low, medium, high, xhigh, max, default). Exemplo: specifica-br executar-tasks specs/features/minha-feature --model sonnet --effort medium ou declare model/effort no roteamento';
 
 const BASE = { model: 'sonnet', effort: 'medium' };
 
@@ -297,6 +297,47 @@ test('--effort invalida lanca a mensagem literal, caractere a caractere (RF-011)
   );
 });
 
+test('roteamento ativo posterga apenas a obrigatoriedade de --model e --effort (RF-007)', () => {
+  const semModelo = validateOptions({ effort: 'medium' }, { roteamentoAtivo: true });
+  assert.equal(semModelo.model, '');
+  assert.equal(semModelo.effort, 'medium');
+
+  const semEsforco = validateOptions({ model: 'sonnet' }, { roteamentoAtivo: true });
+  assert.equal(semEsforco.model, 'sonnet');
+  assert.equal(semEsforco.effort, '');
+
+  const semAmbos = validateOptions({}, { roteamentoAtivo: true });
+  assert.equal(semAmbos.model, '');
+  assert.equal(semAmbos.effort, '');
+});
+
+test('roteamento ativo mantem as validacoes de valor e as demais obrigatoriedades (RF-007)', () => {
+  assert.equal(
+    mensagemDe(() =>
+      validateOptions({ ...BASE, effort: 'de#fault' }, { roteamentoAtivo: true })
+    ),
+    VALOR_INVALIDO_EFFORT('de#fault')
+  );
+  assert.throws(
+    () => validateOptions({ ...BASE, contextInjection: 'xyz' }, { roteamentoAtivo: true }),
+    /^Error: --context-injection invalido: xyz\. Use um de: prompt\|instructions$/
+  );
+  assert.throws(
+    () => validateOptions({ ...BASE, packTimeout: '-1' }, { roteamentoAtivo: true })
+  );
+});
+
+test('roteamento inativo mantem a obrigatoriedade de --model e --effort (RF-009)', () => {
+  assert.equal(
+    mensagemDe(() => validateOptions({ effort: 'medium' }, { roteamentoAtivo: false })),
+    MODELO_AUSENTE
+  );
+  assert.equal(
+    mensagemDe(() => validateOptions({ model: 'sonnet' }, { roteamentoAtivo: false })),
+    ESFORCO_AUSENTE
+  );
+});
+
 test('--max-wait acima de 12h lanca a mensagem literal de teto (RF-026, D11)', () => {
   assert.equal(mensagemDe(() => validateOptions(BASE_MAX_WAIT('24h'))), TETO_MAX_WAIT('24h'));
   assert.equal(
@@ -421,4 +462,23 @@ test('--yes normaliza para true quando informada e false quando ausente (RF-025)
   assert.equal(validateOptions({ ...BASE, yes: true }).yes, true);
   assert.equal(validateOptions(BASE).yes, false);
   assert.equal(validateOptions({ ...BASE, yes: false }).yes, false);
+});
+
+test('sem roteamento: a CLI encerra com codigo 1 exato e a mensagem vigente estendida (RF-007, RF-009)', async () => {
+  const home = await homeIsolado();
+  const env = { ...process.env, HOME: home };
+  const alvo = path.join(home, 'feature');
+
+  assert.equal(MODELO_AUSENTE.endsWith(' ou declare model/effort no roteamento'), true);
+  assert.equal(ESFORCO_AUSENTE.endsWith(' ou declare model/effort no roteamento'), true);
+
+  const semModelo = await rodarCli(['executar-tasks', alvo, '--effort', 'medium'], env);
+  assert.equal(semModelo.codigo, 1);
+  assert.ok(semModelo.stderr.includes(MODELO_AUSENTE));
+
+  const semEsforco = await rodarCli(['executar-tasks', alvo, '--model', 'sonnet'], env);
+  assert.equal(semEsforco.codigo, 1);
+  assert.ok(semEsforco.stderr.includes(ESFORCO_AUSENTE));
+
+  await fs.remove(home);
 });

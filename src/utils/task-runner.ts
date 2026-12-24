@@ -19,6 +19,7 @@ import type { StatusKind } from './terminal/index.js';
 import type { LayoutRenderer } from './layouts/types.js';
 import type { AccountingService } from './accounting.js';
 import type { ContextPackContexto } from './context-pack-service.js';
+import type { PlanoResolvido } from '../types/roteamento.js';
 import type { EntradaDeEspera, ResultadoDeEspera } from './espera-limite.js';
 import { STATUS_DONE_PATTERN } from './task-discovery-patterns.js';
 import { getExecutavel } from './tool-adapters/tool-registry.js';
@@ -286,6 +287,9 @@ export interface TaskRunnerDeps {
   totalTasks: number;
   /** Arquivo de apoio do OpenCode a remover no encerramento; `null` nas demais ferramentas. */
   executorConfig: RunnerExecutorConfig | null;
+  plano?: PlanoResolvido | null;
+  adapters?: ReadonlyMap<ExecutorToolSlug, RunnerToolAdapter>;
+  opcoesPorFerramenta?: ReadonlyMap<ExecutorToolSlug, ExecutarTasksOptions>;
 }
 
 interface Evidencia {
@@ -332,10 +336,12 @@ export class TaskRunner {
   private packPath: string | null;
   /** Conteudo do destilado na forma `prompt`; `null` nas demais formas. */
   private packConteudo: string | null = null;
-  /** Motivo nominal da falha de `preparar()`; `null` quando a preparacao passou. */
-  private falhaDePreparacao: string | null = null;
+  /** Motivo nominal da falha de `preparar()`, por ferramenta; vazio quando passou. */
+  private readonly falhaDePreparacao = new Map<ExecutorToolSlug, string>();
   /** `false` enquanto a construcao corrente ainda nao foi entregue a ferramenta. */
   private packEntregue = false;
+  /** Forma de entrega vigente do destilado (`caminho`, `prompt` ou `instructions`). */
+  private formaEntregue: string | null = null;
   /** Cancelamento do filho da task corrente (RF-024, caso extremo 24). */
   private readonly cancelamento = new AbortController();
   /** Marco do inicio do lote, para `Tempo total` do resumo e do `run_end` (RF-010). */
@@ -358,6 +364,7 @@ export class TaskRunner {
     this.packPath = caminho;
     this.packConteudo = null;
     this.packEntregue = false;
+    this.formaEntregue = null;
   }
 
   /**
@@ -374,7 +381,7 @@ export class TaskRunner {
 
   /**
    * Entrega o destilado a ferramenta na forma escolhida (CT-030, passo 11 da
-   * secao 5.1). Roda no maximo uma vez por construcao:
+   * secao 5.1). Roda no maximo uma vez por construcao e por forma efetiva:
    *
    * - ClaudeCode: o caminho basta, e ele ja viaja em `contextoExecucaoPath`;
    * - OpenCode/`instructions`: o arquivo de apoio recebe o caminho absoluto;
@@ -383,14 +390,17 @@ export class TaskRunner {
    * Falha de leitura ou de reescrita degrada para lote sem destilado, com
    * aviso, e nunca aborta.
    */
-  private async entregarDestilado(): Promise<void> {
+  private async entregarDestilado(
+    adapter: RunnerToolAdapter,
+    opcoes: ExecutarTasksOptions
+  ): Promise<void> {
     if (this.packEntregue) {
       return;
     }
     this.packEntregue = true;
     this.packConteudo = null;
 
-    const { adapter, opcoes, executorConfig } = this.deps;
+    const { executorConfig } = this.deps;
 
     if (!adapter.capacidades.formaDeInjecaoSelecionavel) {
       return;
@@ -444,16 +454,24 @@ export class TaskRunner {
   public async run(tasks: TaskInfo[]): Promise<RunEndMotivo> {
     const total = tasks.length;
 
-    // Passo 2 da secao 5.1 (CT-055): preparacao unica por lote, antes da
-    // primeira task e antes de qualquer impressao de dry-run. Adapters sem o
-    // metodo (ClaudeCode) seguem no-op. Falha apos preflight aprovado degrada
-    // com aviso nominal e falha cada task, sem abortar o lote.
-    this.falhaDePreparacao = null;
-    try {
-      await this.deps.adapter.preparar?.();
-    } catch (erro) {
-      this.falhaDePreparacao = erro instanceof Error ? erro.message : String(erro);
-      this.deps.layout.message('aviso', this.falhaDePreparacao);
+    // Passo 2 da secao 5.1 (CT-055 estendido para K adapters): preparacao unica
+    // por adapter distinto do lote, na ordem de primeira ocorrencia, antes da
+    // primeira task dele e antes de qualquer impressao de dry-run. Adapters sem
+    // o metodo (ClaudeCode) seguem no-op. Falha apos preflight aprovado degrada
+    // com aviso nominal e falha cada task DAQUELA ferramenta, sem abortar o lote.
+    this.falhaDePreparacao.clear();
+    const ferramentasDoLote = new Set<ExecutorToolSlug>();
+    for (const task of tasks) {
+      ferramentasDoLote.add(this.ferramentaDaTask(task));
+    }
+    for (const ferramenta of ferramentasDoLote) {
+      try {
+        await (this.deps.adapters?.get(ferramenta) ?? this.deps.adapter).preparar?.();
+      } catch (erro) {
+        const motivo = erro instanceof Error ? erro.message : String(erro);
+        this.falhaDePreparacao.set(ferramenta, motivo);
+        this.deps.layout.message('aviso', motivo);
+      }
     }
 
     for (let i = 0; i < tasks.length; i += 1) {
@@ -551,10 +569,11 @@ export class TaskRunner {
    * fato ultrapassado, deixando intacta a execucao que nao o atinge.
    */
   private async travaDeCusto(task: TaskInfo): Promise<RunEndMotivo | null> {
+    const opcoesDaTask = this.opcoesEfetivas(task);
     if (
-      this.deps.opcoes.maxBudgetUsd <= 0 ||
-      !this.deps.adapter.capacidades.relatoDeCustoEmUSD ||
-      this.deps.accounting.total.custoAcumuladoUsd < this.deps.opcoes.maxBudgetUsd
+      opcoesDaTask.maxBudgetUsd <= 0 ||
+      !this.adapterDaTask(task).capacidades.relatoDeCustoEmUSD ||
+      this.deps.accounting.total.custoAcumuladoUsd < opcoesDaTask.maxBudgetUsd
     ) {
       return null;
     }
@@ -564,9 +583,9 @@ export class TaskRunner {
       tipo: 'custo',
       proxima_task: task.arquivo,
       tokens_gastos_acumulado: this.deps.accounting.total.tokensGastosAcumulado,
-      window_budget_tokens: this.deps.windowBudgetTokens,
       custo_acumulado_usd: this.deps.accounting.total.custoAcumuladoUsd,
-      max_budget_usd: this.deps.opcoes.maxBudgetUsd,
+      max_budget_usd: opcoesDaTask.maxBudgetUsd,
+      window_budget_tokens: this.deps.windowBudgetTokens,
     });
     this.deps.layout.message(
       'aviso',
@@ -636,6 +655,30 @@ export class TaskRunner {
     }
   }
 
+  private ferramentaDaTask(task: TaskInfo): ExecutorToolSlug {
+    return this.deps.plano?.porTask.get(task.numero)?.tool ?? this.deps.ferramenta;
+  }
+
+  private adapterDaTask(task: TaskInfo): RunnerToolAdapter {
+    return this.deps.adapters?.get(this.ferramentaDaTask(task)) ?? this.deps.adapter;
+  }
+
+  private formaDeEntrega(adapter: RunnerToolAdapter, opcoes: ExecutarTasksOptions): string {
+    return adapter.capacidades.formaDeInjecaoSelecionavel ? opcoes.contextInjection : 'caminho';
+  }
+
+  private opcoesEfetivas(task: TaskInfo): ExecutarTasksOptions {
+    const base =
+      this.deps.opcoesPorFerramenta?.get(this.ferramentaDaTask(task)) ?? this.deps.opcoes;
+    const efetivas: ExecutarTasksOptions = { ...base };
+    const roteada = this.deps.plano?.porTask.get(task.numero);
+    if (roteada) {
+      efetivas.model = roteada.model;
+      efetivas.effort = roteada.effort;
+    }
+    return efetivas;
+  }
+
   /**
    * Uma unica tentativa de execucao. Devolve `barrada` quando, e somente quando,
    * a execucao FALHOU e o texto dos dois fluxos anuncia limite de uso (CT-044).
@@ -646,13 +689,23 @@ export class TaskRunner {
     total: number,
     tentativa: number
   ): Promise<DesfechoDaTentativa> {
-    const { adapter, opcoes } = this.deps;
-    await this.entregarDestilado();
+    const opcoes = this.deps.opcoes;
+    const ferramenta = this.ferramentaDaTask(task);
+    const adapter = this.adapterDaTask(task);
+    const opcoesDaTask = this.opcoesEfetivas(task);
+    // A forma efetiva muda com a ferramenta da task (RF-006): a entrega anterior
+    // de outra forma deixa de valer e o destilado e reentregue na forma corrente.
+    const formaCorrente = this.formaDeEntrega(adapter, opcoesDaTask);
+    if (formaCorrente !== this.formaEntregue) {
+      this.packEntregue = false;
+    }
+    await this.entregarDestilado(adapter, opcoesDaTask);
+    this.formaEntregue = formaCorrente;
     // A evidencia acompanha o que de fato foi entregue: na forma `prompt` o que
     // viaja e o conteudo, e um caminho conhecido cujo conteudo nao pode ser lido
     // nao e contexto nenhum.
     const usouCtx =
-      adapter.capacidades.formaDeInjecaoSelecionavel && opcoes.contextInjection === 'prompt'
+      adapter.capacidades.formaDeInjecaoSelecionavel && opcoesDaTask.contextInjection === 'prompt'
         ? this.packConteudo !== null
         : this.packPath !== null;
     const antes = this.deps.accounting.total.tokensGastosAcumulado;
@@ -666,9 +719,9 @@ export class TaskRunner {
       event: 'start',
       ts: '',
       task: task.arquivo,
-      tool: this.deps.ferramenta,
-      model: opcoes.model,
-      effort: opcoes.effort,
+      tool: ferramenta,
+      model: opcoesDaTask.model,
+      effort: opcoesDaTask.effort,
       usou_contexto_execucao: usouCtx,
       tokens_gastos_acumulado_antes: antes,
       tokens_disponiveis_antes: disponivelAntes,
@@ -678,8 +731,8 @@ export class TaskRunner {
       numero: task.numero,
       posicao,
       total,
-      model: opcoes.model,
-      effort: opcoes.effort,
+      model: opcoesDaTask.model,
+      effort: opcoesDaTask.effort,
       usouContextoExecucao: usouCtx,
     });
 
@@ -696,27 +749,28 @@ export class TaskRunner {
     const inicio = this.deps.relogio.agora();
     const entrada: BuildTaskArgsInput = {
       taskPath: task.caminho,
-      opcoes,
+      opcoes: opcoesDaTask,
       extraDirs: this.deps.extraDirs,
       contextoExecucaoPath: this.packPath,
       contextoExecucaoConteudo: this.packConteudo,
     };
 
     let resultado: TaskResult;
-    if (this.falhaDePreparacao !== null) {
-      resultado = resultadoPreparacaoFalhada(this.falhaDePreparacao);
+    const falhaPreparacao = this.falhaDePreparacao.get(ferramenta);
+    if (falhaPreparacao !== undefined) {
+      resultado = resultadoPreparacaoFalhada(falhaPreparacao);
     } else if (opcoes.dryRun) {
-      const args = this.deps.adapter.buildTaskArgs(entrada);
+      const args = adapter.buildTaskArgs(entrada);
       this.deps.layout.message(
         'info',
-        `dry-run: ${getExecutavel(this.deps.ferramenta)} ${resumirArgs(
+        `dry-run: ${getExecutavel(ferramenta)} ${resumirArgs(
           args,
           this.packConteudo
         ).join(' ')}`
       );
       resultado = resultadoDryRun();
     } else {
-      resultado = await this.deps.adapter.runTask(
+      resultado = await adapter.runTask(
         entrada,
         this.deps.cwd,
         (chunk) => this.deps.logger.appendStderr(chunk),
@@ -794,10 +848,10 @@ export class TaskRunner {
       event: 'end',
       ts: '',
       task: task.arquivo,
-      tool: this.deps.ferramenta,
-      model_solicitado: opcoes.model,
+      tool: ferramenta,
+      model_solicitado: opcoesDaTask.model,
       modelos_reportados: resultado.modelosReportados,
-      effort: opcoes.effort,
+      effort: opcoesDaTask.effort,
       session_id: resultado.sessionId,
       subtype: resultado.subtype,
       is_error: resultado.isError,
@@ -816,7 +870,7 @@ export class TaskRunner {
       reasoning_tokens: resultado.reasoningTokens,
       contabilidade_parcial: resultado.contabilidadeParcial,
       sem_certificacao: semCertificacao,
-      ...(this.deps.ferramenta === 'codex' && !opcoes.dryRun ? { caminho_task: task.caminho } : {}),
+      ...(ferramenta === 'codex' && !opcoes.dryRun ? { caminho_task: task.caminho } : {}),
       ...(resultado.falhaCertificacao ? { falha_certificacao: resultado.falhaCertificacao } : {}),
       ...(resultado.chamadasMcp ? { chamadas_mcp: resultado.chamadasMcp } : {}),
       tokens_gastos_task: tokensDaTask,
@@ -858,7 +912,7 @@ export class TaskRunner {
     // reporta o dado nao pode produzir silencio indistinguivel de "nenhum
     // problema" (RF-010).
     if (
-      this.deps.adapter.capacidades.relatoDeNegacoesDePermissao &&
+      adapter.capacidades.relatoDeNegacoesDePermissao &&
       resultado.permissionDenials !== null &&
       resultado.permissionDenials > 0
     ) {

@@ -82,6 +82,7 @@ export const DADOS_DE_EXEMPLO: DadosDeAbertura = {
   tetoJanela: '900.000 tokens',
   tetoEspera: '6h',
   registroPath: '~/.specifica-br/logs/specifica-br/run_20260904_140500.jsonl',
+  resumoDoPlano: '2 ferramentas, 2 grupos, 7 tasks',
 };
 
 /**

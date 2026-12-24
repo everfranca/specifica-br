@@ -54,6 +54,35 @@ export function montarAdapter(entrada: MontarAdapterInput): AdapterMontado {
   };
 }
 
+/**
+ * Fabrica memoizada dos adapters do lote (RF-006): um `AdapterMontado` por slug,
+ * reutilizado por todas as montagens seguintes do mesmo lote.
+ *
+ * A memoizacao e o que preserva a instancia unica de
+ * `OpenCodeExecutorConfigService` em um plano com K ferramentas: o comando e o
+ * adapter do OpenCode consultam a MESMA montagem, e o `OPENCODE_CONFIG` de
+ * ENV-002 segue apontando para o arquivo que o proprio comando gravou.
+ *
+ * A recusa nominal de contrato (RF-019) acontece na primeira montagem de cada
+ * slug do plano, antes do inicio do lote; montagens que lancam nao sao
+ * memoizadas, e a tentativa seguinte volta a consultar o registro.
+ */
+export class FabricaDeAdapters {
+  private readonly montados = new Map<ExecutorToolSlug, AdapterMontado>();
+
+  constructor(private readonly entrada: Omit<MontarAdapterInput, 'ferramenta'>) {}
+
+  public montar(ferramenta: ExecutorToolSlug): AdapterMontado {
+    const memoizado = this.montados.get(ferramenta);
+    if (memoizado !== undefined) {
+      return memoizado;
+    }
+    const montado = montarAdapter({ ...this.entrada, ferramenta });
+    this.montados.set(ferramenta, montado);
+    return montado;
+  }
+}
+
 /** O subconjunto das opcoes efetivas de que a gravacao depende. */
 export interface ArquivoDeApoioOpcoes {
   contextInjection: ContextInjection;

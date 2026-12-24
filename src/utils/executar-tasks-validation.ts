@@ -74,10 +74,13 @@ const EXEMPLO_DE_INVOCACAO =
  * `requiredOption`, porque a mensagem padrao do Commander nao traz o exemplo
  * de invocacao exigido pelo PRD. Ausente ou vazia lanca a mensagem literal.
  */
-function modeloObrigatorio(valor: unknown): string {
+function modeloObrigatorio(valor: unknown, roteamentoAtivo = false): string {
   if (valor === undefined || String(valor).trim() === '') {
+    if (roteamentoAtivo) {
+      return '';
+    }
     throw new Error(
-      `--model é obrigatória. Informe o modelo que a ferramenta deve usar no lote. ${EXEMPLO_DE_INVOCACAO}`
+      `--model é obrigatória. Informe o modelo que a ferramenta deve usar no lote. ${EXEMPLO_DE_INVOCACAO} ou declare model/effort no roteamento`
     );
   }
   return String(valor);
@@ -91,10 +94,13 @@ function modeloObrigatorio(valor: unknown): string {
  * recusado e o que contem `#`, porque no OpenCode o esforco viaja como sufixo
  * `#variante` do `--model` e o caractere montaria um identificador invalido.
  */
-function esforcoObrigatorio(valor: unknown): EffortLevel {
+function esforcoObrigatorio(valor: unknown, roteamentoAtivo = false): EffortLevel {
   if (valor === undefined || String(valor).trim() === '') {
+    if (roteamentoAtivo) {
+      return '';
+    }
     throw new Error(
-      `--effort é obrigatória. Informe o nível de esforço ou a variante do provedor (ex.: low, medium, high, xhigh, max, default). ${EXEMPLO_DE_INVOCACAO}`
+      `--effort é obrigatória. Informe o nível de esforço ou a variante do provedor (ex.: low, medium, high, xhigh, max, default). ${EXEMPLO_DE_INVOCACAO} ou declare model/effort no roteamento`
     );
   }
   const texto = String(valor).trim();
@@ -223,9 +229,13 @@ function listaNaoVazia(valor: unknown, nome: string): string[] {
  * A existencia dos numeros de `--tasks` e verificada mais tarde, contra a lista
  * descoberta (RF-005); aqui so o conjunto de caracteres e conferido.
  */
-export function validateOptions(brutas: Record<string, unknown>): ValidatedOptions {
+export function validateOptions(
+  brutas: Record<string, unknown>,
+  contexto: { roteamentoAtivo?: boolean } = {}
+): ValidatedOptions {
   const b = brutas;
   const flag = (valor: unknown): boolean => valor === true;
+  const roteamentoAtivo = contexto.roteamentoAtivo === true;
 
   let tool: ExecutorToolSlug | '' = '';
   if (b.tool !== undefined && String(b.tool) !== '') {
@@ -246,8 +256,8 @@ export function validateOptions(brutas: Record<string, unknown>): ValidatedOptio
   if (tool === 'codex' && (allowInformado || b.permissionMode !== undefined)) {
     throw new Error('Codex não aceita --allow nem --permission-mode');
   }
-  const model = modeloObrigatorio(b.model);
-  const effort = esforcoObrigatorio(b.effort);
+  const model = modeloObrigatorio(b.model, roteamentoAtivo);
+  const effort = esforcoObrigatorio(b.effort, roteamentoAtivo);
   const maxWait = b.maxWait === undefined ? MAX_WAIT_PADRAO : String(b.maxWait);
   const maxWaitSegundos = validarMaxWait(maxWait);
   const contextInjection = enumValido(

@@ -82,8 +82,8 @@ function textoOuNulo(valor: unknown): string | null {
 /**
  * Sufixo `#variante` de `--model` (CT-031): o valor de `--effort` e anexado
  * literal, sem traducao, para qualquer nivel. Quem valida a existencia da
- * variante e o provedor, e a recusa cai na reexecucao unica sem sufixo (RF-009).
- * Com a variante desabilitada, nenhum sufixo e anexado.
+ * variante e o provedor, e a recusa cai na reexecucao unica sem sufixo por
+ * valor de esforco (RF-012). Com o valor desabilitado, nenhum sufixo e anexado.
  */
 function modeloComSufixo(modelo: string, effort: EffortLevel, varianteDesabilitada: boolean): string {
   return varianteDesabilitada ? modelo : `${modelo}#${effort}`;
@@ -141,8 +141,7 @@ export class OpenCodeAdapter implements ToolAdapter {
   public readonly modoDeExecucao: string = 'processo_privado';
 
   private readonly avisosEmitidos = new Set<string>();
-  private varianteDesabilitada = false;
-  private reexecutouPorVariante = false;
+  private readonly variantesDesabilitadas = new Set<string>();
   private modeloEmUso = '';
   private corpoDeExecucao: string | null = null;
   private arquivoDaTaskCorrente = '';
@@ -216,7 +215,7 @@ export class OpenCodeAdapter implements ToolAdapter {
       '--format',
       'json',
       '--model',
-      modeloComSufixo(opcoes.model, opcoes.effort, this.varianteDesabilitada),
+      modeloComSufixo(opcoes.model, opcoes.effort, this.variantesDesabilitadas.has(opcoes.effort)),
       '--agent',
       OPENCODE_AGENTE_EXECUTOR,
       '--auto',
@@ -240,7 +239,7 @@ export class OpenCodeAdapter implements ToolAdapter {
       '--format',
       'json',
       '--model',
-      modeloComSufixo(entrada.packModel, entrada.packEffort, this.varianteDesabilitada),
+      modeloComSufixo(entrada.packModel, entrada.packEffort, this.variantesDesabilitadas.has(entrada.packEffort)),
       '--agent',
       OPENCODE_AGENTE_EXECUTOR,
       '--auto',
@@ -561,13 +560,13 @@ export class OpenCodeAdapter implements ToolAdapter {
   }
 
   /**
-   * Verdadeiro apenas quando a tentativa reune os tres eixos de RF-009: a variante
+   * Verdadeiro apenas quando a tentativa reune os tres eixos de RF-012: a variante
    * chegou a ser enviada, a tentativa falhou **sem consumir token algum**, e o texto
    * bruto cita a variante e a recusa. A reexecucao ocorre no maximo uma vez por
-   * execucao e nunca sobre tentativa que consumiu tokens.
+   * valor de esforco e nunca sobre tentativa que consumiu tokens.
    */
-  private deveReexecutarSemVariante(resultado: TaskResult, variante: string | null): boolean {
-    if (variante === null || this.reexecutouPorVariante || this.varianteDesabilitada) {
+  private deveReexecutarSemVariante(resultado: TaskResult, effort: string): boolean {
+    if (this.variantesDesabilitadas.has(effort)) {
       return false;
     }
 
@@ -592,7 +591,7 @@ export class OpenCodeAdapter implements ToolAdapter {
 
   /**
    * Executa a task via CT-031, sem timeout. O unico retry admitido e a reexecucao
-   * unica por variante nao suportada (RF-009), que nunca aborta o lote.
+   * unica por valor de esforco recusado (RF-012), que nunca aborta o lote.
    */
   public async runTask(
     entrada: BuildTaskArgsInput,
@@ -601,7 +600,6 @@ export class OpenCodeAdapter implements ToolAdapter {
     signal?: AbortSignal
   ): Promise<TaskResult> {
     this.arquivoDaTaskCorrente = path.basename(entrada.taskPath);
-    const variante = this.varianteDesabilitada ? null : entrada.opcoes.effort;
 
     const resultado = await this.executar(
       this.buildTaskArgs(entrada),
@@ -611,12 +609,11 @@ export class OpenCodeAdapter implements ToolAdapter {
       signal
     );
 
-    if (!this.deveReexecutarSemVariante(resultado, variante)) {
+    if (!this.deveReexecutarSemVariante(resultado, entrada.opcoes.effort)) {
       return resultado;
     }
 
-    this.reexecutouPorVariante = true;
-    this.varianteDesabilitada = true;
+    this.variantesDesabilitadas.add(entrada.opcoes.effort);
     this.avisar(
       `esforco ${entrada.opcoes.effort} recusado pelo provedor - repetindo ${this.arquivoDaTaskCorrente} sem esforco`
     );
@@ -632,7 +629,7 @@ export class OpenCodeAdapter implements ToolAdapter {
 
   /**
    * Executa a construcao do Contexto de Execucao via CT-032, com a mesma agregacao
-   * de CT-031 e a mesma reexecucao unica por variante nao suportada.
+   * de CT-031 e a mesma reexecucao unica por valor de esforco recusado.
    */
   public async runPack(
     prompt: string,
@@ -643,7 +640,6 @@ export class OpenCodeAdapter implements ToolAdapter {
     timeoutMs?: number
   ): Promise<TaskResult> {
     this.arquivoDaTaskCorrente = path.basename(entrada.featureDir);
-    const variante = this.varianteDesabilitada ? null : entrada.packEffort;
 
     const resultado = await this.executar(
       this.buildContextPackArgs(prompt, entrada),
@@ -654,12 +650,11 @@ export class OpenCodeAdapter implements ToolAdapter {
       timeoutMs
     );
 
-    if (!this.deveReexecutarSemVariante(resultado, variante)) {
+    if (!this.deveReexecutarSemVariante(resultado, entrada.packEffort)) {
       return resultado;
     }
 
-    this.reexecutouPorVariante = true;
-    this.varianteDesabilitada = true;
+    this.variantesDesabilitadas.add(entrada.packEffort);
     this.avisar(
       `esforco ${entrada.packEffort} recusado pelo provedor - repetindo ${this.arquivoDaTaskCorrente} sem esforco`
     );

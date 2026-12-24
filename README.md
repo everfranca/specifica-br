@@ -188,8 +188,8 @@ O comando roda **a partir de qualquer diretório de qualquer projeto** e **não 
 | Opção | Padrão | Descrição |
 |:---|:---|:---|
 | `--tool <slug>` | registrada | Ferramenta de IA: `claudecode`, `codex`, `cursor`, `gemini-cli`, `kiro`, `opencode` (sem distinção de caixa). Atualiza o registro do projeto. Sem `--tool`, a resolução segue a ordem documentada em **Como a ferramenta é resolvida**. |
-| `--model <modelo>` | **obrigatória** | Modelo da ferramenta. Não há valor padrão: a opção precisa ser informada em toda invocação. |
-| `--effort <nível>` | **obrigatória** | Nível de esforço canônico (`low`, `medium`, `high`, `xhigh`, `max`) ou nome de variante do provedor, repassado verbatim (ex.: `default`); o valor não pode conter `#`. Não há valor padrão: a opção precisa ser informada em toda invocação. |
+| `--model <modelo>` | **obrigatória sem roteamento** | Modelo da ferramenta. Não há valor padrão: sem um `roteamento-tasks.json` que cubra o modelo de todas as tasks do lote, a opção precisa ser informada em toda invocação; com cobertura completa pelo roteamento, a flag é dispensável (ver **Roteamento por task**, abaixo). |
+| `--effort <nível>` | **obrigatória sem roteamento** | Nível de esforço canônico (`low`, `medium`, `high`, `xhigh`, `max`) ou nome de variante do provedor, repassado verbatim (ex.: `default`); o valor não pode conter `#`. Não há valor padrão: sem um `roteamento-tasks.json` que cubra o esforço de todas as tasks do lote, a opção precisa ser informada em toda invocação; com cobertura completa pelo roteamento, a flag é dispensável (ver **Roteamento por task**, abaixo). |
 | `--fallback-model <modelo>` | `''` | Modelo de fallback. |
 | `--auto-approve` | `true` para todas as ferramentas | Concede acesso total, sem prompts de permissão. No Codex, vale para o preflight, o Contexto de Execução e as tasks. `--no-auto-approve` desativa o acesso total (o preflight então exige `--permission-mode`). |
 | `--permission-mode <modo>` | `''` | `acceptEdits`, `auto`, `dontAsk`, `manual`, `bypassPermissions`. |
@@ -215,9 +215,9 @@ O comando roda **a partir de qualquer diretório de qualquer projeto** e **não 
 | `--dry-run` | `false` | Mostra o que seria executado sem invocar a CLI. Nenhuma chamada é feita — nem para as tasks, nem para construir o Contexto de Execução. Zero tokens gastos. |
 | `--yes`, `-y` | `false` | Pula a pergunta de confirmação antes de iniciar o lote (ver **Confirmação antes de gastar**, abaixo). |
 
-**Confirmação antes de gastar:** em terminal interativo, depois das verificações prévias e antes da primeira etapa que custa tokens, o comando relaciona as tasks selecionadas que estão `DONE` e farão parte do lote só para serem puladas e faz uma única pergunta: `> iniciar a execucao? 3 tasks com claudecode/sonnet/medium (Y/n)` — com o sufixo `(acesso total)` quando o modo de permissão efetivo é `bypassPermissions`. `Enter`, `y`, `yes`, `s` e `sim` seguem o fluxo; `n`, `no` e `nao` cancelam sem consumir nada, com o aviso `execucao cancelada pelo usuario` e **código de saída 0** (recusar não é erro); qualquer outra resposta repete a pergunta; `Ctrl+C` durante a pergunta encerra com 130, como no resto do lote. O comando **não pergunta** — e não lê stdin — com `CI` definida, fora de terminal interativo, com `--dry-run` nem com `--yes`; um fim de arquivo no stdin sem resposta nunca inicia o lote.
+**Confirmação antes de gastar:** em terminal interativo, depois das verificações prévias e antes da primeira etapa que custa tokens, o comando relaciona as tasks selecionadas que estão `DONE` e farão parte do lote só para serem puladas e faz uma única pergunta: `> iniciar a execucao? 3 tasks com claudecode/sonnet/medium (Y/n)` — com arquivo de roteamento em uso, o trio ferramenta/modelo/esforço cede lugar ao resumo do plano: `> iniciar a execucao? 7 tasks com 2 ferramentas (opencode, claudecode) (Y/n)` — com o sufixo `(acesso total)` quando o modo de permissão efetivo é `bypassPermissions`. `Enter`, `y`, `yes`, `s` e `sim` seguem o fluxo; `n`, `no` e `nao` cancelam sem consumir nada, com o aviso `execucao cancelada pelo usuario` e **código de saída 0** (recusar não é erro); qualquer outra resposta repete a pergunta; `Ctrl+C` durante a pergunta encerra com 130, como no resto do lote. O comando **não pergunta** — e não lê stdin — com `CI` definida, fora de terminal interativo, com `--dry-run` nem com `--yes`; um fim de arquivo no stdin sem resposta nunca inicia o lote.
 
-**Onde ficam os registros:** em `~/.specifica-br/logs/<projeto>/`, com um arquivo de eventos (`run_<ID>.jsonl`) e um de erro (`run_<ID>.stderr`) por execução. **Nada é gravado dentro do projeto.**
+**Onde ficam os registros:** em `~/.specifica-br/logs/<projeto>/`, com um arquivo de eventos (`run_<ID>.jsonl`) e um de erro (`run_<ID>.stderr`) por execução. **Nada é gravado dentro do projeto.** O evento de início do lote carrega a ferramenta, o modelo, o esforço e a seleção vigentes; quando um plano de roteamento é aplicado, ele ganha o campo `roteamento` com o plano resolvido — o trio efetivo de cada task do lote e os campos vencidos por flag (ver **Roteamento por task**, abaixo) —, e os eventos por task gravam a ferramenta, o modelo e o esforço com que cada task executou de fato.
 
 **Identificação do projeto** (chaveia o registro da ferramenta e o diretório de logs), nesta ordem: (1) nome do repositório remoto `origin` do git; (2) nome do diretório raiz do repositório git; (3) nome do diretório de trabalho atual. O nome é sanitizado para `[A-Za-z0-9._-]` e truncado em 64 caracteres. Dois projetos de mesmo nome compartilham o diretório de registros.
 
@@ -232,15 +232,95 @@ O comando roda **a partir de qualquer diretório de qualquer projeto** e **não 
 
 **Estilo do cabeçalho** (preferência por máquina, escolhida em `specifica-br config`): o cabeçalho de abertura do lote é apresentado em uma de três formas — `painel`, um quadro emoldurado; `regua`, blocos separados por uma régua horizontal; e `compacto`, uma linha condensada. O padrão é `painel`. A escolha é independente do layout e vale para todos os projetos da máquina. Não há opção de linha de comando para trocar o estilo numa execução isolada.
 
-**Dependências externas obrigatórias:** exclusivamente a CLI da ferramenta de IA no PATH. Nenhum comando do specifica-br precisa estar instalado: o prompt de cada task é o **corpo de execução empacotado** (ver abaixo). **Nenhum utilitário de shell** — interpretador de comandos, processador de JSON, calculadora ou formatador de colunas — é exigido, em nenhum sistema operacional.
+**Dependências externas obrigatórias:** exclusivamente a CLI da ferramenta de IA no PATH — com roteamento misturando ferramentas, a CLI de cada ferramenta distinta do plano. O preflight verifica cada ferramenta distinta antes da primeira task, no máximo duas invocações de CLI por ferramenta (`--version` e `mcp list`), sem gasto de tokens. Nenhum comando do specifica-br precisa estar instalado: o prompt de cada task é o **corpo de execução empacotado** (ver abaixo). **Nenhum utilitário de shell** — interpretador de comandos, processador de JSON, calculadora ou formatador de colunas — é exigido, em nenhum sistema operacional.
 
 **Corpo de execução empacotado:** cada task é invocada com o corpo do `SKILL.md` da skill `executar-task` publicado no próprio pacote — o frontmatter é removido em runtime — seguido do caminho da task. É o mesmo protocolo da skill usada no fluxo interativo, lido do pacote em vez de um artefato instalado: o lote roda em qualquer máquina com o pacote e a CLI da ferramenta no PATH. No ClaudeCode a task executa como `claude -p "<corpo de execução> <caminho da task>"`; no OpenCode, como `opencode run` (ver **Contrato de execução com OpenCode série 2.0** abaixo); no Codex, pelo protocolo app-server da CLI.
 
 **Ferramentas com contrato de execução validado:** **ClaudeCode**, **OpenCode** e **Codex**. `cursor`, `gemini-cli` e `kiro` são reconhecidas e **recusadas com mensagem explícita** até que seus contratos sejam preenchidos em versões futuras.
 
-**Como a ferramenta é resolvida**, nesta ordem: (1) `--tool`; (2) ferramenta registrada para o projeto em `~/.specifica-br/config.json` (gravada pelo próprio `executar-tasks`, consultável e alterável em `specifica-br config`); (3) escolha interativa, apenas em terminal interativo. Fora de terminal interativo, sem registro e sem `--tool`, o lote encerra antes de qualquer gasto de tokens com erro nominal sugerindo `--tool` ou `specifica-br config ferramenta <slug>`. A ferramenta resolvida é sempre gravada como a registrada do projeto. Não há detecção automática pelos diretórios do projeto.
+**Como a ferramenta é resolvida**, nesta ordem: (1) `--tool`; (2) ferramenta declarada em `padrao.tool` do `roteamento-tasks.json`, quando o arquivo existe (ver **Roteamento por task**, abaixo); (3) ferramenta registrada para o projeto em `~/.specifica-br/config.json` (gravada pelo próprio `executar-tasks`, consultável e alterável em `specifica-br config`); (4) escolha interativa, apenas em terminal interativo. Fora de terminal interativo, sem registro e sem `--tool`, o lote encerra antes de qualquer gasto de tokens com erro nominal sugerindo `--tool` ou `specifica-br config ferramenta <slug>`. A ferramenta resolvida é sempre gravada como a registrada do projeto. Não há detecção automática pelos diretórios do projeto. Com roteamento declarando ferramenta por grupo ou por task, o lote pode misturar ferramentas distintas por task — ver **Roteamento por task**.
 
 **Toda a saída nomeia a ferramenta efetivamente resolvida** — cabeçalho, avisos, erros, resumo e registros —, incluindo a versão da CLI dessa ferramenta. Nenhum texto fixo referente a uma ferramenta aparece quando outra está em uso.
+
+**Roteamento por task (`roteamento-tasks.json`):** o diretório da feature pode conter um arquivo `roteamento-tasks.json` que declara ferramenta, modelo e esforço por task — o `executar-tasks` lê o arquivo, valida o plano e o aplica ao lote. O formato é JSONC: comentários de linha e de bloco e vírgula final são aceitos. Arquivo ausente, objeto vazio ou contendo apenas comentários deixam o mecanismo desativado — a execução é idêntica à execução sem arquivo, sem mensagem adicional, sem campo novo no registro e sem relaxamento de validação. Arquivo presente com ao menos uma declaração, em qualquer nível, ativa a leitura, a validação e a resolução do plano.
+
+O arquivo declara três níveis, e cada campo é independente — declaração parcial é válida e compõe com os níveis mais largos:
+
+| Nível | O que declara | Campos |
+|:---|:---|:---|
+| `padrao` | configuração da feature inteira | `tool`, `model`, `effort` e `tasks` (seleção do lote) |
+| `grupos` | envelopes de configuração, cada um com `nome` e `tasks` (ex.: `1-4`, `1-3,7`) | `tool`, `model`, `effort` |
+| `tasks` | declarações individuais, cada uma com `numero` | `tool`, `model`, `effort` |
+
+A composição é **campo a campo, nunca por bloco**: uma task que declara apenas `effort` herda ferramenta e modelo do grupo ou do `padrao`. Para cada campo (ferramenta, modelo, esforço), o valor efetivo de uma task é o primeiro encontrado nesta ordem: flag explícita da invocação vence o arquivo; dentro do arquivo, declaração da task vence a do grupo, que vence a do `padrao`. A seleção do lote segue a mesma precedência: `--tasks` informada vence `padrao.tasks`; sem `padrao.tasks` e sem flag, o lote é o de sempre, com todas as tasks pendentes. `padrao.tasks` é o único nível do arquivo que restringe o lote — grupos e tasks individuais são envelopes de configuração, nunca seleção. Task fora da seleção final: o roteamento dela simplesmente não se aplica. Grupos nunca reordenam: a ordem de execução permanece a numérica crescente das tasks descobertas, inclusive entre grupos. A ferramenta declarada em qualquer nível é normalizada ignorando a caixa, como a flag `--tool`.
+
+Exemplo canônico, com grupos `backend` e `testes` e uma declaração individual:
+
+```json
+{
+  "padrao": {
+    "tool": "opencode",
+    "model": "glm-5.3",
+    "effort": "high"
+  },
+  "grupos": [
+    {
+      "nome": "backend",
+      "tasks": "1-4",
+      "model": "glm-5.3",
+      "effort": "xhigh"
+    },
+    {
+      "nome": "testes",
+      "tasks": "5-6",
+      "tool": "claudecode",
+      "model": "claude-sonnet-4-5",
+      "effort": "medium"
+    }
+  ],
+  "tasks": [
+    { "numero": 7, "effort": "low" }
+  ]
+}
+```
+
+Resolução do exemplo canônico (composição campo a campo):
+
+| Task | Ferramenta | Modelo | Esforço | Fonte da resolução |
+|:---|:---|:---|:---|:---|
+| 1 a 4 | opencode | glm-5.3 | xhigh | grupo `backend`: ferramenta e modelo herdados do `padrao`, esforço do grupo |
+| 5 e 6 | claudecode | claude-sonnet-4-5 | medium | grupo `testes`: os três campos do grupo |
+| 7 | opencode | glm-5.3 | low | task individual: apenas esforço declarado; ferramenta e modelo do `padrao` |
+
+Com cobertura completa de modelo e esforço pelo roteamento, como no exemplo acima, **as flags `--model` e `--effort` são dispensáveis** — cada task executa com o par resolvido para ela, inclusive quando modelo e esforço vêm de níveis distintos, e o par efetivo é exibido no dry-run e gravado por task no registro de execução. O Contexto de Execução (destilado) continua construído uma vez, antes do loop, com o par modelo/esforço do nível mais largo — flag explícita ou `padrao` —, porque o roteamento por task não alcança o destilado. Sem arquivo, ou sem cobertura completa de ambos os campos, as duas flags continuam obrigatórias e a mensagem de obrigatoriedade vigente passa a citar a alternativa, com o sufixo `ou declare model/effort no roteamento`.
+
+**Lote misto (ferramentas distintas no mesmo lote):** o plano pode declarar ferramentas distintas por grupo e por task, e tasks consecutivas executam com ferramentas distintas dentro do mesmo lote, na ordem numérica. Antes da primeira task, cada ferramenta distinta do plano recebe no preflight verificação de ambiente própria — executável presente, versão, configurações e permissões — e ajuste por capacidades próprio, com avisos nominais emitidos por ferramenta. O arquivo de apoio de execução do OpenCode é gravado quando o plano contém o OpenCode, mesmo que as tasks dele venham depois de tasks de outra ferramenta. Quando o plano mistura ferramentas que reportam tokens com ferramentas que não reportam, a contabilidade do lote é sinalizada como parcial, pelo mecanismo existente.
+
+**Auditoria do plano resolvido em quatro pontos**, todos antes do primeiro gasto: (1) `--dry-run` exibe, na ordem numérica, uma linha por task do lote — `roteamento: task-<n> <tool> <model> <effort>` com o trio efetivo resolvido —, seguida de uma linha por campo vencido por flag explícita, `[ INFO] flag --<campo> sobrepoe o arquivo de roteamento para o campo <campo>` (com `<campo>` em `tool`, `model`, `effort` ou `tasks`), e das linhas vigentes `dry-run: <executavel> <args resumidos>` por task; (2) o cabeçalho de abertura exibe o resumo do plano — `<K> ferramentas, <G> grupos, <N> tasks`, como em `2 ferramentas, 2 grupos, 7 tasks` (o número `1` mantém o plural; grupos cuja seleção não intersecta o lote saem da contagem) — nas três formas de cabeçalho; (3) o evento de início do lote no registro grava o campo `roteamento` com o plano resolvido — o trio efetivo por task e os campos vencidos por flag —, preservando os campos existentes de ferramenta, modelo e esforço com os valores do nível mais largo (flag explícita ou `padrao`); (4) a confirmação de execução resume o plano no lugar do trio único (ver **Confirmação antes de gastar**).
+
+**Ferramentas no roteamento:** apenas ferramentas com contrato de execução validado nesta versão — ClaudeCode, OpenCode e Codex. Ferramenta declarada em qualquer nível sem contrato validado (ex.: `cursor`) aborta a validação do plano com a mensagem vigente de recusa; ferramenta desconhecida, com a mensagem vigente de valor inválido. O **Codex é ferramenta de lote exclusivo**: declarar `codex` como ferramenta de grupo ou de task, ou invocar com `--tool codex` um arquivo que roteia ferramenta por grupo ou task, é recusado nominalmente na validação do plano — declarar `codex` em `padrao.tool` vale como ferramenta do lote inteiro, desde que nenhum grupo ou task declare ferramenta, e o Codex segue válido como ferramenta do lote inteiro, com o fluxo especial que tem hoje.
+
+**Erros de modelo em tempo de execução:** a validação do plano é estrutural e não verifica existência de modelo ou de variante — quem valida é o provedor da ferramenta, em tempo de execução, por task. Modelo ou variante recusada pelo provedor segue o tratamento vigente: repetição única da task sem o sufixo de esforço, com aviso nominal, por valor de esforço recusado (ver **Contrato de execução com OpenCode série 2.0**); recusa persistente registra a task como falha com o motivo do provedor e o lote prossegue para a próxima, salvo `--stop-on-failure`. Nenhum aborto do lote por erro de provedor.
+
+**Validação do plano antes de qualquer gasto:** o arquivo é lido e o plano resolvido imediatamente após a descoberta das tasks, antes do evento de início do lote, do arquivo de apoio, do preflight e de qualquer invocação que consuma tokens. A validação é estrutural, com whitelist estrita de campos por nível, e aborta o comando com **código de saída 1 e zero tokens gastos** quando: o arquivo tem erro de sintaxe; um campo é malformado ou desconhecido; uma seleção usa gramática inválida ou aponta task inexistente; a ferramenta declarada é inválida, sem contrato validado ou é o Codex em roteamento de grupo/task; grupos se sobrepõem (uma task declarada em dois grupos); ou o par modelo/esforço não fica resolvido para todas as tasks do lote. Mensagens nominais:
+
+| Situação | Mensagem |
+|:---|:---|
+| Sintaxe JSONC inválida | `erro de sintaxe em roteamento-tasks.json: <mensagem do parser com a posição>` |
+| Campo fora da whitelist do nível | `campo '<nome>' invalido em <nivel>: campo fora da lista nominal` |
+| Tipo errado | `campo '<nome>' invalido em <nivel>: tipo invalido - esperado <tipo>` |
+| Valor vazio em string obrigatória | `campo '<nome>' invalido em <nivel>: valor vazio` |
+| Grupo sem `nome` ou sem `tasks`; task sem `numero` | `campo '<nome>' invalido em <nivel>: obrigatorio` |
+| `effort` contendo `#` | `campo 'effort' invalido em <nivel>: valor nao pode conter '#'` |
+| Nome de grupo duplicado | `campo 'nome' invalido em grupos: nome duplicado '<nome>'` |
+| `numero` duplicado nas tasks individuais | `campo 'numero' invalido em tasks: task <n> declarada duas vezes` |
+| Seleção com gramática inválida | `selecao invalida`, `intervalo invertido`, `trecho invalido`, `selecao vazia` |
+| Seleção apontando task inexistente | `task <n> nao existe nesta feature (disponiveis: X-Y)` |
+| Ferramenta inválida (não reconhecida) | `ferramenta <valor> invalida. Use um de: <lista>` |
+| Ferramenta sem contrato de execução validado | `contrato de execucao de <nome> ainda nao validado nesta versao. Disponiveis: <lista>` |
+| Grupos sobrepostos (task em dois grupos) | `task <n> declarada nos grupos '<a>' e '<b>'` |
+| Codex em roteamento de grupo/task, ou `--tool codex` com roteamento de ferramenta | `codex vale apenas para o lote inteiro: remova a tool de grupo/task do roteamento ou nao use --tool codex` |
+| Par model/effort sem cobertura para todo o lote | mensagem vigente de obrigatoriedade, estendida com o sufixo `ou declare model/effort no roteamento` |
 
 **Capacidades por ferramenta:**
 
@@ -264,7 +344,7 @@ O comando roda **a partir de qualquer diretório de qualquer projeto** e **não 
 
 **Permissão durante o lote com OpenCode:** o lote opera com **permissão total**, sobrepondo deliberadamente as regras de permissão configuradas no projeto, inclusive negações explícitas. Sem isso, um projeto que negue a edição de arquivos faria todas as tasks falharem em escrever código. A sobreposição é **relatada nas verificações prévias**, nunca aplicada em silêncio, e vale apenas enquanto o lote executa: **nenhum arquivo é escrito dentro do projeto**, porque a permissão é entregue por um arquivo de apoio mantido em `~/.specifica-br/opencode/` e removido ao final. A razão técnica: na série 2.0 as regras de permissão formam uma lista ordenada em que a última regra que casa vence, e as regras do agente de execução são concatenadas depois das globais, de modo que o agente de permissão total vence qualquer negação do projeto sem nada escrever nele. Regras adicionais informadas por `--allow` são traduzidas para o OpenCode quando têm equivalente, sempre como liberação e nunca como negação; a forma sem equivalente, como as regras de MCP, é recusada com aviso. Nomes de ação vigentes na tradução (caixa ignorada): `shell`, `edit`, `subagent`, `read`, `glob`, `grep`, `webfetch`, `websearch` e `skill`; equivalências da série anterior: `bash` vira `shell`, `task` vira `subagent`, `write` e `patch` viram `edit`, inclusive na forma `Ferramenta(padrao)`, com o padrão repassado sem alteração. Sobre `--permission-mode`: `bypassPermissions` é o comportamento padrão do lote e `acceptEdits` é tratado como permissão total sem aviso, porque em lote não há quem responda a uma pergunta. Desativar o acesso total com `--no-auto-approve` sem informar `--permission-mode` é ERRO no preflight.
 
-**Contrato de execução com OpenCode série 2.0:** cada task executa `opencode run --standalone --format json --model <modelo[#variante]> --agent specifica-executor --auto "<mensagem>"`, em que a mensagem é o corpo de execução empacotado — o `SKILL.md` da skill `executar-task` publicado no pacote, sem o frontmatter — seguido do caminho da task e, na forma de injeção `prompt`, do destilado do Contexto de Execução. O nível de `--effort` viaja como sufixo `#variante` no `--model`, de forma literal e para qualquer valor: `low` vira `#low`, `medium` vira `#medium`, `xhigh` vira `#xhigh`, e qualquer outro valor (ex.: `default`) também é repassado como veio; nenhum parâmetro separado de variante é emitido. Quem valida a existência da variante é o provedor. Variante recusada pelo provedor repete a task uma única vez sem o sufixo, com aviso nominal, e o lote prossegue sem sufixo.
+**Contrato de execução com OpenCode série 2.0:** cada task executa `opencode run --standalone --format json --model <modelo[#variante]> --agent specifica-executor --auto "<mensagem>"`, em que a mensagem é o corpo de execução empacotado — o `SKILL.md` da skill `executar-task` publicado no pacote, sem o frontmatter — seguido do caminho da task e, na forma de injeção `prompt`, do destilado do Contexto de Execução. O nível de `--effort` viaja como sufixo `#variante` no `--model`, de forma literal e para qualquer valor: `low` vira `#low`, `medium` vira `#medium`, `xhigh` vira `#xhigh`, e qualquer outro valor (ex.: `default`) também é repassado como veio; nenhum parâmetro separado de variante é emitido. Quem valida a existência da variante é o provedor. Variante recusada pelo provedor repete a task uma única vez sem o sufixo, com aviso nominal — e a repetição é **por valor de esforço recusado**: cada valor distinto recusado ganha sua reexecução única e o sufixo deixa de ser emitido apenas para os valores já recusados, de modo que, com roteamento variando o esforço por task, valores diferentes são tentados e recusados de forma independente. Sem arquivo de roteamento o lote tem um único valor de esforço e o comportamento é o de sempre: uma reexecução e sufixo desabilitado para o restante.
 
 **Processo privado por task e sobrecusto:** o `--standalone` sobe um servidor privado por execução, isolado do serviço compartilhado do usuário: o lote não lê nem depende do estado dele, e um lote em paralelo com uma sessão interativa aberta termina sem interferência em nenhum dos dois lados. O sobrecusto esperado é de cerca de 2,2 s por task (teto de 5 s). O modo fica gravado no registro de execução (`modo_de_execucao`); a saída visível não ganha linha adicional por causa dele.
 
@@ -690,7 +770,7 @@ seu-projeto/
 ## Opções por Comando
 
 - `init --local`: Instala as skills no projeto atual em vez do diretório global
-- `executar-tasks`: `--tool`, `--model` (**obrigatória**), `--effort` (**obrigatória**), `--fallback-model`, `--auto-approve` (`true`), `--no-auto-approve`, `--permission-mode`, `--no-skill-dirs`, `--max-budget-usd` (`0`), `--window-budget-tokens` (`0`), `--stop-on-failure`, `--sleep` (`0`), `--no-cache-tuning`, `--no-context-pack`, `--context-injection` (`prompt`), `--max-wait` (`6h`), `--no-wait-on-limit` (espera ligada), `--pack-max-tokens` (`0`), `--pack-timeout` (`900`), `--tasks`, `--allow`, `--preflight`, `--skip-preflight`, `--require-cmd`, `--mcp-timeout` (`15`), `--no-mcp-check`, `--dry-run`, `--yes`/`-y` (`false`) — ver a tabela completa em **Comandos Básicos**
+- `executar-tasks`: `--tool`, `--model` (**obrigatória sem roteamento**), `--effort` (**obrigatória sem roteamento**), `--fallback-model`, `--auto-approve` (`true`), `--no-auto-approve`, `--permission-mode`, `--no-skill-dirs`, `--max-budget-usd` (`0`), `--window-budget-tokens` (`0`), `--stop-on-failure`, `--sleep` (`0`), `--no-cache-tuning`, `--no-context-pack`, `--context-injection` (`prompt`), `--max-wait` (`6h`), `--no-wait-on-limit` (espera ligada), `--pack-max-tokens` (`0`), `--pack-timeout` (`900`), `--tasks`, `--allow`, `--preflight`, `--skip-preflight`, `--require-cmd`, `--mcp-timeout` (`15`), `--no-mcp-check`, `--dry-run`, `--yes`/`-y` (`false`) — ver a tabela completa em **Comandos Básicos**
 - `config [chave] [valor]`: sem argumentos exibe a configuração e abre o carrossel interativo — layout, estilo de cabeçalho e ferramenta do projeto, um cartão por vez com pré-visualização; `config layout <nome>`, `config cabecalho <estilo>` e `config ferramenta <slug>` gravam sem interação
 
 ## Desenvolvimento

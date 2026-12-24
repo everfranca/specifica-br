@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'fs-extra';
 import os from 'node:os';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import { RunLoggerService, buildRunId } from '../dist/utils/run-logger.js';
 
@@ -371,4 +373,121 @@ test('run_end aceita cancelado_na_confirmacao com contadores zerados (RF-025)', 
   assert.strictEqual(linha.motivo, 'cancelado_na_confirmacao');
   assert.strictEqual(linha.tasks_executadas, 0);
   assert.strictEqual(linha.custo_total_usd, '0.000000');
+});
+
+// ---------------------------------------------------------------------------
+// task-1 (roteamento-execucao-por-task) — congelamento do run_start vigente:
+// campos, ordem e ausencia do campo roteamento (CT-057)
+// ---------------------------------------------------------------------------
+
+const RUN_START_CHAVES = [
+  'event',
+  'ts',
+  'feature',
+  'tool',
+  'cli_version',
+  'model',
+  'effort',
+  'fallback_model',
+  'total_tasks',
+  'total_tasks_feature',
+  'task_selection',
+  'tasks_selecionadas',
+  'window_budget_tokens',
+  'max_budget_usd',
+  'auto_approve',
+  'permission_mode',
+  'extra_dirs',
+  'cache_tuning',
+  'context_pack',
+  'pack_model',
+  'pack_effort',
+  'pack_max_tokens',
+  'dry_run',
+  'layout',
+  'capacidades_ausentes',
+  'context_injection',
+  'cli_version_abaixo_do_piso',
+  'max_wait_segundos',
+  'wait_on_limit',
+  'cabecalho',
+  'modo_de_execucao',
+];
+
+const RUN_START_EVENTO: Record<string, unknown> = {
+  event: 'run_start',
+  ts: '2026-01-05T03:07:09.000Z',
+  feature: 'specs/features/minha-feature',
+  tool: 'opencode',
+  cli_version: '2.0.29',
+  model: 'zai/glm-4.6',
+  effort: 'high',
+  fallback_model: '',
+  total_tasks: 2,
+  total_tasks_feature: 7,
+  task_selection: '1-2',
+  tasks_selecionadas: [1, 2],
+  window_budget_tokens: 0,
+  max_budget_usd: 0,
+  auto_approve: true,
+  permission_mode: 'bypassPermissions',
+  extra_dirs: [],
+  cache_tuning: true,
+  context_pack: true,
+  pack_model: 'zai/glm-4.6',
+  pack_effort: 'high',
+  pack_max_tokens: 8000,
+  dry_run: false,
+  layout: 'coluna',
+  capacidades_ausentes: [],
+  context_injection: 'prompt',
+  cli_version_abaixo_do_piso: false,
+  max_wait_segundos: 21600,
+  wait_on_limit: true,
+  cabecalho: 'painel',
+  modo_de_execucao: 'processo_privado',
+};
+
+test('run_start grava a linha JSON com os campos e a ordem vigentes, byte a byte (CT-057)', async () => {
+  const logsDir = path.join(dir, 'logs', 'p');
+  const logger = new RunLoggerService();
+  await logger.open(logsDir, 'RID');
+  await logger.logEvent(RUN_START_EVENTO as never);
+  await logger.close();
+
+  const linha = (await fs.readFile(path.join(logsDir, 'run_RID.jsonl'), 'utf-8')).trimEnd();
+  assert.strictEqual(linha, JSON.stringify(RUN_START_EVENTO));
+  assert.deepStrictEqual(Object.keys(JSON.parse(linha)), RUN_START_CHAVES);
+  assert.strictEqual(linha.includes('roteamento'), false);
+});
+
+test('run_start sem modo_de_execucao congela as chaves do adapter que nao declara modo (CT-057, CT-054)', async () => {
+  const semModo: Record<string, unknown> = { ...RUN_START_EVENTO };
+  delete semModo.modo_de_execucao;
+
+  const logsDir = path.join(dir, 'logs', 'p');
+  const logger = new RunLoggerService();
+  await logger.open(logsDir, 'RID');
+  await logger.logEvent(semModo as never);
+  await logger.close();
+
+  const linha = (await fs.readFile(path.join(logsDir, 'run_RID.jsonl'), 'utf-8')).trimEnd();
+  assert.deepStrictEqual(Object.keys(JSON.parse(linha)), RUN_START_CHAVES.slice(0, -1));
+  assert.strictEqual('modo_de_execucao' in JSON.parse(linha), false);
+});
+
+test('o comando monta run_start com exatamente as chaves congeladas, na ordem, sem campo de roteamento (CT-057)', () => {
+  const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const fonte = readFileSync(path.join(raiz, 'src', 'commands', 'executar-tasks.ts'), 'utf-8');
+
+  const inicio = fonte.indexOf("event: 'run_start',");
+  assert.notEqual(inicio, -1);
+  const comecoDaLinha = fonte.lastIndexOf('\n', inicio) + 1;
+  const bloco = fonte.slice(comecoDaLinha, fonte.indexOf('});', inicio));
+  const chaves = [...bloco.matchAll(/^ {4}([a-z_]+):/gm)].map((casamento) => casamento[1]);
+
+  assert.deepStrictEqual(chaves, RUN_START_CHAVES.slice(0, -1));
+  assert.strictEqual((bloco.match(/modo_de_execucao/g) ?? []).length, 1);
+  assert.ok(bloco.includes('adapter.modoDeExecucao !== null'));
+  assert.strictEqual(/\broteamento\s*:/.test(bloco), false);
 });

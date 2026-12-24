@@ -129,6 +129,11 @@ export function gruposDeAbertura(dados: DadosDeAbertura): GrupoDeDados[] {
           ausente: dados.fallbackModel === 'nenhum',
         },
         { rotulo: 'Permissoes', valor: dados.permissoes, ausente: false },
+        // CT-058: a linha do resumo so existe quando ha plano de roteamento;
+        // ausente/`null`, nada e acrescentado — o precedente de `contextoInjecao`.
+        ...(dados.resumoDoPlano != null
+          ? [{ rotulo: 'Roteamento', valor: dados.resumoDoPlano, ausente: false }]
+          : []),
       ],
     },
     {
@@ -247,6 +252,10 @@ export function cabecalhoCompacto(
       valor: `${dados.ferramenta} (${dados.executavel} ${dados.versao})  ${dados.model}/${dados.effort}  fallback: ${dados.fallbackModel}`,
       ausente: false,
     },
+    // CT-058: mesma linha condicional do grupo `motor`, na forma compacta.
+    ...(dados.resumoDoPlano != null
+      ? [{ rotulo: 'roteamento', valor: dados.resumoDoPlano, ausente: false }]
+      : []),
     { rotulo: 'permissao', valor: dados.permissoes, ausente: false },
     ...(dados.contextoSimulado
       ? [

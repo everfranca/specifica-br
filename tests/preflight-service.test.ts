@@ -6,7 +6,11 @@ import path from 'node:path';
 
 import { PreflightService, abaixoDoPiso } from '../dist/utils/preflight-service.js';
 import { TaskDiscoveryService } from '../dist/utils/task-discovery.js';
-import type { ExecutarTasksOptions, PreflightContexto } from '../dist/types/executar-tasks.js';
+import { ClaudeCodeAdapter } from '../dist/utils/tool-adapters/claude-code-adapter.js';
+import { OpenCodeAdapter } from '../dist/utils/tool-adapters/opencode-adapter.js';
+import { OpenCodeExecutorConfigService } from '../dist/utils/opencode-executor-config.js';
+import type { ExecutarTasksOptions, ExecutorToolSlug, PreflightContexto } from '../dist/types/executar-tasks.js';
+import type { ToolAdapter } from '../dist/types/tool-adapter.js';
 
 const OPCOES_BASE: ExecutarTasksOptions = {
   tool: 'claudecode',
@@ -145,12 +149,18 @@ function contexto(over: Partial<PreflightContexto> = {}): PreflightContexto {
   };
 }
 
-function servico(runner: unknown, adapter: unknown, fileService: unknown): PreflightService {
+function servico(
+  runner: unknown,
+  adapter: unknown,
+  fileService: unknown,
+  adapterDe?: (slug: ExecutorToolSlug) => ToolAdapter
+): PreflightService {
   return new PreflightService(
     runner as never,
     adapter as never,
     fileService as never,
-    new TaskDiscoveryService()
+    new TaskDiscoveryService(),
+    adapterDe
   );
 }
 
@@ -1107,4 +1117,214 @@ test('OpenCode: nenhuma mensagem cita mecanismo removido', async () => {
   const resultado = await servicoOpenCode().run(contextoOpenCode());
 
   assert.ok(resultado.itens.every((i) => !i.mensagem.includes('--command') && !i.mensagem.includes('--variant')));
+});
+
+// ---------------------------------------------------------------------------
+// task-1 (roteamento-execucao-por-task) — teto de invocacoes de CLI do
+// preflight por ferramenta unica: no maximo --version e mcp list (CT-062)
+// ---------------------------------------------------------------------------
+
+interface ChamadaDeCli {
+  cmd: string;
+  args: string[];
+}
+
+function processRunnerGravador(
+  chamadas: ChamadaDeCli[],
+  respostas: { primeiraLinha: string; stdout: string }
+): { run: (cmd: string, args: string[]) => Promise<Record<string, unknown>>; runCapturingFirstLine: (cmd: string, args: string[]) => Promise<string> } {
+  return {
+    async run(cmd: string, args: string[]) {
+      chamadas.push({ cmd, args });
+      return {
+        exitCode: 0,
+        signal: null,
+        stdout: respostas.stdout,
+        stderr: '',
+        timedOut: false,
+        aborted: false,
+        spawnFailed: false,
+      };
+    },
+    async runCapturingFirstLine(cmd: string, args: string[]) {
+      chamadas.push({ cmd, args });
+      return respostas.primeiraLinha;
+    },
+  };
+}
+
+test('teto de invocacoes de CLI: exatamente --version e mcp list pela ferramenta unica (ClaudeCode, CT-062)', async () => {
+  await cenarioFeliz();
+  const chamadas: ChamadaDeCli[] = [];
+  const adapter = new ClaudeCodeAdapter(
+    processRunnerGravador(chamadas, {
+      primeiraLinha: '2.1.0 (Claude Code)',
+      stdout: 'context7: ✔ Connected\n',
+    }) as never
+  );
+
+  const resultado = await servico(fakeRunner({ claude: '/usr/bin/claude' }), adapter, fakeFileService()).run(
+    contexto()
+  );
+
+  assert.strictEqual(resultado.temErro, false);
+  assert.strictEqual(chamadas.length, 2);
+  assert.deepStrictEqual(chamadas[0], { cmd: 'claude', args: ['--version'] });
+  assert.deepStrictEqual(chamadas[1], { cmd: 'claude', args: ['mcp', 'list'] });
+});
+
+test('teto de invocacoes de CLI: exatamente --version e mcp list pela ferramenta unica (OpenCode, CT-062)', async () => {
+  await cenarioFelizOpenCode();
+  const chamadas: ChamadaDeCli[] = [];
+  const adapter = new OpenCodeAdapter(
+    processRunnerGravador(chamadas, {
+      primeiraLinha: '2.0.29',
+      stdout: '✓ context7 connected\n',
+    }) as never,
+    new OpenCodeExecutorConfigService(),
+    () => undefined,
+    {}
+  );
+
+  const resultado = await servico(
+    fakeRunner({ opencode: '/usr/bin/opencode' }),
+    adapter,
+    fakeFileService(MAPPING_OPENCODE)
+  ).run(contextoOpenCode());
+
+  assert.strictEqual(resultado.temErro, false);
+  assert.strictEqual(chamadas.length, 2);
+  assert.deepStrictEqual(chamadas[0], { cmd: 'opencode', args: ['--version'] });
+  assert.deepStrictEqual(chamadas[1], { cmd: 'opencode', args: ['mcp', 'list'] });
+});
+
+// --- Ferramentas multiplas do plano (task-6, CT-062) ---
+// O preflight de um lote com K ferramentas verifica cada executavel distinto
+// antes da primeira task, dentro do teto de 2 invocacoes de CLI por ferramenta.
+
+function adapterDePlano(
+  base: ReturnType<typeof fakeAdapter>,
+  openCode: ReturnType<typeof fakeAdapter>
+): (slug: ExecutorToolSlug) => ToolAdapter {
+  return (slug: ExecutorToolSlug): ToolAdapter =>
+    (slug === 'opencode' ? openCode : base) as unknown as ToolAdapter;
+}
+
+test('plano com duas ferramentas: grupo A e grupo C rodam por ferramenta distinta (CT-062)', async () => {
+  await cenarioFeliz();
+  const runner = fakeRunner({ claude: '/usr/bin/claude', opencode: '/usr/bin/opencode' });
+  const adapterClaude = fakeAdapter({ mcpStatus: { context7: 'OK' } });
+  const adapterOpenCode = fakeAdapter({ versao: '2.0.29' });
+
+  const resultado = await servico(
+    runner,
+    adapterClaude,
+    fakeFileService(),
+    adapterDePlano(adapterClaude, adapterOpenCode)
+  ).run(contexto({ ferramentas: ['claudecode', 'opencode'] }));
+
+  const itensA = resultado.itens.filter((item) => item.grupo === 'A');
+  assert.ok(itensA.some((item) => item.item === 'cli-claude' && item.severidade === 'OK'));
+  assert.ok(itensA.some((item) => item.item === 'cli-opencode' && item.severidade === 'OK'));
+  assert.equal(itensA.filter((item) => item.item === 'cli-versao').length, 2);
+
+  const itensC = resultado.itens.filter((item) => item.grupo === 'C');
+  assert.equal(itensC.filter((item) => item.item === 'permissao').length, 2);
+  assert.ok(itensC.some((item) => item.item === 'arquivo-apoio'));
+  assert.ok(itensC.some((item) => item.item === 'permissao-sobreposta'));
+});
+
+test('grupo C verifica as configuracoes de cada ferramenta do plano (CT-062)', async () => {
+  await cenarioFeliz();
+  await fs.writeFile(path.join(projetoDir, '.claude', 'settings.json'), '{}');
+  await fs.writeFile(path.join(projetoDir, 'opencode.json'), '{ "agent": {} }');
+  const runner = fakeRunner({ claude: '/usr/bin/claude', opencode: '/usr/bin/opencode' });
+  const adapterClaude = fakeAdapter();
+  const adapterOpenCode = fakeAdapter({ versao: '2.0.29' });
+
+  const resultado = await servico(
+    runner,
+    adapterClaude,
+    fakeFileService(),
+    adapterDePlano(adapterClaude, adapterOpenCode)
+  ).run(contexto({ ferramentas: ['claudecode', 'opencode'] }));
+
+  const itensC = resultado.itens.filter((item) => item.grupo === 'C');
+  assert.ok(itensC.some((item) => item.item === 'config:.claude/settings.json'));
+  assert.ok(itensC.some((item) => item.item === 'config:opencode.json'));
+});
+
+test('teto de invocacoes de CLI: uma --version por ferramenta distinta e mcp list pela base (CT-062, RNF-004)', async () => {
+  await cenarioFeliz();
+  const chamadasClaude: ChamadaDeCli[] = [];
+  const chamadasOpenCode: ChamadaDeCli[] = [];
+  const adapterClaude = new ClaudeCodeAdapter(
+    processRunnerGravador(chamadasClaude, {
+      primeiraLinha: '2.1.0 (Claude Code)',
+      stdout: 'context7: ✔ Connected\n',
+    }) as never
+  );
+  const adapterOpenCode = new OpenCodeAdapter(
+    processRunnerGravador(chamadasOpenCode, {
+      primeiraLinha: '2.0.29',
+      stdout: '',
+    }) as never,
+    new OpenCodeExecutorConfigService(),
+    () => undefined,
+    {}
+  );
+
+  const resultado = await servico(
+    fakeRunner({ claude: '/usr/bin/claude', opencode: '/usr/bin/opencode' }),
+    adapterClaude,
+    fakeFileService(),
+    (slug) => (slug === 'opencode' ? adapterOpenCode : adapterClaude)
+  ).run(contexto({ ferramentas: ['claudecode', 'opencode'] }));
+
+  assert.deepStrictEqual(chamadasClaude, [
+    { cmd: 'claude', args: ['--version'] },
+    { cmd: 'claude', args: ['mcp', 'list'] },
+  ]);
+  assert.deepStrictEqual(chamadasOpenCode, [
+    { cmd: 'opencode', args: ['--version'] },
+  ]);
+  assert.strictEqual(resultado.temErro, true);
+});
+
+test('executavel de ferramenta do plano ausente no PATH e ERRO bloqueante nominal (CT-062)', async () => {
+  await cenarioFeliz();
+  const runner = fakeRunner({ claude: '/usr/bin/claude' });
+  const adapterClaude = fakeAdapter();
+  const adapterOpenCode = fakeAdapter({ versao: '2.0.29' });
+
+  const resultado = await servico(
+    runner,
+    adapterClaude,
+    fakeFileService(),
+    adapterDePlano(adapterClaude, adapterOpenCode)
+  ).run(contexto({ ferramentas: ['claudecode', 'opencode'] }));
+
+  assert.equal(resultado.temErro, true);
+  assert.ok(
+    resultado.itens.some(
+      (item) =>
+        item.grupo === 'A' &&
+        item.severidade === 'ERRO' &&
+        item.mensagem === 'CLI de OpenCode nao encontrada no PATH. Abortado antes de gastar tokens.'
+    )
+  );
+});
+
+test('contexto sem ferramentas mantem os itens da ferramenta unica (RNF-001)', async () => {
+  await cenarioFeliz();
+  const runner = fakeRunner({ claude: '/usr/bin/claude' });
+  const adapter = fakeAdapter({ mcpStatus: { context7: 'OK' } });
+
+  const comListaVazia = await servico(runner, adapter, fakeFileService()).run(
+    contexto({ ferramentas: [] })
+  );
+  const semLista = await servico(runner, adapter, fakeFileService()).run(contexto());
+
+  assert.deepEqual(comListaVazia.itens, semLista.itens);
+  assert.equal(semLista.temErro, false);
 });

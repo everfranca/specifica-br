@@ -19,6 +19,8 @@ import { ToolResolver } from '../utils/tool-resolver.js';
 import { getExecutavel, getToolDisplayName } from '../utils/tool-adapters/tool-registry.js';
 import type { ToolAdapter } from '../types/tool-adapter.js';
 import { TaskDiscoveryService } from '../utils/task-discovery.js';
+import { RoteamentoService } from '../utils/roteamento-service.js';
+import type { FlagsRoteamento, PlanoResolvido } from '../types/roteamento.js';
 import { AccountingService } from '../utils/accounting.js';
 import { RunLoggerService, buildRunId } from '../utils/run-logger.js';
 import { PreflightService, abaixoDoPiso } from '../utils/preflight-service.js';
@@ -35,12 +37,13 @@ import {
 } from '../utils/confirmacao-execucao.js';
 import { TaskRunner, ajustarPorCapacidades } from '../utils/task-runner.js';
 import type { RunnerExecutorConfig } from '../utils/task-runner.js';
-import { montarAdapter, prepararArquivoDeApoio } from '../utils/executar-tasks-wiring.js';
-import type { AdapterMontado } from '../utils/executar-tasks-wiring.js';
+import { FabricaDeAdapters, prepararArquivoDeApoio } from '../utils/executar-tasks-wiring.js';
 import type {
   ExecutarTasksOptions,
   ExecutorToolSlug,
   PreflightContexto,
+  RunEventRunStart,
+  TaskInfo,
 } from '../types/executar-tasks.js';
 
 /** Erro esperado que aborta a execucao com codigo 1 e mensagem nominal. */
@@ -64,27 +67,118 @@ function descricaoPermissoes(opcoes: ExecutarTasksOptions): string {
   return modo;
 }
 
+/**
+ * Resumo auditavel do plano resolvido (CT-058): `<K> ferramentas, <G> grupos,
+ * <N> tasks`. K sao as ferramentas distintas do lote, N o tamanho do lote e G
+ * os grupos declarados cuja selecao intersecta o lote — com `--tasks`
+ * restringindo, grupo que fica de fora sai da contagem. O plural e fixo,
+ * inclusive para `1` (formato literal, sem pluralizacao condicional).
+ */
+function resumirPlanoDeRoteamento(
+  plano: PlanoResolvido,
+  numerosExistentes: number[],
+  lote: number[],
+  descoberta: TaskDiscoveryService
+): string {
+  const gruposNoLote = plano.grupos.filter((grupo) => {
+    const selecao = descoberta.expandSelection(grupo.tasks, numerosExistentes);
+    return selecao.some((numero) => lote.includes(numero));
+  });
+  return `${plano.ferramentasDistintas.length} ferramentas, ${gruposNoLote.length} grupos, ${lote.length} tasks`;
+}
+
+function roteamentoDoRunStart(
+  plano: PlanoResolvido | null
+): Pick<RunEventRunStart, 'roteamento'> {
+  if (plano === null) {
+    return {};
+  }
+  return {
+    roteamento: {
+      arquivo: plano.arquivo,
+      resolvido: [...plano.porTask.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([task, trio]) => ({ task, ...trio })),
+      sobreposicoes: plano.sobreposicoes,
+    },
+  };
+}
+
 async function executar(
   featureDirArg: string,
   brutas: Record<string, unknown>
 ): Promise<void> {
+  const featureDir = path.resolve(
+    process.cwd(),
+    featureDirArg.replace(/[/\\]+$/, '')
+  );
+  const roteamentoService = new RoteamentoService();
+  let temArquivoRoteamento: boolean;
+  try {
+    temArquivoRoteamento = await roteamentoService.existe(featureDir);
+  } catch (erro) {
+    throw new AbortoExecucao((erro as Error).message);
+  }
+
   // 1. Validacao de argumentos (RF-021). Zero tokens gastos.
   let validadas;
   try {
-    validadas = validateOptions(brutas);
+    validadas = validateOptions(brutas, {
+      roteamentoAtivo: temArquivoRoteamento,
+    });
   } catch (erro) {
     throw new AbortoExecucao((erro as Error).message);
   }
 
   // 2. Resolucao do diretorio da feature, com a barra final removida.
-  const featureDir = path.resolve(
-    process.cwd(),
-    featureDirArg.replace(/[/\\]+$/, '')
-  );
   const existe = await fs.pathExists(featureDir);
   const ehDiretorio = existe && (await fs.stat(featureDir)).isDirectory();
   if (!ehDiretorio) {
     throw new AbortoExecucao(`diretorio da feature nao encontrado: ${featureDir}`);
+  }
+
+  let todasComRoteamento: TaskInfo[] | null = null;
+  let planoRoteamento: PlanoResolvido | null = null;
+  let loteRoteamento: number[] | null = null;
+  if (temArquivoRoteamento) {
+    const descoberta = new TaskDiscoveryService();
+    let descobertas: TaskInfo[] = [];
+    try {
+      descobertas = await descoberta.discover(featureDir);
+      if (descobertas.length > 0) {
+        const declaracao = await roteamentoService.ler(featureDir);
+        const numerosExistentes = descobertas.map((task) => task.numero);
+        const flagsRoteamento: FlagsRoteamento = {
+          tool: validadas.tool,
+          model: validadas.model,
+          effort: validadas.effort,
+          tasks: validadas.tasks,
+        };
+        roteamentoService.validar(declaracao, numerosExistentes, flagsRoteamento);
+        const selecaoExplicita =
+          flagsRoteamento.tasks && flagsRoteamento.tasks.trim() !== ''
+            ? flagsRoteamento.tasks
+            : typeof declaracao.padrao?.tasks === 'string'
+              ? declaracao.padrao.tasks
+              : null;
+        const lote =
+          selecaoExplicita === null
+            ? [...new Set(numerosExistentes)].sort((a, b) => a - b)
+            : descoberta.expandSelection(selecaoExplicita, numerosExistentes);
+        planoRoteamento = roteamentoService.resolver(
+          declaracao,
+          flagsRoteamento,
+          lote
+        );
+        todasComRoteamento = descobertas;
+        loteRoteamento = selecaoExplicita === null ? null : lote;
+      }
+    } catch (erro) {
+      throw new AbortoExecucao((erro as Error).message);
+    }
+    if (descobertas.length === 0) {
+      throw new AbortoExecucao(`nenhum arquivo task-*.md em ${featureDir}`);
+    }
   }
 
   // 3. Leitura da configuracao global (CT-010). Arquivo invalido nao e sobrescrito.
@@ -150,11 +244,13 @@ async function executar(
     undefined,
     emitirInfo
   );
+  const ferramentaDeclarada =
+    validadas.tool || planoRoteamento?.padrao?.tool || undefined;
   let ferramenta: ExecutorToolSlug | null;
   try {
-    ferramenta = validadas.tool === 'codex'
+    ferramenta = ferramentaDeclarada === 'codex'
       ? 'codex'
-      : await toolResolver.resolve(identidade.nome, validadas.tool || undefined);
+      : await toolResolver.resolve(identidade.nome, ferramentaDeclarada);
   } catch (erro) {
     throw new AbortoExecucao((erro as Error).message);
   }
@@ -164,29 +260,52 @@ async function executar(
     );
   }
 
-  // 6. Contrato de capacidades (RF-012).
+  const ferramentasDoPlano: ExecutorToolSlug[] =
+    planoRoteamento !== null ? planoRoteamento.ferramentasDistintas : [ferramenta];
+
+  // 6. Contrato de capacidades (RF-012) e K ferramentas (RF-006). A fabrica
+  // memoiza um adapter por slug do plano e a recusa nominal de contrato de cada
+  // ferramenta distinta acontece aqui, antes do inicio do lote. A instancia
+  // unica do servico do arquivo de apoio, compartilhada entre o comando e o
+  // adapter do OpenCode, e a mesma montagem memoizada: e dela que sai o
+  // `OPENCODE_CONFIG` de ENV-002.
+  const fabrica = new FabricaDeAdapters({
+    home,
+    onAviso: (mensagem) => layout.message('aviso', mensagem),
+  });
   let adapter: ToolAdapter;
-  let servicoOpenCode: AdapterMontado['servico'];
   try {
-    // Uma unica instancia do servico do arquivo de apoio, compartilhada entre o
-    // comando e o adapter: e dela que sai o `OPENCODE_CONFIG` de ENV-002.
-    ({ adapter, servico: servicoOpenCode } = montarAdapter({
-      ferramenta,
-      home,
-      onAviso: (mensagem) => layout.message('aviso', mensagem),
-    }));
+    adapter = fabrica.montar(ferramenta).adapter;
+    for (const slug of ferramentasDoPlano) {
+      fabrica.montar(slug);
+    }
   } catch (erro) {
     throw new AbortoExecucao((erro as Error).message);
   }
-  const { opcoes, avisos: avisosCapacidade } = ajustarPorCapacidades(
-    {
-      ...validadas,
-      tool: ferramenta,
-      autoApprove: ferramenta === 'codex' || validadas.autoApprove,
-    } as ExecutarTasksOptions,
-    adapter.capacidades,
-    getToolDisplayName(ferramenta)
-  );
+  const opcoesPorFerramenta = new Map<ExecutorToolSlug, ExecutarTasksOptions>();
+  const avisosCapacidade: string[] = [];
+  const ajustarDaFerramenta = (slug: ExecutorToolSlug): ExecutarTasksOptions => {
+    const memoizadas = opcoesPorFerramenta.get(slug);
+    if (memoizadas !== undefined) {
+      return memoizadas;
+    }
+    const { opcoes: ajustadas, avisos } = ajustarPorCapacidades(
+      {
+        ...validadas,
+        tool: slug,
+        autoApprove: slug === 'codex' || validadas.autoApprove,
+      } as ExecutarTasksOptions,
+      fabrica.montar(slug).adapter.capacidades,
+      getToolDisplayName(slug)
+    );
+    opcoesPorFerramenta.set(slug, ajustadas);
+    avisosCapacidade.push(...avisos);
+    return ajustadas;
+  };
+  const opcoes = ajustarDaFerramenta(ferramenta);
+  for (const slug of ferramentasDoPlano) {
+    ajustarDaFerramenta(slug);
+  }
   const sandboxCodex = ferramenta === 'codex' ? adapter.modoDePermissaoEfetivo(opcoes) : undefined;
   const capacidadesAusentes = Object.entries(adapter.capacidades)
     .filter(([, ligada]) => !ligada)
@@ -194,10 +313,11 @@ async function executar(
 
   // 7. Descoberta e ordenacao (RF-003, RF-005).
   const taskDiscovery = new TaskDiscoveryService();
-  const todas = await taskDiscovery.discover(featureDir);
+  const todas = todasComRoteamento ?? (await taskDiscovery.discover(featureDir));
   if (todas.length === 0) {
     throw new AbortoExecucao(`nenhum arquivo task-*.md em ${featureDir}`);
   }
+
   const logger = new RunLoggerService();
   if (ferramenta === 'codex' && todas.some((task) => task.done)) {
     const anteriores = await logger.readPreviousRuns(logsDir, Infinity);
@@ -217,18 +337,48 @@ async function executar(
       }
     }
   }
-  let numerosSelecionados: number[] | null = null;
-  if (opcoes.tasks.trim() !== '') {
-    try {
-      numerosSelecionados = taskDiscovery.expandSelection(
-        opcoes.tasks,
-        todas.map((task) => task.numero)
-      );
-    } catch (erro) {
-      throw new AbortoExecucao((erro as Error).message);
+  let selecionadas: TaskInfo[];
+  if (todasComRoteamento !== null) {
+    selecionadas = taskDiscovery.applySelection(todas, loteRoteamento);
+  } else {
+    let numerosSelecionados: number[] | null = null;
+    if (opcoes.tasks.trim() !== '') {
+      try {
+        numerosSelecionados = taskDiscovery.expandSelection(
+          opcoes.tasks,
+          todas.map((task) => task.numero)
+        );
+      } catch (erro) {
+        throw new AbortoExecucao((erro as Error).message);
+      }
     }
+    selecionadas = taskDiscovery.applySelection(todas, numerosSelecionados);
   }
-  const selecionadas = taskDiscovery.applySelection(todas, numerosSelecionados);
+
+  // CT-058: o resumo do plano e contado sobre o lote final — K ferramentas
+  // distintas, G grupos cuja selecao intersecta o lote, N tasks do lote. Sem
+  // roteamento, `null`: a linha do cabecalho nao existe (RNF-001).
+  const numerosDoLote = selecionadas.map((task) => task.numero);
+  const resumoDoPlano =
+    planoRoteamento === null
+      ? null
+      : resumirPlanoDeRoteamento(
+          planoRoteamento,
+          todas.map((task) => task.numero),
+          numerosDoLote,
+          taskDiscovery
+        );
+  // CT-057: `model` e `effort` do `run_start` carregam o nivel mais largo —
+  // flag explicita ou `padrao`. Sem roteamento as flags sao obrigatorias e o
+  // valor e o mesmo de sempre; o trio por task vive em `roteamento.resolvido`.
+  const modelDoLote =
+    opcoes.model.trim() !== ''
+      ? opcoes.model
+      : planoRoteamento?.padrao.model ?? opcoes.model;
+  const effortDoLote =
+    opcoes.effort !== ''
+      ? opcoes.effort
+      : planoRoteamento?.padrao.effort ?? opcoes.effort;
 
   // 8. Abertura dos registros, `run_start` e cabecalho.
   const runId = buildRunId();
@@ -242,13 +392,20 @@ async function executar(
   const versao = await adapter.getVersion();
   const extraDirs = await adapter.resolveExtraDirs(opcoes, home, process.cwd());
 
-  // Arquivo de apoio de execucao do OpenCode (CT-035). Recolhe os restos de
-  // lotes mortos e grava o arquivo deste lote ANTES do preflight, que e quem
-  // verifica a presenca e a legibilidade dele. Nas demais ferramentas nada
-  // disso existe, e o `null` propaga isso ate o encerramento do runner.
+  // Arquivo de apoio de execucao do OpenCode (CT-035, revisado). Gravado quando
+  // o plano contem o OpenCode, ainda que as tasks dele venham depois de tasks de
+  // outra ferramenta: gravado uma vez ANTES do preflight, que e quem verifica a
+  // presenca e a legibilidade dele, e dormente durante as tasks das demais
+  // ferramentas porque `OPENCODE_CONFIG` so e exportada nas invocacoes do
+  // OpenCode. Recolhe os restos de lotes mortos e o arquivo deste lote. Sem
+  // OpenCode no plano nada disso existe, e o `null` propaga isso ate o
+  // encerramento do runner.
+  const servicoApoio = ferramentasDoPlano.includes('opencode')
+    ? fabrica.montar('opencode').servico
+    : null;
   let executorConfig: RunnerExecutorConfig | null;
   try {
-    const preparado = await prepararArquivoDeApoio(servicoOpenCode, {
+    const preparado = await prepararArquivoDeApoio(servicoApoio, {
       runId,
       pid: process.pid,
       opcoes: { contextInjection: opcoes.contextInjection, allow: opcoes.allow },
@@ -275,12 +432,13 @@ async function executar(
     feature: featureDirArg,
     tool: ferramenta,
     cli_version: versao,
-    model: opcoes.model,
-    effort: opcoes.effort,
+    model: modelDoLote,
+    effort: effortDoLote,
     fallback_model: opcoes.fallbackModel,
     total_tasks: selecionadas.length,
     total_tasks_feature: todas.length,
-    task_selection: opcoes.tasks,
+    task_selection:
+      planoRoteamento !== null ? planoRoteamento.selecaoFinal : opcoes.tasks,
     tasks_selecionadas: selecionadas.map((task) => task.numero),
     window_budget_tokens: opcoes.windowBudgetTokens,
     max_budget_usd: opcoes.maxBudgetUsd,
@@ -302,9 +460,8 @@ async function executar(
     max_wait_segundos: validadas.maxWaitSegundos,
     wait_on_limit: validadas.waitOnLimit,
     cabecalho: config.cabecalho,
-    // CT-054: presente apenas quando o adapter declara um modo; ausente para o
-    // ClaudeCode, cujo registro permanece byte a byte igual (RF-010).
     ...(adapter.modoDeExecucao !== null ? { modo_de_execucao: adapter.modoDeExecucao } : {}),
+    ...roteamentoDoRunStart(planoRoteamento),
   });
 
   // Cabecalho por dados (RF-005): o comando entrega `DadosDeAbertura` e a
@@ -321,6 +478,7 @@ async function executar(
     effort: opcoes.effort,
     fallbackModel: opcoes.fallbackModel || 'nenhum',
     permissoes: sandboxCodex ?? descricaoPermissoes(opcoes),
+    resumoDoPlano,
     contextoLigado: opcoes.contextPack,
     contextoSimulado: opcoes.dryRun,
     contextoTeto: tetoTexto,
@@ -388,6 +546,13 @@ async function executar(
     onEtapaFim: (kind, texto) => layout.etapaEnd(kind, texto),
   };
 
+  const adaptersDoLote = new Map<ExecutorToolSlug, ToolAdapter>();
+  for (const slug of [ferramenta, ...ferramentasDoPlano]) {
+    if (!adaptersDoLote.has(slug)) {
+      adaptersDoLote.set(slug, fabrica.montar(slug).adapter);
+    }
+  }
+
   const runner = new TaskRunner({
     adapter,
     contextPack,
@@ -409,6 +574,9 @@ async function executar(
     packPathInicial: null,
     totalTasks: selecionadas.length,
     executorConfig,
+    plano: planoRoteamento,
+    adapters: adaptersDoLote,
+    opcoesPorFerramenta,
   });
 
   // SIGINT/SIGTERM (RF-024): mata a task corrente, restaura o cursor, grava e
@@ -449,13 +617,15 @@ async function executar(
         processRunner,
         adapter,
         fileService,
-        taskDiscovery
+        taskDiscovery,
+        (slug) => fabrica.montar(slug).adapter
       );
       const contextoPreflight: PreflightContexto = {
         featureDir,
         projetoDir: process.cwd(),
         home,
         ferramenta,
+        ferramentas: ferramentasDoPlano,
         tasksSelecionadas: selecionadas.map((task) => task.caminho),
         logsDir,
         opcoes,
@@ -557,6 +727,9 @@ async function executar(
           model: opcoes.model,
           effort: opcoes.effort,
           acessoTotal: modoPermissao === 'bypassPermissions' || sandboxCodex === 'danger-full-access',
+          ...(planoRoteamento !== null
+            ? { ferramentasDoPlano: planoRoteamento.ferramentasDistintas }
+            : {}),
         }),
         { entrada: process.stdin, saida: process.stdout, painter }
       );
@@ -586,6 +759,29 @@ async function executar(
           process.exitCode = 0;
         }
         return;
+      }
+    }
+
+    // 10.6 Auditoria do roteamento no dry-run (CT-059): uma linha por task do
+    // lote, na ordem numerica, com o trio efetivo resolvido, e uma linha por
+    // campo vencido por flag. As linhas `dry-run:` por task seguem no runner,
+    // com o executavel e os argumentos da task corrente. Zero chamadas a CLI
+    // acontecem aqui (RF-008).
+    if (opcoes.dryRun && planoRoteamento !== null) {
+      const roteamentos = [...planoRoteamento.porTask.entries()].sort(
+        ([a], [b]) => a - b
+      );
+      for (const [numero, trio] of roteamentos) {
+        layout.message(
+          'info',
+          `roteamento: task-${numero} ${trio.tool} ${trio.model} ${trio.effort}`
+        );
+      }
+      for (const campo of planoRoteamento.sobreposicoes) {
+        layout.message(
+          'info',
+          `flag --${campo} sobrepoe o arquivo de roteamento para o campo ${campo}`
+        );
       }
     }
 

@@ -727,6 +727,45 @@ test('variante recusada reexecuta uma unica vez sem o sufixo e desabilita o sufi
   assert.equal(avisos.length, 1);
 });
 
+test('retry por valor: dois valores recusados ganham cada um seu retry unico', async () => {
+  const avisos: string[] = [];
+  const runner = fakeRunner([
+    { exitCode: 1, stdout: '', stderr: 'Variant unavailable for zai-coding-plan/glm-5.3: xhigh' },
+    { stdout: NDJSON_UM_PASSO },
+    { exitCode: 1, stdout: '', stderr: 'Variant unavailable for zai-coding-plan/glm-5.3: low' },
+    { stdout: NDJSON_UM_PASSO },
+    { stdout: NDJSON_UM_PASSO },
+  ]);
+  const { adapter } = await adapterComTemplate({ runner, onAviso: (m) => avisos.push(m) });
+
+  const rXhigh = await adapter.runTask(
+    entradaDeTask({ opcoes: opcoesBase({ effort: 'xhigh' }) }),
+    '/projeto'
+  );
+  const rLow = await adapter.runTask(
+    entradaDeTask({ opcoes: opcoesBase({ effort: 'low' }) }),
+    '/projeto'
+  );
+  const rXhighDeNovo = await adapter.runTask(
+    entradaDeTask({ opcoes: opcoesBase({ effort: 'xhigh' }) }),
+    '/projeto'
+  );
+
+  assert.equal(runner.calls.length, 5);
+  assert.equal(rXhigh.isError, false);
+  assert.equal(rLow.isError, false);
+  assert.equal(rXhighDeNovo.isError, false);
+  assert.equal(modeloDoArgv(runner.calls[0].args), 'anthropic/claude-sonnet-4-5#xhigh');
+  assert.equal(modeloDoArgv(runner.calls[1].args), 'anthropic/claude-sonnet-4-5');
+  assert.equal(modeloDoArgv(runner.calls[2].args), 'anthropic/claude-sonnet-4-5#low');
+  assert.equal(modeloDoArgv(runner.calls[3].args), 'anthropic/claude-sonnet-4-5');
+  assert.equal(modeloDoArgv(runner.calls[4].args), 'anthropic/claude-sonnet-4-5');
+  assert.deepEqual(avisos, [
+    'esforco xhigh recusado pelo provedor - repetindo task-1.md sem esforco',
+    'esforco low recusado pelo provedor - repetindo task-1.md sem esforco',
+  ]);
+});
+
 test('variante recusada na segunda tentativa nao dispara nova reexecucao', async () => {
   const runner = fakeRunner([FALHA_DE_VARIANTE, FALHA_DE_VARIANTE, { stdout: NDJSON_UM_PASSO }]);
   const { adapter } = await adapterComTemplate({ runner });

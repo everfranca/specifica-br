@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import {
   renderCabecalho,
@@ -14,6 +17,11 @@ import { createPainter, LEVEL, GLYPH, visibleWidth } from '../dist/utils/termina
 import type { GlyphLevel } from '../dist/utils/terminal/index.js';
 import type { HeaderStyle } from '../dist/types/config.js';
 import type { DadosDeAbertura } from '../dist/types/executar-tasks.js';
+import {
+  DADOS_DE_EXEMPLO,
+  buildHeaderPreview,
+  buildPreview,
+} from '../dist/utils/layout-preview.js';
 
 const ESTILOS: HeaderStyle[] = ['painel', 'regua', 'compacto'];
 
@@ -380,4 +388,98 @@ test('sem glifo Unicode a moldura e a regua degradam para + - |', () => {
   }
   assert.ok(semCor(renderCabecalho('painel', DADOS, contexto)).includes('+-alvo'));
   assert.ok(semCor(renderCabecalho('regua', DADOS, contexto)).includes('alvo ---'));
+});
+
+test('nenhuma forma exibe linha de resumo de plano (congelamento pre-roteamento, CT-058)', () => {
+  const padraoDeResumo = /\d+ ferramentas, \d+ grupos, \d+ tasks/;
+  for (const estilo of ESTILOS) {
+    const saida = semCor(renderCabecalho(estilo, DADOS, fazerCtx()));
+    assert.doesNotMatch(saida, padraoDeResumo, `${estilo} exibiu linha de resumo de plano`);
+    assert.equal(saida.includes('roteamento'), false, `${estilo} mencionou roteamento`);
+  }
+});
+
+test('DadosDeAbertura mantem exatamente os campos vigentes, com resumoDoPlano opcional (CT-058)', () => {
+  const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const fonte = readFileSync(path.join(raiz, 'src', 'types', 'executar-tasks.ts'), 'utf-8');
+
+  const inicio = fonte.indexOf('export interface DadosDeAbertura {');
+  assert.notEqual(inicio, -1);
+  const bloco = fonte.slice(inicio, fonte.indexOf('\n}', inicio));
+  const campos = [...bloco.matchAll(/^ {2}([A-Za-z]+)\??:/gm)].map((casamento) => casamento[1]);
+
+  assert.deepStrictEqual(campos, [
+    'feature',
+    'tasksSelecionadas',
+    'tasksTotal',
+    'criterioDeSelecao',
+    'ferramenta',
+    'executavel',
+    'versao',
+    'model',
+    'effort',
+    'fallbackModel',
+    'permissoes',
+    'resumoDoPlano',
+    'contextoLigado',
+    'contextoSimulado',
+    'contextoTeto',
+    'contextoInjecao',
+    'cacheTuning',
+    'dirsExtras',
+    'tetoCustoPorTask',
+    'tetoJanela',
+    'tetoEspera',
+    'registroPath',
+  ]);
+  assert.ok(bloco.includes('resumoDoPlano?: string | null;'));
+});
+
+for (const estilo of ESTILOS) {
+  test(`forma ${estilo}: resumoDoPlano aparece no grupo motor e e omitido quando ausente ou null`, () => {
+    const resumo = '2 ferramentas, 2 grupos, 7 tasks';
+    const base = semCor(renderCabecalho(estilo, DADOS, fazerCtx()));
+    const comResumo = semCor(
+      renderCabecalho(estilo, { ...DADOS, resumoDoPlano: resumo }, fazerCtx()),
+    );
+    const nulo = semCor(
+      renderCabecalho(estilo, { ...DADOS, resumoDoPlano: null }, fazerCtx()),
+    );
+
+    assert.ok(comResumo.includes(resumo), `${estilo} nao exibiu o resumo`);
+    assert.equal(
+      renderCabecalho(estilo, { ...DADOS, resumoDoPlano: resumo }, fazerCtx()).length,
+      renderCabecalho(estilo, DADOS, fazerCtx()).length + 1,
+    );
+    assert.equal(nulo, base, `${estilo} alterou a saida com resumoDoPlano null`);
+    assert.equal(base.includes(resumo), false);
+  });
+}
+
+test('resumoDoPlano mantem o plural fixo para o numero 1 nas tres formas', () => {
+  const resumo = '1 ferramentas, 1 grupos, 1 tasks';
+  for (const estilo of ESTILOS) {
+    const saida = semCor(
+      renderCabecalho(estilo, { ...DADOS, resumoDoPlano: resumo }, fazerCtx()),
+    );
+    assert.ok(saida.includes(resumo), `${estilo} pluralizou o resumo`);
+  }
+});
+
+test('previa do cabecalho e do layout exibem o resumoDoPlano de exemplo', () => {
+  const resumo = '2 ferramentas, 2 grupos, 7 tasks';
+  assert.equal(DADOS_DE_EXEMPLO.resumoDoPlano, resumo);
+  const base = {
+    painter: createPainter(LEVEL.NONE),
+    glyphLevel: GLYPH.UNICODE_BOX,
+    largura: 140,
+  };
+  for (const estilo of ESTILOS) {
+    const preview = semCor(buildHeaderPreview(estilo, base));
+    assert.ok(preview.includes(resumo), `preview ${estilo} sem resumoDoPlano`);
+  }
+  const previewLayout = semCor(
+    buildPreview('coluna', { ...base, cabecalho: 'painel' }),
+  );
+  assert.ok(previewLayout.includes(resumo));
 });

@@ -82,7 +82,8 @@ export class PreflightService {
     private readonly runner: ProcessRunner,
     private readonly adapter: ToolAdapter,
     private readonly fileService: FileService,
-    private readonly taskDiscovery: TaskDiscoveryService
+    private readonly taskDiscovery: TaskDiscoveryService,
+    private readonly adapterDe?: (slug: ExecutorToolSlug) => ToolAdapter
   ) {}
 
   /**
@@ -121,7 +122,7 @@ export class PreflightService {
       }
     } else {
       await this.protegido('B', 'grupo-b', () => this.grupoB());
-      await this.protegido('C', 'grupo-c', () => this.grupoC(contexto, ferramenta));
+      await this.protegido('C', 'grupo-c', () => this.grupoC(contexto));
     }
     await this.protegido('D', 'grupo-d', () => this.grupoD(contexto));
     if (contexto.ferramenta !== 'codex') {
@@ -157,8 +158,45 @@ export class PreflightService {
     }
   }
 
+  /**
+   * Ferramentas do plano (CT-062): a lista do contexto em ordem de primeira
+   * ocorrencia, com queda para a ferramenta unica do lote quando ausente ou
+   * vazia, o que mantem o preflight de K = 1 identico ao congelado.
+   */
+  private ferramentasDoPlano(contexto: PreflightContexto): ExecutorToolSlug[] {
+    const ferramentas = contexto.ferramentas ?? [contexto.ferramenta];
+    return ferramentas.length > 0 ? ferramentas : [contexto.ferramenta];
+  }
+
+  /**
+   * Adapter da ferramenta do plano: o injetado pelo chamador, com queda para o
+   * adapter base quando nenhum foi injetado.
+   */
+  private adapterDaFerramenta(slug: ExecutorToolSlug): ToolAdapter {
+    return this.adapterDe !== undefined ? this.adapterDe(slug) : this.adapter;
+  }
+
   private async grupoA(contexto: PreflightContexto): Promise<void> {
-    const { ferramenta } = contexto;
+    for (const ferramenta of this.ferramentasDoPlano(contexto)) {
+      await this.grupoADaFerramenta(ferramenta);
+    }
+
+    for (const cmd of contexto.opcoes.requireCmd) {
+      const alvo = await this.runner.which(cmd);
+      if (!alvo) {
+        this.add('A', `require-cmd:${cmd}`, 'ERRO', `comando exigido por --require-cmd nao encontrado no PATH: ${cmd}`);
+      } else {
+        this.add('A', `require-cmd:${cmd}`, 'OK', `${cmd} encontrado em ${alvo}`);
+      }
+    }
+  }
+
+  /**
+   * Grupo A por ferramenta distinta do plano (CT-062): presenca no PATH,
+   * extracao de versao e piso de cada executavel distinto, dentro do teto de
+   * uma invocacao de `--version` por ferramenta.
+   */
+  private async grupoADaFerramenta(ferramenta: ExecutorToolSlug): Promise<void> {
     const executavel = getExecutavel(ferramenta);
     const mensagemAusente = `CLI de ${this.nomeNaMensagem(ferramenta)} nao encontrada no PATH. Abortado antes de gastar tokens.`;
 
@@ -169,7 +207,7 @@ export class PreflightService {
       this.add('A', `cli-${executavel}`, 'OK', `${executavel} encontrado em ${caminho}`);
     }
 
-    const versao = await this.adapter.getVersion();
+    const versao = await this.adapterDaFerramenta(ferramenta).getVersion();
     if (!versao) {
       if (ferramenta === 'opencode' && caminho) {
         this.add('A', 'cli-versao', 'AVISO', 'nao foi possivel obter a versao do OpenCode - seguindo sem essa informacao');
@@ -188,15 +226,6 @@ export class PreflightService {
     } else {
       this.add('A', 'cli-versao', 'OK', `${executavel} ${versao}${caminho ? ` em ${caminho}` : ''}`);
     }
-
-    for (const cmd of contexto.opcoes.requireCmd) {
-      const alvo = await this.runner.which(cmd);
-      if (!alvo) {
-        this.add('A', `require-cmd:${cmd}`, 'ERRO', `comando exigido por --require-cmd nao encontrado no PATH: ${cmd}`);
-      } else {
-        this.add('A', `require-cmd:${cmd}`, 'OK', `${cmd} encontrado em ${alvo}`);
-      }
-    }
   }
 
   /**
@@ -214,8 +243,26 @@ export class PreflightService {
     }
   }
 
-  private async grupoC(contexto: PreflightContexto, ferramenta: ToolSlug): Promise<void> {
-    const modo = this.adapter.modoDePermissaoEfetivo(contexto.opcoes);
+  private async grupoC(contexto: PreflightContexto): Promise<void> {
+    const ferramentas = this.ferramentasDoPlano(contexto).filter(
+      (ferramenta): ferramenta is ToolSlug => ferramenta !== 'codex'
+    );
+    for (const ferramenta of ferramentas) {
+      await this.grupoCDaFerramenta(contexto, ferramenta);
+    }
+  }
+
+  /**
+   * Grupo C por ferramenta do plano (CT-062): permissao e `CONFIGS_POR_SLUG`
+   * avaliados com o adapter da propria ferramenta; os itens exclusivos do
+   * OpenCode rodam quando ele pertence ao plano, mesmo que as tasks dele venham
+   * depois de tasks de outra ferramenta.
+   */
+  private async grupoCDaFerramenta(
+    contexto: PreflightContexto,
+    ferramenta: ToolSlug
+  ): Promise<void> {
+    const modo = this.adapterDaFerramenta(ferramenta).modoDePermissaoEfetivo(contexto.opcoes);
 
     if (!modo) {
       this.add(
@@ -249,7 +296,7 @@ export class PreflightService {
       await this.verificarGanchos(parsed, contexto.projetoDir, relativo);
     }
 
-    if (contexto.ferramenta === 'opencode') {
+    if (ferramenta === 'opencode') {
       await this.itensDoOpenCode(contexto);
     }
   }

@@ -193,3 +193,61 @@ test('apos qualquer desfecho a interface readline e fechada e ignora entrada nov
   const repeticoes = registrada.texto().split('iniciar a execucao?').length - 1;
   assert.equal(repeticoes, 1);
 });
+
+test('montarPergunta: o formato vigente e o trio ferramenta/modelo/esforco, fixo para qualquer N (congelamento pre-roteamento)', () => {
+  assert.equal(
+    montarPergunta({ ...PERGUNTA, tasks: 1 }),
+    'iniciar a execucao? 1 tasks com claudecode/opus/high'
+  );
+  assert.equal(
+    montarPergunta({ ...PERGUNTA, tasks: 7 }),
+    'iniciar a execucao? 7 tasks com claudecode/opus/high'
+  );
+  assert.equal(
+    montarPergunta({ ...PERGUNTA, tasks: 1, acessoTotal: true }),
+    'iniciar a execucao? 1 tasks com claudecode/opus/high (acesso total)'
+  );
+  for (const tasks of [1, 3, 7]) {
+    const texto = montarPergunta({ ...PERGUNTA, tasks });
+    assert.equal(texto.includes('ferramentas'), false);
+  }
+});
+
+test('montarPergunta: o modelo passa verbatim, inclusive com barra de provedor', () => {
+  assert.equal(
+    montarPergunta({ tasks: 7, ferramenta: 'opencode', model: 'zai/glm-4.6', effort: 'xhigh', acessoTotal: false }),
+    'iniciar a execucao? 7 tasks com opencode/zai/glm-4.6/xhigh'
+  );
+});
+
+test('montarPergunta: com roteamento resume tasks e ferramentas do plano', () => {
+  assert.equal(
+    montarPergunta({
+      ...PERGUNTA,
+      tasks: 7,
+      ferramentasDoPlano: ['opencode', 'claudecode'],
+    }),
+    'iniciar a execucao? 7 tasks com 2 ferramentas (opencode, claudecode)'
+  );
+});
+
+test('montarPergunta: com roteamento mantem plural fixo para 1 e sufixo de acesso total', () => {
+  assert.equal(
+    montarPergunta({
+      ...PERGUNTA,
+      tasks: 1,
+      ferramentasDoPlano: ['opencode'],
+      acessoTotal: false,
+    }),
+    'iniciar a execucao? 1 tasks com 1 ferramentas (opencode)'
+  );
+  assert.equal(
+    montarPergunta({
+      ...PERGUNTA,
+      tasks: 7,
+      ferramentasDoPlano: ['opencode', 'claudecode'],
+      acessoTotal: true,
+    }),
+    'iniciar a execucao? 7 tasks com 2 ferramentas (opencode, claudecode) (acesso total)'
+  );
+});

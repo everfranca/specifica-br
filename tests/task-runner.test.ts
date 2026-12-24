@@ -5,10 +5,22 @@ import path from 'node:path';
 import fs from 'fs-extra';
 
 import { TaskRunner, ajustarPorCapacidades } from '../dist/utils/task-runner.js';
+import type { RunnerToolAdapter } from '../dist/utils/task-runner.js';
 import { getAdapter, getCapabilities } from '../dist/utils/tool-adapters/tool-registry.js';
 import { AccountingService } from '../dist/utils/accounting.js';
 import { TaskDiscoveryService } from '../dist/utils/task-discovery.js';
-import type { ExecutarTasksOptions, RunEndMotivo, TaskInfo } from '../dist/types/executar-tasks.js';
+import { OpenCodeAdapter } from '../dist/utils/tool-adapters/opencode-adapter.js';
+import { ClaudeCodeAdapter } from '../dist/utils/tool-adapters/claude-code-adapter.js';
+import { OpenCodeExecutorConfigService } from '../dist/utils/opencode-executor-config.js';
+import { lerCorpoDeExecucao } from '../dist/utils/corpo-execucao.js';
+import { RoteamentoService } from '../dist/utils/roteamento-service.js';
+import type {
+  ExecutarTasksOptions,
+  ExecutorToolSlug,
+  RunEndMotivo,
+  TaskInfo,
+} from '../dist/types/executar-tasks.js';
+import type { RoteamentoArquivo, PlanoResolvido, PlanoPorTask } from '../dist/types/roteamento.js';
 import type { TaskResult, ToolCapabilities } from '../dist/types/tool-adapter.js';
 
 const CAPACIDADES_LIGADAS: ToolCapabilities = {
@@ -90,11 +102,35 @@ function resultado(over: Partial<TaskResult> = {}): TaskResult {
 function fakeLayout() {
   const mensagens: Array<[string, string]> = [];
   const skips: Array<{ arquivo: string; motivo: string; selecionada: boolean }> = [];
+  const starts: Array<{
+    arquivo: string;
+    numero: number;
+    posicao: number;
+    total: number;
+    model: string;
+    effort: string;
+  }> = [];
   let resumo: string[] | null = null;
   let disposeChamado = false;
   const obj = {
     header() {},
-    taskStart() {},
+    taskStart(info: {
+      arquivo: string;
+      numero: number;
+      posicao: number;
+      total: number;
+      model: string;
+      effort: string;
+    }) {
+      starts.push({
+        arquivo: info.arquivo,
+        numero: info.numero,
+        posicao: info.posicao,
+        total: info.total,
+        model: info.model,
+        effort: info.effort,
+      });
+    },
     taskEnd() {},
     taskSkipped(arquivo: string, motivo: string, selecionada: boolean) {
       skips.push({ arquivo, motivo, selecionada });
@@ -118,6 +154,7 @@ function fakeLayout() {
     obj,
     mensagens,
     skips,
+    starts,
     get resumo() {
       return resumo;
     },
@@ -319,6 +356,9 @@ interface MontarOpcoes {
   espera?: ReturnType<typeof fakeEspera>;
   relogio?: ReturnType<typeof fakeRelogio>;
   logger?: ReturnType<typeof fakeLogger>;
+  plano?: PlanoResolvido | null;
+  adapters?: ReadonlyMap<ExecutorToolSlug, RunnerToolAdapter>;
+  opcoesPorFerramenta?: ReadonlyMap<ExecutorToolSlug, ExecutarTasksOptions>;
 }
 
 function montar(m: MontarOpcoes = {}) {
@@ -360,6 +400,9 @@ function montar(m: MontarOpcoes = {}) {
     packPathInicial: m.packPathInicial ?? null,
     totalTasks: m.totalTasks ?? 0,
     executorConfig: m.executorConfig ?? null,
+    plano: m.plano ?? null,
+    adapters: m.adapters,
+    opcoesPorFerramenta: m.opcoesPorFerramenta,
   });
   return { runner, layout, logger, adapter, contextPack, accounting, espera, relogio };
 }
@@ -2250,4 +2293,550 @@ test('sufixo de variante no dry-run e literal para qualquer esforco', async () =
 
   assert.equal(await modeloDaLinha('medium'), 'zai/glm-4.6#medium');
   assert.equal(await modeloDaLinha('high'), 'zai/glm-4.6#high');
+});
+
+// ---------------------------------------------------------------------------
+// task-1 (roteamento-execucao-por-task) — congelamento do fluxo SEM arquivo de
+// roteamento: argv literal por task, eventos start/end com o trio do lote,
+// linha dry-run vigente, ciclo do arquivo de apoio e preparacao unica
+// (RNF-001, RF-009; rede de regressao que protege CT-056 a CT-062)
+// ---------------------------------------------------------------------------
+
+function caixaDeAdapterReal(adapter: OpenCodeAdapter | ClaudeCodeAdapter): ReturnType<typeof fakeAdapter> {
+  return {
+    obj: adapter as never,
+    chamadas: { runTask: 0, preparar: 0 },
+    entradas: [],
+  } as unknown as ReturnType<typeof fakeAdapter>;
+}
+
+test('o evento start congela chaves, ordem e o trio do lote (ClaudeCode)', async () => {
+  const { logger } = await executarLoteDeDuas();
+  const starts = eventos(logger, 'start');
+  assert.equal(starts.length, 2);
+
+  for (const start of starts) {
+    assert.deepStrictEqual(Object.keys(start), [
+      'event',
+      'ts',
+      'task',
+      'tool',
+      'model',
+      'effort',
+      'usou_contexto_execucao',
+      'tokens_gastos_acumulado_antes',
+      'tokens_disponiveis_antes',
+    ]);
+    assert.equal(start.tool, 'claudecode');
+    assert.equal(start.model, 'sonnet');
+    assert.equal(start.effort, 'medium');
+  }
+
+  assert.deepStrictEqual(
+    starts.map((start) => start.task),
+    ['task-1.md', 'task-2.md']
+  );
+  assert.equal(starts[0].tokens_gastos_acumulado_antes, 0);
+  assert.equal(starts[1].tokens_gastos_acumulado_antes, 1200);
+  assert.equal(starts[0].tokens_disponiveis_antes, null);
+});
+
+test('o lote OpenCode grava start e end com o trio do lote, no schema vigente (CT-061)', async () => {
+  const tasks = await criarTasks([
+    { numero: 1, done: false },
+    { numero: 2, done: false },
+  ]);
+  const adapter = fakeAdapter({
+    capacidades: CAPACIDADES_OPENCODE,
+    runTask: async () => resultadoOpenCode(),
+  });
+  const { runner, logger } = montar({
+    adapter,
+    ferramenta: 'opencode',
+    opcoes: opcoes({ ...OPCOES_OPENCODE, effort: 'high' }),
+  });
+
+  await runner.run(tasks);
+
+  const starts = eventos(logger, 'start');
+  assert.equal(starts.length, 2);
+  for (const start of starts) {
+    assert.equal(start.tool, 'opencode');
+    assert.equal(start.model, 'zai/glm-4.6');
+    assert.equal(start.effort, 'high');
+  }
+
+  const ends = eventos(logger, 'end');
+  assert.equal(ends.length, 2);
+  assert.deepStrictEqual(
+    ends.map((end) => ({
+      event: end.event,
+      task: end.task,
+      tool: end.tool,
+      model_solicitado: end.model_solicitado,
+      effort: end.effort,
+      is_error: end.is_error,
+    })),
+    [
+      {
+        event: 'end',
+        task: 'task-1.md',
+        tool: 'opencode',
+        model_solicitado: 'zai/glm-4.6',
+        effort: 'high',
+        is_error: false,
+      },
+      {
+        event: 'end',
+        task: 'task-2.md',
+        tool: 'opencode',
+        model_solicitado: 'zai/glm-4.6',
+        effort: 'high',
+        is_error: false,
+      },
+    ]
+  );
+});
+
+test('CT-031: lote OpenCode em dry-run congela a sequencia literal de argv por task, com sufixo #effort', async () => {
+  const tasks = await criarTasks([
+    { numero: 1, done: false },
+    { numero: 2, done: false },
+  ]);
+  const adapterReal = new OpenCodeAdapter(
+    {} as never,
+    new OpenCodeExecutorConfigService(),
+    () => undefined,
+    { leitorDeCorpo: async () => 'CORPO-EXECUTAR-TASK' }
+  );
+  const { runner, layout } = montar({
+    adapter: caixaDeAdapterReal(adapterReal),
+    ferramenta: 'opencode',
+    opcoes: opcoes({ ...OPCOES_OPENCODE, effort: 'high', dryRun: true }),
+  });
+
+  assert.equal(await runner.run(tasks), 'fim_da_lista');
+
+  const linhas = layout.mensagens.filter(
+    ([kind, texto]) => kind === 'info' && texto.startsWith('dry-run: ')
+  );
+  assert.equal(linhas.length, 2);
+  const argvEsperado = (taskPath: string): string =>
+    `dry-run: opencode run --standalone --format json --model zai/glm-4.6#high --agent specifica-executor --auto CORPO-EXECUTAR-TASK\n\n${taskPath}`;
+  assert.equal(linhas[0][1], argvEsperado(tasks[0].caminho));
+  assert.equal(linhas[1][1], argvEsperado(tasks[1].caminho));
+});
+
+test('CT-020: lote ClaudeCode em dry-run congela a sequencia literal de argv por task', async () => {
+  const tasks = await criarTasks([
+    { numero: 1, done: false },
+    { numero: 2, done: false },
+  ]);
+  const adapterReal = new ClaudeCodeAdapter({} as never);
+  await adapterReal.preparar();
+  const corpo = await lerCorpoDeExecucao();
+  const { runner, layout } = montar({
+    adapter: caixaDeAdapterReal(adapterReal),
+    opcoes: opcoes({ dryRun: true }),
+  });
+
+  assert.equal(await runner.run(tasks), 'fim_da_lista');
+
+  const linhas = layout.mensagens.filter(
+    ([kind, texto]) => kind === 'info' && texto.startsWith('dry-run: ')
+  );
+  assert.equal(linhas.length, 2);
+  const argvEsperado = (taskPath: string): string =>
+    `dry-run: claude -p ${corpo}\n\n${taskPath} --output-format json --model sonnet --effort medium --permission-mode bypassPermissions --exclude-dynamic-system-prompt-sections`;
+  assert.equal(linhas[0][1], argvEsperado(tasks[0].caminho));
+  assert.equal(linhas[1][1], argvEsperado(tasks[1].caminho));
+});
+
+test('CT-035: entrega do destilado uma vez por construcao e remocao do arquivo de apoio uma unica vez no encerramento', async () => {
+  const tasks = await criarTasks([
+    { numero: 1, done: false },
+    { numero: 2, done: false },
+  ]);
+  const caminho = await criarDestilado('DESTILADO-CICLO');
+  const aplicados: Array<string | null> = [];
+  let remocoes = 0;
+  const executorConfig = {
+    async aplicarDestilado(destiladoPath: string | null): Promise<void> {
+      aplicados.push(destiladoPath);
+    },
+    async remover(): Promise<void> {
+      remocoes += 1;
+    },
+  };
+  const { runner } = montar({
+    adapter: fakeAdapter({ capacidades: { formaDeInjecaoSelecionavel: true } }),
+    opcoes: opcoes({ contextInjection: 'instructions' }),
+    executorConfig,
+    packPathInicial: caminho,
+  });
+
+  assert.equal(await runner.run(tasks), 'fim_da_lista');
+  await runner.encerrar('fim_da_lista');
+  await runner.encerrar('fim_da_lista');
+
+  assert.deepStrictEqual(aplicados, [caminho]);
+  assert.equal(remocoes, 1);
+});
+
+test('CT-055: preparar roda uma unica vez mesmo quando nenhuma task e executavel', async () => {
+  const tasks = await criarTasks([{ numero: 1, done: true }]);
+  const adapter = fakeAdapter({ preparar: async () => undefined });
+  const { runner, logger } = montar({ adapter });
+
+  assert.equal(await runner.run(tasks), 'fim_da_lista');
+  assert.equal(adapter.chamadas.preparar, 1);
+  assert.equal(adapter.chamadas.runTask, 0);
+  assert.equal(eventos(logger, 'skip').length, 1);
+});
+
+const EXEMPLO_CANONICO: RoteamentoArquivo = {
+  padrao: { tool: 'opencode', model: 'glm-5.3', effort: 'high' },
+  grupos: [
+    { nome: 'backend', tasks: '1-4', model: 'glm-5.3', effort: 'xhigh' },
+    {
+      nome: 'testes',
+      tasks: '5-6',
+      tool: 'claudecode',
+      model: 'claude-sonnet-4-5',
+      effort: 'medium',
+    },
+  ],
+  tasks: [{ numero: 7, effort: 'low' }],
+};
+
+function planoCanonico(): PlanoResolvido {
+  const servico = new RoteamentoService();
+  servico.validar(EXEMPLO_CANONICO, [1, 2, 3, 4, 5, 6, 7]);
+  return servico.resolver(EXEMPLO_CANONICO, {}, [1, 2, 3, 4, 5, 6, 7]);
+}
+
+test('exemplo canonico: as quatro leituras carregam o par efetivo por task', async () => {
+  const tasks = await criarTasks([
+    { numero: 1, done: false },
+    { numero: 2, done: false },
+    { numero: 3, done: false },
+    { numero: 4, done: false },
+    { numero: 5, done: false },
+    { numero: 6, done: false },
+    { numero: 7, done: false },
+  ]);
+  const adapterReal = new OpenCodeAdapter(
+    {} as never,
+    new OpenCodeExecutorConfigService(),
+    () => undefined,
+    { leitorDeCorpo: async () => 'CORPO-EXECUTAR-TASK' }
+  );
+  const { runner, logger, layout } = montar({
+    adapter: caixaDeAdapterReal(adapterReal),
+    ferramenta: 'opencode',
+    opcoes: opcoes({ ...OPCOES_OPENCODE, effort: 'high', dryRun: true }),
+    plano: planoCanonico(),
+  });
+
+  assert.equal(await runner.run(tasks), 'fim_da_lista');
+
+  const esperado = [
+    { task: 'task-1.md', model: 'glm-5.3', effort: 'xhigh' },
+    { task: 'task-2.md', model: 'glm-5.3', effort: 'xhigh' },
+    { task: 'task-3.md', model: 'glm-5.3', effort: 'xhigh' },
+    { task: 'task-4.md', model: 'glm-5.3', effort: 'xhigh' },
+    { task: 'task-5.md', model: 'claude-sonnet-4-5', effort: 'medium' },
+    { task: 'task-6.md', model: 'claude-sonnet-4-5', effort: 'medium' },
+    { task: 'task-7.md', model: 'glm-5.3', effort: 'low' },
+  ];
+
+  const starts = eventos(logger, 'start');
+  assert.deepStrictEqual(
+    starts.map((start) => ({
+      task: start.task,
+      model: start.model,
+      effort: start.effort,
+    })),
+    esperado
+  );
+
+  assert.deepStrictEqual(
+    layout.starts.map((start) => ({
+      task: start.arquivo,
+      model: start.model,
+      effort: start.effort,
+    })),
+    esperado
+  );
+
+  const ends = eventos(logger, 'end');
+  assert.deepStrictEqual(
+    ends.map((end) => ({
+      task: end.task,
+      model: end.model_solicitado,
+      effort: end.effort,
+    })),
+    esperado
+  );
+
+  const linhas = layout.mensagens.filter(
+    ([kind, texto]) => kind === 'info' && texto.startsWith('dry-run: ')
+  );
+  assert.equal(linhas.length, 7);
+  const modeloDaLinha = (indice: number): string => {
+    const casou = /--model (\S+)/.exec(linhas[indice][1]);
+    assert.ok(casou, `dry-run da task ${indice + 1} precisa exibir o --model`);
+    return casou[1];
+  };
+  assert.equal(modeloDaLinha(3), 'glm-5.3#xhigh');
+  assert.equal(modeloDaLinha(5), 'claude-sonnet-4-5#medium');
+  assert.equal(modeloDaLinha(6), 'glm-5.3#low');
+});
+
+// task-7 (roteamento-execucao-por-task) - adapter corrente por task, preparar
+// por adapter distinto, entrega do destilado na forma corrente e dry-run com o
+// executavel da task (CT-061 parte 2, CT-055 estendido, CT-035 revisado)
+// ---------------------------------------------------------------------------
+
+function planoPorDeclaracao(declaracoes: Array<[number, PlanoPorTask]>): PlanoResolvido {
+  return {
+    arquivo: null,
+    padrao: {},
+    grupos: [],
+    tasksIndividuais: [],
+    porTask: new Map<number, PlanoPorTask>(declaracoes),
+    ferramentasDistintas: [...new Set(declaracoes.map(([, plano]) => plano.tool))],
+    selecaoFinal: declaracoes.map(([numero]) => numero).join(','),
+    sobreposicoes: [],
+  };
+}
+
+function adaptersDeFerramentas(
+  open: ReturnType<typeof fakeAdapter>,
+  claude: ReturnType<typeof fakeAdapter>
+): ReadonlyMap<ExecutorToolSlug, RunnerToolAdapter> {
+  return new Map<ExecutorToolSlug, RunnerToolAdapter>([
+    ['opencode', open.obj as never],
+    ['claudecode', claude.obj as never],
+  ]);
+}
+
+function opcoesPorFerramentaDoExemplo(): ReadonlyMap<ExecutorToolSlug, ExecutarTasksOptions> {
+  return new Map<ExecutorToolSlug, ExecutarTasksOptions>([
+    ['opencode', opcoes({ tool: 'opencode', model: 'glm-5.3', effort: 'high' })],
+    ['claudecode', opcoes({ tool: 'claudecode', model: 'glm-5.3', effort: 'high' })],
+  ]);
+}
+
+test('exemplo canonico ponta a ponta: adapter corrente por task, na ordem numerica, sem quebra de lote', async () => {
+  const tasks = await criarTasks([
+    { numero: 1, done: false },
+    { numero: 2, done: false },
+    { numero: 3, done: false },
+    { numero: 4, done: false },
+    { numero: 5, done: false },
+    { numero: 6, done: false },
+    { numero: 7, done: false },
+  ]);
+  const adapterOpen = fakeAdapter({ preparar: async () => undefined });
+  const adapterClaude = fakeAdapter({ preparar: async () => undefined });
+
+  const { runner, logger } = montar({
+    adapter: adapterOpen,
+    ferramenta: 'opencode',
+    plano: planoCanonico(),
+    adapters: adaptersDeFerramentas(adapterOpen, adapterClaude),
+    opcoesPorFerramenta: opcoesPorFerramentaDoExemplo(),
+  });
+
+  assert.equal(await runner.run(tasks), 'fim_da_lista');
+
+  assert.equal(adapterOpen.chamadas.runTask, 5);
+  assert.equal(adapterClaude.chamadas.runTask, 2);
+  assert.equal(adapterOpen.chamadas.preparar, 1);
+  assert.equal(adapterClaude.chamadas.preparar, 1);
+
+  const esperado = [
+    { task: 'task-1.md', tool: 'opencode', model: 'glm-5.3', effort: 'xhigh' },
+    { task: 'task-2.md', tool: 'opencode', model: 'glm-5.3', effort: 'xhigh' },
+    { task: 'task-3.md', tool: 'opencode', model: 'glm-5.3', effort: 'xhigh' },
+    { task: 'task-4.md', tool: 'opencode', model: 'glm-5.3', effort: 'xhigh' },
+    { task: 'task-5.md', tool: 'claudecode', model: 'claude-sonnet-4-5', effort: 'medium' },
+    { task: 'task-6.md', tool: 'claudecode', model: 'claude-sonnet-4-5', effort: 'medium' },
+    { task: 'task-7.md', tool: 'opencode', model: 'glm-5.3', effort: 'low' },
+  ];
+
+  const starts = eventos(logger, 'start');
+  assert.deepStrictEqual(
+    starts.map((start) => ({
+      task: start.task,
+      tool: start.tool,
+      model: start.model,
+      effort: start.effort,
+    })),
+    esperado
+  );
+
+  const ends = eventos(logger, 'end');
+  assert.deepStrictEqual(
+    ends.map((end) => ({
+      task: end.task,
+      tool: end.tool,
+      model: end.model_solicitado,
+      effort: end.effort,
+    })),
+    esperado
+  );
+
+  const trioDaEntrada = (e: EntradaDeTask): { model: string; effort: string } => {
+    const opcoesDaEntrada = (e as unknown as { opcoes: ExecutarTasksOptions }).opcoes;
+    return { model: opcoesDaEntrada.model, effort: opcoesDaEntrada.effort };
+  };
+  assert.deepStrictEqual(
+    adapterOpen.entradas.map(trioDaEntrada),
+    [
+      { model: 'glm-5.3', effort: 'xhigh' },
+      { model: 'glm-5.3', effort: 'xhigh' },
+      { model: 'glm-5.3', effort: 'xhigh' },
+      { model: 'glm-5.3', effort: 'xhigh' },
+      { model: 'glm-5.3', effort: 'low' },
+    ]
+  );
+  assert.deepStrictEqual(
+    adapterClaude.entradas.map(trioDaEntrada),
+    [
+      { model: 'claude-sonnet-4-5', effort: 'medium' },
+      { model: 'claude-sonnet-4-5', effort: 'medium' },
+    ]
+  );
+});
+
+test('dry-run do exemplo canonico usa o executavel da ferramenta da task corrente', async () => {
+  const tasks = await criarTasks([
+    { numero: 1, done: false },
+    { numero: 2, done: false },
+    { numero: 3, done: false },
+    { numero: 4, done: false },
+    { numero: 5, done: false },
+    { numero: 6, done: false },
+    { numero: 7, done: false },
+  ]);
+  const adapterOpen = new OpenCodeAdapter(
+    {} as never,
+    new OpenCodeExecutorConfigService(),
+    () => undefined,
+    { leitorDeCorpo: async () => 'CORPO-EXECUTAR-TASK' }
+  );
+  const adapterClaude = new ClaudeCodeAdapter({} as never);
+  const adapters = new Map<ExecutorToolSlug, RunnerToolAdapter>([
+    ['opencode', adapterOpen as never],
+    ['claudecode', adapterClaude as never],
+  ]);
+  const opcoesPorFerramenta = new Map<ExecutorToolSlug, ExecutarTasksOptions>([
+    ['opencode', opcoes({ ...OPCOES_OPENCODE, dryRun: true })],
+    ['claudecode', opcoes({ dryRun: true })],
+  ]);
+  const { runner, layout } = montar({
+    adapter: caixaDeAdapterReal(adapterOpen),
+    ferramenta: 'opencode',
+    opcoes: opcoes({ dryRun: true }),
+    plano: planoCanonico(),
+    adapters,
+    opcoesPorFerramenta,
+  });
+
+  assert.equal(await runner.run(tasks), 'fim_da_lista');
+
+  const linhas = layout.mensagens.filter(
+    ([kind, texto]) => kind === 'info' && texto.startsWith('dry-run: ')
+  );
+  assert.equal(linhas.length, 7);
+  const executavelDaLinha = (indice: number): string => linhas[indice][1].split(' ')[1];
+  assert.deepEqual(
+    [0, 1, 2, 3, 4, 5, 6].map(executavelDaLinha),
+    ['opencode', 'opencode', 'opencode', 'opencode', 'claude', 'claude', 'opencode']
+  );
+});
+
+test('CT-055 estendido: falha de preparar degrada apenas as tasks da ferramenta do adapter que falhou', async () => {
+  const tasks = await criarTasks([
+    { numero: 1, done: false },
+    { numero: 2, done: false },
+  ]);
+  const adapterOpen = fakeAdapter({
+    preparar: async () => {
+      throw new Error('falha ao preparar o OpenCode');
+    },
+  });
+  const adapterClaude = fakeAdapter();
+  const plano = planoPorDeclaracao([
+    [1, { tool: 'opencode', model: 'glm-5.3', effort: 'xhigh' }],
+    [2, { tool: 'claudecode', model: 'claude-sonnet-4-5', effort: 'medium' }],
+  ]);
+  const { runner, logger, layout } = montar({
+    adapter: adapterOpen,
+    ferramenta: 'opencode',
+    plano,
+    adapters: adaptersDeFerramentas(adapterOpen, adapterClaude),
+    opcoesPorFerramenta: opcoesPorFerramentaDoExemplo(),
+  });
+
+  assert.equal(await runner.run(tasks), 'fim_da_lista');
+
+  assert.equal(adapterOpen.chamadas.runTask, 0);
+  assert.equal(adapterClaude.chamadas.runTask, 1);
+  assert.ok(
+    layout.mensagens.some(
+      ([kind, texto]) => kind === 'aviso' && texto === 'falha ao preparar o OpenCode'
+    )
+  );
+  const ends = eventos(logger, 'end');
+  assert.equal(ends.length, 2);
+  assert.equal(ends[0].is_error, true);
+  assert.equal(ends[0].tool, 'opencode');
+  assert.equal(ends[1].is_error, false);
+  assert.equal(ends[1].tool, 'claudecode');
+});
+
+test('CT-035 revisado: troca de ferramenta invalida a entrega do destilado e a reentrega na forma corrente', async () => {
+  const tasks = await criarTasks([
+    { numero: 1, done: false },
+    { numero: 2, done: false },
+    { numero: 3, done: false },
+  ]);
+  const caminho = await criarDestilado('DESTILADO-MISTO');
+  const aplicados: Array<string | null> = [];
+  const executorConfig = {
+    async aplicarDestilado(destiladoPath: string | null): Promise<void> {
+      aplicados.push(destiladoPath);
+    },
+    async remover(): Promise<void> {},
+  };
+  const adapterOpen = fakeAdapter({
+    capacidades: { formaDeInjecaoSelecionavel: true },
+    preparar: async () => undefined,
+  });
+  const adapterClaude = fakeAdapter();
+  const plano = planoPorDeclaracao([
+    [1, { tool: 'opencode', model: 'glm-5.3', effort: 'xhigh' }],
+    [2, { tool: 'claudecode', model: 'claude-sonnet-4-5', effort: 'medium' }],
+    [3, { tool: 'opencode', model: 'glm-5.3', effort: 'low' }],
+  ]);
+  const opcoesPorFerramenta = new Map<ExecutorToolSlug, ExecutarTasksOptions>([
+    ['opencode', opcoes({ tool: 'opencode', contextInjection: 'instructions' })],
+    ['claudecode', opcoes({ tool: 'claudecode' })],
+  ]);
+  const { runner } = montar({
+    adapter: adapterOpen,
+    ferramenta: 'opencode',
+    plano,
+    adapters: adaptersDeFerramentas(adapterOpen, adapterClaude),
+    opcoesPorFerramenta,
+    executorConfig,
+    packPathInicial: caminho,
+  });
+
+  assert.equal(await runner.run(tasks), 'fim_da_lista');
+
+  assert.deepStrictEqual(aplicados, [caminho, caminho]);
 });
