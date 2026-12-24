@@ -1,3 +1,4 @@
+import { AVISO_CONTEXTO_INJETADO } from '../contexto-injetado.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ExecutarTasksOptions, PreflightContexto } from '../../types/executar-tasks.js';
@@ -271,7 +272,7 @@ export class CodexAdapter implements ToolAdapter {
         return undefined;
       });
     const execucao = await this.executarDialogo(entrada.opcoes, cwd, prompt, onStderrChunk, signal, {
-      developerInstructions, requisitos,
+      developerInstructions: developerInstructions?.trim() ? `${AVISO_CONTEXTO_INJETADO}\n\n${developerInstructions}` : undefined, requisitos,
     });
     if (requisitos.length === 0 || (execucao.isError && execucao.numTurns === 0)) {
       return execucao;

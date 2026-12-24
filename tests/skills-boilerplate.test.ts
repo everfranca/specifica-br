@@ -368,8 +368,8 @@ test('skill executar-task tem frontmatter com name, description e metadata.versi
   );
   assert.match(
     conteudo,
-    /^metadata:\n {2}version: 1\.1\.0$/m,
-    'skill executar-task: metadata.version ausente ou diferente de 1.1.0'
+    /^metadata:\n {2}version: 1\.2\.0$/m,
+    'skill executar-task: metadata.version ausente ou diferente de 1.2.0'
   );
 
   const corpo = conteudo.replace(/^---\n[\s\S]*?\n---\n/, '');
@@ -1497,6 +1497,59 @@ test('validadores nao geram falso positivo para URL com segmento home', () => {
     const script = path.join(DIRETORIO_SKILLS, 'gerar-prd', 'scripts', 'validar-prd.mjs');
     const resultado = executarValidador(script, alvo);
     assert.equal(resultado.codigo, 0, `URL com segmento /home/ nao deveria ser rejeitada; saida: ${resultado.saida}`);
+  } finally {
+    rmSync(diretorio, { recursive: true, force: true });
+  }
+});
+
+
+test('SDD preserva exportacao textual, fallback integral e validacoes com injecao', () => {
+  const tasks = readFileSync(path.join(DIRETORIO_SKILLS, 'gerar-tasks', 'SKILL.md'), 'utf8');
+  const executar = readFileSync(path.join(DIRETORIO_SKILLS, 'executar-task', 'SKILL.md'), 'utf8');
+  assert.match(tasks, /Não reimprima arquivos gravados/);
+  assert.match(tasks, /FILE_PATH: caminho/);
+  assert.match(tasks, /conteúdo Markdown integral/);
+  assert.match(executar, /independentemente\s+do tamanho/);
+  assert.match(executar, /Nunca omita\s+requisitos ou validações/);
+  assert.match(executar, /use-o diretamente e não releia/);
+});
+
+
+test('amostra SDD conserva requisitos, decisoes, tasks e verificacoes nos tres validadores', () => {
+  const diretorio = mkdtempSync(path.join(tmpdir(), 'sdd-rastreabilidade-'));
+  try {
+    const vinculos = [
+      ['RF-001', 'CT-001', 'task-1.md', 'verificar-emissao'],
+      ['RF-002', 'CT-002', 'task-2.md', 'verificar-aprovacao'],
+      ['RNF-001', 'ENV-001', 'task-2.md', 'verificar-latencia'],
+    ];
+    const linhas = vinculos.map(v => `| ${v.join(' | ')} |`).join('\n');
+    const matriz = `\n### Rastreabilidade\n| Requisito | Decisao | Task | Verificacao |\n| --- | --- | --- | --- |\n${linhas}\n`;
+    const artefatos: Record<string, string> = {
+      'prd.md': PRD_CONFORME,
+      'techspec.md': TECHSPEC_CONFORME + matriz,
+      'tasks.md': TASKS_MD_CONFORME,
+      'task-1.md': TASK_1_CONFORME + '\n' + vinculos.filter(v => v[2] === 'task-1.md').map(v => `| ${v.join(' | ')} |`).join('\n'),
+      'task-2.md': TASK_2_CONFORME + '\n' + vinculos.filter(v => v[2] === 'task-2.md').map(v => `| ${v.join(' | ')} |`).join('\n'),
+    };
+    for (const [nome, texto] of Object.entries(artefatos)) {
+      writeFileSync(path.join(diretorio, nome), texto);
+    }
+    const requisitos = [...new Set([...PRD_CONFORME.matchAll(/\*\*\[(R[N]?F-\d+)\]/g)].map(m => m[1]))];
+    assert.deepEqual(requisitos.sort(), vinculos.map(v => v[0]).sort());
+    for (const [requisito, contrato, task, verificacao] of vinculos) {
+      assert.ok(artefatos['techspec.md'].includes(`| ${requisito} | ${contrato} | ${task} | ${verificacao} |`));
+      assert.ok(artefatos[task].includes(contrato));
+      assert.ok(artefatos[task].includes(verificacao));
+    }
+    for (const [skill, nomes] of [
+      ['gerar-prd', ['prd.md']],
+      ['gerar-techspec', ['techspec.md']],
+      ['gerar-tasks', ['techspec.md', 'tasks.md', 'task-1.md', 'task-2.md']],
+    ] as const) {
+      const resultado = executarValidador(path.join(DIRETORIO_SKILLS, skill, 'scripts', `validar-${skill.replace('gerar-', '')}.mjs`), ...nomes.map(nome => path.join(diretorio, nome)));
+      assert.equal(resultado.codigo, 0, resultado.saida);
+    }
   } finally {
     rmSync(diretorio, { recursive: true, force: true });
   }

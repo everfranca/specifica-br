@@ -399,6 +399,31 @@ export type OrigemHorario = 'informado' | 'sondagem';
 /** Contexto em que o limite de uso foi detectado (CT-043). */
 export type ContextoDeEspera = 'task' | 'context_pack';
 
+export interface RunEventAttemptEnd extends TokenCounters {
+  event: 'attempt_end';
+  attempt_id: string;
+  ts: string;
+  contexto: ContextoDeEspera;
+  task: string;
+  tentativa: number;
+  tool: string;
+  model_solicitado: string;
+  modelos_reportados: string;
+  effort: EffortLevel;
+  reasoning_tokens: number | null;
+  num_turns: number;
+  wall_seconds: number;
+  duration_ms: number;
+  duration_api_ms: number;
+  custo_usd: number;
+  exit_code: number;
+  subtype: string;
+  is_error: boolean;
+  contabilidade_parcial: boolean;
+  consumo_contabilizado: boolean;
+  dry_run: boolean;
+}
+
 export interface RunEventRateLimited {
   event: 'rate_limited';
   ts: string;
@@ -494,6 +519,7 @@ export interface RunEventRunEnd {
 
 export type RunEvent =
   | RunEventRunStart
+  | RunEventAttemptEnd
   | RunEventPreflight
   | RunEventTasksNaoCertificadas
   | RunEventPackReused

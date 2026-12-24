@@ -1,0 +1,144 @@
+{
+  "baselineCommit": "98459e8f26c38ced7ae0a4377b4011a3d3807133",
+  "metodo": "T4 e simulador local; nenhum consumo remoto medido",
+  "antes": {
+    "unidadeEstimada": "caracteres Unicode / 4 (T4)",
+    "hipoteses": "10 tasks de 6000 caracteres; contexto de 8000 caracteres; uma releitura evitável por tentativa; sem modelo remoto; sem simular cache do provedor; inclui aviso de injeção e resposta/índice fixos de 500 caracteres; exclui fontes dinâmicas, mensagens de sistema, código, testes e histórico incremental",
+    "estaticos": {
+      "gerar-prd": 4488.5,
+      "gerar-techspec": 10172,
+      "gerar-tasks": 9134.5,
+      "executar-task": 3418.25
+    },
+    "cenariosEstimados": {
+      "normal": {
+        "etapas": {
+          "prd": 4488.5,
+          "techspec": 10172,
+          "tasks": 39259.5,
+          "execucao": 89182.5
+        },
+        "total": 143102.5
+      },
+      "sem_contexto": {
+        "etapas": {
+          "prd": 4488.5,
+          "techspec": 10172,
+          "tasks": 39259.5,
+          "execucao": 49182.5
+        },
+        "total": 103102.5
+      },
+      "desatualizado": {
+        "etapas": {
+          "prd": 4488.5,
+          "techspec": 10172,
+          "tasks": 39259.5,
+          "execucao": 89182.5
+        },
+        "total": 143102.5
+      },
+      "retomada": {
+        "etapas": {
+          "prd": 4488.5,
+          "techspec": 10172,
+          "tasks": 39259.5,
+          "execucao": 98100.75
+        },
+        "total": 152020.75
+      }
+    },
+    "construcoesSinteticas": {
+      "normal": {
+        "chamadas": 1,
+        "tokensFicticios": 150
+      },
+      "ausente": {
+        "chamadas": 1,
+        "tokensFicticios": 150
+      },
+      "toque": {
+        "chamadas": 2,
+        "tokensFicticios": 300
+      },
+      "desatualizado": {
+        "chamadas": 2,
+        "tokensFicticios": 300
+      },
+      "retomada": {
+        "chamadas": 1,
+        "tokensFicticios": 150
+      }
+    }
+  },
+  "depois": {
+    "unidadeEstimada": "caracteres Unicode / 4 (T4)",
+    "hipoteses": "10 tasks de 6000 caracteres; contexto de 8000 caracteres; uma releitura evitável por tentativa; sem modelo remoto; sem simular cache do provedor; inclui aviso de injeção e resposta/índice fixos de 500 caracteres; exclui fontes dinâmicas, mensagens de sistema, código, testes e histórico incremental",
+    "estaticos": {
+      "gerar-prd": 4488.5,
+      "gerar-techspec": 10210.5,
+      "gerar-tasks": 9290,
+      "executar-task": 3510.25
+    },
+    "cenariosEstimados": {
+      "normal": {
+        "etapas": {
+          "prd": 4488.5,
+          "techspec": 10210.5,
+          "tasks": 24415,
+          "execucao": 70762.5
+        },
+        "total": 109876.5
+      },
+      "sem_contexto": {
+        "etapas": {
+          "prd": 4488.5,
+          "techspec": 10210.5,
+          "tasks": 24415,
+          "execucao": 50102.5
+        },
+        "total": 89216.5
+      },
+      "desatualizado": {
+        "etapas": {
+          "prd": 4488.5,
+          "techspec": 10210.5,
+          "tasks": 24415,
+          "execucao": 70762.5
+        },
+        "total": 109876.5
+      },
+      "retomada": {
+        "etapas": {
+          "prd": 4488.5,
+          "techspec": 10210.5,
+          "tasks": 24415,
+          "execucao": 77838.75
+        },
+        "total": 116952.75
+      }
+    },
+    "construcoesSinteticas": {
+      "normal": {
+        "chamadas": 1,
+        "tokensFicticios": 150
+      },
+      "ausente": {
+        "chamadas": 1,
+        "tokensFicticios": 150
+      },
+      "toque": {
+        "chamadas": 1,
+        "tokensFicticios": 150
+      },
+      "desatualizado": {
+        "chamadas": 2,
+        "tokensFicticios": 300
+      },
+      "retomada": {
+        "chamadas": 1,
+        "tokensFicticios": 150
+      }
+    }
+  }
+}

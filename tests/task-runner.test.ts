@@ -1629,6 +1629,11 @@ test('(RF-017) task barrada e retomada conta uma vez, produz uma evidencia e som
   assert.equal(evidencias.length, 1);
   // Os tokens da tentativa barrada estao somados ao total do lote.
   assert.equal(accounting.total.tokensGastosAcumulado, 20000);
+  const tentativas = eventos(logger, 'attempt_end');
+  assert.deepEqual(tentativas.map(e => e.tentativa), [1, 2]);
+  assert.ok(tentativas.every(e => e.consumo_contabilizado === true));
+  assert.equal(tentativas.reduce((total, e) => total + Number(e.input_tokens) + Number(e.output_tokens) + Number(e.cache_creation_input_tokens) + Number(e.cache_read_input_tokens) + Number(e.reasoning_tokens ?? 0), 0), 20000);
+
   assert.equal(runEnd.tokens_gastos_total, 20000);
 });
 

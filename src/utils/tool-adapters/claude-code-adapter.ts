@@ -1,3 +1,4 @@
+import { AVISO_CONTEXTO_INJETADO } from '../contexto-injetado.js';
 import path from 'node:path';
 import process from 'node:process';
 import fs from 'fs-extra';
@@ -103,7 +104,7 @@ export class ClaudeCodeAdapter implements ToolAdapter {
 
     const args: string[] = [
       '-p',
-      `${this.corpoDeExecucao}\n\n${taskPath}`,
+      `${this.corpoDeExecucao}\n\n${taskPath}${contextoExecucaoPath ? `\n\n${AVISO_CONTEXTO_INJETADO}` : ''}`,
       '--output-format',
       'json',
       '--model',

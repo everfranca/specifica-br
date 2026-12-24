@@ -2,7 +2,7 @@
 name: gerar-tasks
 description: Gera a lista de tasks de implementação a partir do PRD e da Tech Spec, com atomicidade (uma camada tecnológica por task), rastreabilidade total de contratos CT/ENV/SEC-XXX, cruzamento com documentos CORE, task de sincronização de divergências DIV-XXX e checkpoint com DE ACORDO. Use esta skill SEMPRE que o usuário pedir "/gerar-tasks", "gerar tasks", "quebrar em tarefas", "lista de tarefas de implementação", "task breakdown" ou for transformar um PRD e uma Tech Spec aprovados em arquivos task-N.md executáveis, mesmo sem mencionar a palavra task.
 metadata:
-  version: 0.10.1
+  version: 0.11.0
 ---
 
 # Skill: gerar-tasks
@@ -97,7 +97,7 @@ Localizado o diretório, use-o como base para os caminhos internos da skill. Se 
 
 ## 3. Fluxo de Execução (7 passos)
 
-1. **Análise e Contexto:** leia o PRD e o Tech Spec. Entenda o objetivo macro e as restrições.
+1. **Análise e Contexto:** leia PRD e Tech Spec por seções completas conforme a regra 2. Localize os IDs e cabeçalhos; reutilize trechos inalterados já disponíveis. Se o recorte não cobrir objetivo, restrições ou rastreabilidade, amplie até o documento completo.
 2. **Quebra de Tarefas:** identifique dependências, quebre em passos lógicos e sequenciais. Pergunte-se: "um executor realizaria a task só lendo este arquivo?" Se não, detalhe mais.
 3. **Research por task (exploração de código):** para cada task, explore o código existente (arquivos similares, imports, config) para (a) preencher `Arquivos Alvo`/§5 com caminhos reais e (b) produzir 1 exemplo canônico CURTO e representativo no §4, ancorado em um padrão já usado no repositório. Consulte MCPs/skills disponíveis (regra 9) para validar APIs/versões. O exemplo é curto: o few-shot rico vive na task gerada, não no template.
 4. **Descoberta de Skills e MCPs:** execute a regra 8 (BLOCO-DESC) nos escopos PROJETO e GLOBAL e aplique a regra 9 por task. Conclua o inventário e o vínculo por task antes do Passo 6.
@@ -107,15 +107,13 @@ Localizado o diretório, use-o como base para os caminhos internos da skill. Se 
 
 ## 4. Formato de Saída
 
-Somente após o usuário aprovar o plano, a saída segue estritamente este formato, para automação do salvamento:
+Após aprovação e validação, com gravação disponível, entregue apenas os caminhos
+persistidos, a quantidade de tasks, a cobertura CT/ENV/SEC e o resultado do validador.
+Não reimprima arquivos gravados. Mantenha o checkpoint e todas as validações.
 
-FILE_PATH: `./specs/features/[nome-da-funcionalidade]/tasks.md`
-
-```markdown
-[Conteudo do tasks.md]
-```
-
-(e, na mesma saída, um bloco FILE_PATH por `task-N.md` gerado)
+Quando não houver gravação disponível ou o usuário solicitar exportação textual,
+preserve o protocolo de salvamento: um bloco `FILE_PATH: caminho` seguido do
+conteúdo Markdown integral para `tasks.md` e para cada `task-N.md`.
 
 ## 5. Validação Determinística Pós-Geração (BLOQUEANTE)
 

@@ -1,3 +1,4 @@
+import { AVISO_CONTEXTO_INJETADO } from '../dist/utils/contexto-injetado.js';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
@@ -257,14 +258,14 @@ test('Codex constrói e reutiliza o contexto por padrão e respeita --no-context
   assert.equal(turnos.length, 3);
   assert.ok(turnos.every((c) => c.params.effort === 'high'));
   assert.deepEqual(aposConstrucao.filter((c) => c.method === 'thread/start').map((c) =>
-    c.params.developerInstructions), [undefined, undefined, conteudo, conteudo]);
+    c.params.developerInstructions), [undefined, undefined, `${AVISO_CONTEXTO_INJETADO}\n\n${conteudo}`, `${AVISO_CONTEXTO_INJETADO}\n\n${conteudo}`]);
 
   const reutilizando = await f.rodar(opcoes);
   assert.equal(reutilizando.codigo, 0, reutilizando.saida);
   const chamadasReuso = (await f.chamadas()).slice(semContextoChamadas.length + aposConstrucao.length);
   assert.equal(chamadasReuso.filter((c) => c.method === 'turn/start').length, 2);
   assert.deepEqual(chamadasReuso.filter((c) => c.method === 'thread/start').map((c) =>
-    c.params.developerInstructions), [undefined, conteudo, conteudo]);
+    c.params.developerInstructions), [undefined, `${AVISO_CONTEXTO_INJETADO}\n\n${conteudo}`, `${AVISO_CONTEXTO_INJETADO}\n\n${conteudo}`]);
 });
 
 test('a CLI compilada usa o procedimento do pacote e mantém uma sessão independente por tarefa', posix, async (t) => {

@@ -1,3 +1,5 @@
+import { contextoConfere, fingerprintDoContexto, salvarFingerprintDoContexto } from './context-pack-fingerprint.js';
+import { dadosDaTentativa } from './attempt-accounting.js';
 import path from 'node:path';
 import fs from 'fs-extra';
 import type {
@@ -117,6 +119,7 @@ interface DecisaoDeriva {
  */
 export class ContextPackService {
   private jaTentouConstruir = false;
+  private fontesDaUltimaTentativa: string | null = null;
   private ultimoResultado: PackResult | null = null;
   private abortSolicitado = false;
   private avisouArchitectureAusente = false;
@@ -147,12 +150,6 @@ export class ContextPackService {
     private readonly relogio: Relogio = relogioDoSistema
   ) {}
 
-  /**
-   * Regra de deriva de CT-013. Reconstroi quando o destilado nao existe ou quando
-   * o `mtimeMs` de qualquer fonte existente e maior que o dele. A primeira fonte
-   * mais recente, na ordem de precedencia, determina o resultado. Fonte ausente e
-   * ignorada, sem erro.
-   */
   public async precisaReconstruir(
     featureDir: string,
     projectRoot: string
@@ -163,11 +160,27 @@ export class ContextPackService {
       return { reconstruir: true, motivo: 'inexistente', fonteAlterada: null };
     }
 
+    try {
+      const fontesAtuais = await fingerprintDoContexto(featureDir, projectRoot);
+      if (await fs.pathExists(`${destilado}.fingerprint.json`)) {
+        const confere = await contextoConfere(featureDir, fontesAtuais);
+        return {
+          reconstruir: !confere,
+          motivo: confere ? 'em_dia' : 'conteudo_alterado',
+          fonteAlterada: null,
+        };
+      }
+    } catch {
+      return { reconstruir: true, motivo: 'fingerprint_invalido', fonteAlterada: null };
+    }
+
     const destiladoMtime = (await fs.stat(destilado)).mtimeMs;
     const fontes = [
       path.join(featureDir, 'techspec.md'),
       path.join(featureDir, 'prd.md'),
       path.join(projectRoot, 'specs', 'core', 'architecture.md'),
+      path.join(projectRoot, 'AGENTS.md'),
+      path.join(projectRoot, 'CLAUDE.md'),
     ];
 
     for (const fonte of fontes) {
@@ -180,14 +193,14 @@ export class ContextPackService {
       }
     }
 
+    try {
+      await salvarFingerprintDoContexto(featureDir, await fingerprintDoContexto(featureDir, projectRoot));
+    } catch {
+      return { reconstruir: true, motivo: 'fingerprint_invalido', fonteAlterada: null };
+    }
     return { reconstruir: false, motivo: 'em_dia', fonteAlterada: null };
   }
 
-  /**
-   * Fluxo completo do passo 7. `--no-context-pack` devolve `desligado` sem tocar a
-   * CLI nem gravar evento. A construcao ocorre no maximo uma vez por execucao: so
-   * uma deriva nova (`fonte_mais_recente`) admite uma segunda construcao.
-   */
   public async ensure(contexto: ContextPackContexto): Promise<PackResult> {
     const { featureDir, projectRoot, opcoes } = contexto;
 
@@ -208,7 +221,12 @@ export class ContextPackService {
       return this.reaproveitar(contexto, destilado);
     }
 
-    const derivaNova = deriva.motivo === 'fonte_mais_recente';
+    let derivaNova = false;
+    try {
+      derivaNova = this.fontesDaUltimaTentativa !== JSON.stringify(await fingerprintDoContexto(featureDir, projectRoot));
+    } catch {
+      derivaNova = false;
+    }
     if (this.jaTentouConstruir && !derivaNova) {
       // A falha ja aconteceu e o resultado em cache e devolvido de novo. O
       // desfecho volta a ser anunciado: uma falha silenciosa por task e pior
@@ -292,6 +310,15 @@ export class ContextPackService {
     destilado: string
   ): Promise<PackResult> {
     const { featureDir, cwd, opcoes } = contexto;
+    let fontesAntes: Record<string, string | null>;
+    try {
+      fontesAntes = await fingerprintDoContexto(featureDir, contexto.projectRoot);
+    } catch {
+      this.emitir(contexto, 'aviso', 'nao foi possivel verificar as fontes - seguindo sem o Contexto de Execucao');
+      return this.resultadoSimples('falhou', 'fontes_ilegíveis');
+    }
+
+    this.fontesDaUltimaTentativa = JSON.stringify(fontesAntes);
 
     const prompt = CONTEXT_PACK_PROMPT.split('{{FEATURE_DIR}}')
       .join(featureDir)
@@ -334,6 +361,21 @@ export class ContextPackService {
       );
 
       duracaoSegundos = Math.max(0, Math.round((this.relogio.agora() - inicio) / 1000));
+
+      await this.logger.logEvent({
+        event: 'attempt_end',
+        ts: '',
+        contexto: 'context_pack',
+        task: NOME_DESTILADO,
+        tentativa,
+        tool: 'slug' in this.adapter ? String(this.adapter.slug) : 'desconhecido',
+        model_solicitado: opcoes.model,
+        effort: opcoes.effort,
+        wall_seconds: duracaoSegundos,
+        consumo_contabilizado: !(this.abortSolicitado || resultado.aborted || resultado.timedOut),
+        dry_run: false,
+        ...dadosDaTentativa(resultado),
+      });
 
       // O filho morto por SIGTERM nao tem desfecho a avaliar: sem esta guarda,
       // ele cairia no caminho normal e viraria `arquivo_nao_gerado`, afirmando
@@ -379,9 +421,23 @@ export class ContextPackService {
     const { tokensDaTask, custoDaTask } = this.accounting.accumulate(resultado);
     this.jaTentouConstruir = true;
 
-    const sucesso = resultado.exitCode === 0 && !resultado.isError && arquivoExiste;
+    let fontesEstaveis = false;
+    if (resultado.exitCode === 0 && !resultado.isError && arquivoExiste) {
+      try {
+        fontesEstaveis = JSON.stringify(fontesAntes) === JSON.stringify(await fingerprintDoContexto(featureDir, contexto.projectRoot));
+        if (fontesEstaveis) {
+          await salvarFingerprintDoContexto(featureDir, fontesAntes);
+        }
+      } catch {
+        fontesEstaveis = false;
+      }
+    }
+    const sucesso = resultado.exitCode === 0 && !resultado.isError && arquivoExiste && fontesEstaveis;
 
     if (!sucesso) {
+      if (arquivoExiste) {
+        await fs.writeJson(`${destilado}.fingerprint.json`, { versao: 0 }).catch(() => undefined);
+      }
       this.encerrarEtapa(
         contexto,
         'aviso',
@@ -392,7 +448,7 @@ export class ContextPackService {
         ? 'arquivo_nao_gerado'
         : resultado.isError
           ? 'is_error'
-          : 'exit_code';
+          : resultado.exitCode !== 0 ? 'exit_code' : 'fontes_ou_fingerprint_alterados';
 
       await this.logger.logEvent({
         event: 'pack_build_failed',

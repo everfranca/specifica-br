@@ -1,3 +1,4 @@
+import { AVISO_CONTEXTO_INJETADO } from '../dist/utils/contexto-injetado.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -195,7 +196,7 @@ test('buildTaskArgs concatena o destilado ao posicional como um unico elemento d
   assert.equal(args.length, 10);
   assert.equal(
     args[9],
-    `${CORPO_TEMPLATE_TESTE}\n\n/projeto/specs/features/exemplo/task-1.md\n\n# Contexto\nlinha`
+    `${CORPO_TEMPLATE_TESTE}\n\n/projeto/specs/features/exemplo/task-1.md\n\n${AVISO_CONTEXTO_INJETADO}\n\n# Contexto\nlinha`
   );
 });
 
@@ -222,7 +223,7 @@ test('buildTaskArgs com esforco high e destilado confere com o schema de saida d
   ]);
   assert.equal(
     args[9],
-    `${CORPO_TEMPLATE_TESTE}\n\n/abs/projeto/specs/features/exemplo/task-1.md\n\n<contexto-execucao: 42 bytes>`
+    `${CORPO_TEMPLATE_TESTE}\n\n/abs/projeto/specs/features/exemplo/task-1.md\n\n${AVISO_CONTEXTO_INJETADO}\n\n<contexto-execucao: 42 bytes>`
   );
   assert.equal(args.length, 10);
 });

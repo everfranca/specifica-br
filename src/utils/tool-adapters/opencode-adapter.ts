@@ -1,3 +1,4 @@
+import { AVISO_CONTEXTO_INJETADO } from '../contexto-injetado.js';
 import path from 'node:path';
 import process from 'node:process';
 import type { EffortLevel, ExecutarTasksOptions } from '../../types/executar-tasks.js';
@@ -222,6 +223,9 @@ export class OpenCodeAdapter implements ToolAdapter {
     ];
 
     const partes: string[] = [this.corpoDeExecucao, taskPath];
+    if (contextoExecucaoConteudo?.trim() || (opcoes.contextInjection === 'instructions' && entrada.contextoExecucaoPath)) {
+      partes.push(AVISO_CONTEXTO_INJETADO);
+    }
 
     if (contextoExecucaoConteudo !== null && contextoExecucaoConteudo !== '') {
       partes.push(contextoExecucaoConteudo);

@@ -2,7 +2,7 @@
 name: gerar-techspec
 description: Gera a Especificação Técnica (Tech Spec) de uma funcionalidade a partir do PRD e do código existente, com varredura de 8 fronteiras de contratos, rastreabilidade DESCOBERTO/SOLICITADO/PROPOSTO, gate de qualidade único e validador determinístico pós-geração. Use esta skill SEMPRE que o usuário pedir "/gerar-techspec", "tech spec", "especificação técnica", "spec técnica" ou for transformar um PRD aprovado em decisões técnicas de implementação, mesmo sem mencionar o termo Tech Spec.
 metadata:
-  version: 0.7.2
+  version: 0.8.0
 ---
 
 # Skill: gerar-techspec
@@ -64,7 +64,7 @@ Siga a ordem abaixo e use a saída de cada análise como entrada da próxima eta
 
 ### PASSO 0: Verificação de Arquitetura Global (Opcional)
 
-Se `specs/core/architecture.md` existir: ler e extrair invariantes (paradigma, stack com versões, padrões, estrutura, contratos). Validar que a feature os respeita. Em caso de inconsistência (ex.: arquitetura define PostgreSQL, feature propõe MongoDB), listar o conflito e perguntar ao usuário (seguir global / propor mudança na global / justificar exceção). Se o arquivo não existir, prosseguir.
+Se `specs/core/architecture.md` existir: localizar cabeçalhos e ler as seções completas de invariantes (paradigma, stack com versões, padrões, estrutura, contratos). Reutilizar seções inalteradas já disponíveis; contexto insuficiente exige ampliar a leitura até o documento completo. Validar que a feature os respeita. Em caso de inconsistência (ex.: arquitetura define PostgreSQL, feature propõe MongoDB), listar o conflito e perguntar ao usuário (seguir global / propor mudança na global / justificar exceção). Se o arquivo não existir, prosseguir.
 
 ### PASSO 1: Análise de Contexto e Padrões
 

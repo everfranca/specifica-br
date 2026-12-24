@@ -1,0 +1,1 @@
+export const AVISO_CONTEXTO_INJETADO = 'CONTEXTO INJETADO: o conteúdo integral do Contexto de Execução foi entregue nesta chamada. Use-o diretamente; não releia o arquivo sem mudança ou lacuna. Se o conteúdo não estiver disponível ou estiver incompleto, consulte as fontes e mantenha todas as validações.';

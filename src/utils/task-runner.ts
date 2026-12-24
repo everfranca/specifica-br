@@ -1,3 +1,4 @@
+import { dadosDaTentativa } from './attempt-accounting.js';
 import fs from 'fs-extra';
 import type {
   ExecutarTasksOptions,
@@ -785,6 +786,21 @@ export class TaskRunner {
         this.cancelamento.signal
       );
     }
+
+    await this.deps.logger.logEvent({
+      event: 'attempt_end',
+      ts: '',
+      contexto: 'task',
+      task: task.arquivo,
+      tentativa,
+      tool: ferramenta,
+      model_solicitado: opcoesDaTask.model,
+      effort: opcoesDaTask.effort,
+      wall_seconds: Math.max(0, Math.round((this.deps.relogio.agora() - inicio) / 1000)),
+      consumo_contabilizado: !this.encerrado,
+      dry_run: opcoes.dryRun,
+      ...dadosDaTentativa(resultado),
+    });
 
     // A task morta pela interrupcao nao vira concluida (RF-024): nao entra na
     // contabilidade, nao gera `end` e nao aparece nas evidencias do resumo.

@@ -20,7 +20,7 @@ Antes do Checkpoint, cruze as decisões do `prd.md` e do `techspec.md` da featur
 | `readme` | `README.md` | Caminho único, raiz |
 | `guia_agentes` | `AGENTS.md` ou `CLAUDE.md` | Alvo único. Precedência para `AGENTS.md`; `CLAUDE.md` só quando `AGENTS.md` ausente |
 
-Cada alvo existente é lido integralmente. Alvo inexistente -> estado `AUSENTE`, ignorado **sem erro, sem aviso bloqueante e sem pergunta**. Alvo existente e ilegível -> `NAO_INSPECIONADO`.
+Cubra todas as seções de cada alvo existente. Reutilize seções integrais já lidas e inalteradas nesta execução; busque cabeçalhos para ler as demais uma vez. Se faltar contexto para comparar qualquer decisão, recupere o documento completo. Não descarte categorias ou divergências por limite de leitura. Alvo inexistente -> estado `AUSENTE`, ignorado **sem erro, sem aviso bloqueante e sem pergunta**. Alvo existente e ilegível -> `NAO_INSPECIONADO`.
 
 Formato de apresentação do inventário:
 

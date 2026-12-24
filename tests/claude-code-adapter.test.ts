@@ -1,3 +1,4 @@
+import { AVISO_CONTEXTO_INJETADO } from '../dist/utils/contexto-injetado.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -142,7 +143,7 @@ test('buildTaskArgs produz a ordem estavel de CT-020', async () => {
 
   assert.deepEqual(args, [
     '-p',
-    `${corpo}\n\n/abs/specs/features/f/task-1.md`,
+    `${corpo}\n\n/abs/specs/features/f/task-1.md\n\n${AVISO_CONTEXTO_INJETADO}`,
     '--output-format',
     'json',
     '--model',
@@ -529,7 +530,7 @@ test('CT-020: buildTaskArgs congela a sequencia de argv da execucao de task', as
 
   assert.deepStrictEqual(args, [
     '-p',
-    `${corpo}\n\n/abs/specs/features/exemplo/task-1.md`,
+    `${corpo}\n\n/abs/specs/features/exemplo/task-1.md\n\n${AVISO_CONTEXTO_INJETADO}`,
     '--output-format',
     'json',
     '--model',
@@ -627,7 +628,7 @@ test('CT-020: buildTaskArgs congela a ordem do argv com todas as opcoes preenchi
 
   assert.deepStrictEqual(args, [
     '-p',
-    `${corpo}\n\n/abs/specs/features/exemplo/task-1.md`,
+    `${corpo}\n\n/abs/specs/features/exemplo/task-1.md\n\n${AVISO_CONTEXTO_INJETADO}`,
     '--output-format',
     'json',
     '--model',

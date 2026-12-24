@@ -2,7 +2,7 @@
 name: executar-task
 description: Executa os itens pendentes de um task-N.md seguindo o contrato de execução declarado antes da implementação, com certificação de conclusão e registro de evidências. Use esta skill SEMPRE que o usuário pedir "executar task", "rodar a task", "implementar a tarefa <caminho do task-N.md>" ou apontar um arquivo de task pendente para implementar.
 metadata:
-  version: 1.1.0
+  version: 1.2.0
 ---
 
 # Skill: executar-task
@@ -44,11 +44,11 @@ Requisito nao localizavel: leia o PRD todo e registre na secao 8.
 Spec`). LEITURA DIRIGIDA: apenas as secoes da Tech Spec nomeadas em 2.2, 2.3 e 5.1 do
 TASK_FILE; PROIBIDO importar o arquivo inteiro. O mesmo vale para
 `specs/core/architecture.md`: apenas as secoes nomeadas na 5.1.
-FALLBACK: se o TASK_FILE citar esses arquivos SEM nomear secao, ou a secao citada
-nao existir, extraia o mapa de secoes pela busca dos cabecalhos e leia apenas as
-secoes pertinentes, registrando na secao 8 a referencia imprecisa. Ler o arquivo
-completo e o ULTIMO recurso, permitido somente abaixo de 300 linhas. Motivo: as
-fontes somam 50k-70k tokens por turno.
+FALLBACK: referência ausente, imprecisa ou insuficiente exige buscar cabeçalhos
+e IDs e ler as seções completas pertinentes, incluindo tabelas e subseções.
+Persistindo contexto insuficiente, leia o documento completo, independentemente
+do tamanho, e registre o motivo na seção 8 antes de implementar. Nunca omita
+requisitos ou validações por limite de leitura.
 
 5. PROJECT_RULES (Padrões do Projeto - AGENTS.md):
 {{content_of_agents_md}}
@@ -65,11 +65,14 @@ no MESMO diretório do TASK_FILE. É onde a task concluída é marcada ao final 
 Utilize raciocínio interno para planejar, mas NÃO exponha o raciocínio detalhado.
 
 # PASSO 0: CARREGAMENTO DO CONTEXTO DE EXECUCAO
+- Se o conteúdo integral do Contexto de Execução já foi injetado nesta chamada,
+  use-o diretamente e não releia o arquivo inalterado. Conteúdo ausente, incompleto
+  ou divergente exige consulta às fontes. Sem injeção, verifique o arquivo abaixo.
 - Verifique se existe `contexto-execucao.md` no diretorio da feature.
 - Se NAO existir: informe "Esta feature nao possui Contexto de Execucao. A leitura
   seguira dirigida aos documentos-fonte." e siga para o PASSO 1. NUNCA aborte.
 - Se existir:
-  - Leia-o INTEGRALMENTE: e pequeno, e ler por partes arrisca perder uma invariante.
+  - Sem conteúdo integral já disponível, leia-o INTEGRALMENTE para não perder invariantes.
   - A secao 1 (Invariantes) e fonte primaria: os valores estao copiados das fontes e
     bastam para implementar.
   - Itens 3 e 4 passam a ser SOB DEMANDA. Abra a fonte so quando: as invariantes nao
@@ -131,7 +134,8 @@ Utilize raciocínio interno para planejar, mas NÃO exponha o raciocínio detalh
 por busca e leia apenas a janela de +/- 40 linhas do resultado. Ler arquivo de
 codigo inteiro, ou sem busca previa, e ANTI-PATTERN.
 - LEITURA INTEGRAL apenas de: TASK_FILE, CONTEXTO_DE_EXECUCAO, TASKS_FILE e arquivos
-com menos de 100 linhas. Fora desses casos, exige justificativa registrada na
+com menos de 100 linhas, além das skills obrigatórias do PASSO 1.1, regras do
+projeto e documentos recuperados pelo fallback dos itens 3 e 4. Fora desses casos, exige justificativa registrada na
 secao 8 ANTES de prosseguir; justificar depois nao valida.
 - EDICAO PONTUAL: altere apenas as linhas que mudam - reescrever o arquivo inteiro
   gasta o tamanho dele em tokens sem informacao nova. Excecao: arquivo com menos de

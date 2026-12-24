@@ -1104,3 +1104,101 @@ test('permissao negada na construcao aparece na tela e no evento pack_build', as
     )
   );
 });
+
+
+test('fingerprint reaproveita apos toque e invalida conteudo com mtime preservado', async () => {
+  await escreverFontes();
+  const { adapter, estado } = makeAdapter();
+  const { logger } = makeLogger();
+  const svc = new ContextPackService(adapter as never, new AccountingService(), logger as never);
+  await svc.ensure(makeContexto());
+  const fonte = path.join(featureDir, 'prd.md');
+  const tempo = (await fs.stat(fonte)).mtime;
+  await setMtime(fonte, Date.now() + 10000);
+  assert.equal((await svc.precisaReconstruir(featureDir, root)).reconstruir, false);
+  await fs.writeFile(fonte, '# prd alterado');
+  await fs.utimes(fonte, tempo, tempo);
+  assert.equal((await svc.precisaReconstruir(featureDir, root)).motivo, 'conteudo_alterado');
+  await svc.ensure(makeContexto());
+  assert.equal(estado.chamadas, 2);
+  assert.equal((await svc.precisaReconstruir(featureDir, root)).reconstruir, false);
+});
+
+test('fingerprint invalida regras, exclusao de fonte, adulteracao e manifesto corrompido', async () => {
+  await escreverFontes();
+  const { adapter } = makeAdapter();
+  const { logger } = makeLogger();
+  const svc = new ContextPackService(adapter as never, new AccountingService(), logger as never);
+  for (const alterar of [
+    () => fs.writeFile(path.join(root, 'AGENTS.md'), 'Regras alteradas'),
+    () => fs.remove(path.join(featureDir, 'prd.md')),
+    () => fs.appendFile(path.join(featureDir, 'contexto-execucao.md'), 'adulterado'),
+    () => fs.writeFile(path.join(featureDir, 'contexto-execucao.md.fingerprint.json'), '{'),
+  ]) {
+    await svc.ensure(makeContexto());
+    await alterar();
+    assert.equal((await svc.precisaReconstruir(featureDir, root)).reconstruir, true);
+  }
+});
+
+test('tentativas de construcao registram componentes sem duplicar acumulado', async () => {
+  await escreverFontes();
+  const { adapter } = makeAdapter({
+    rateLimit: true,
+    naoEscreveNasChamadas: [1],
+    resultados: [baseResult({ isError: true, exitCode: 1, rawStdout: 'usage limit reached' }), baseResult()],
+  });
+  const { logger, eventos } = makeLogger();
+  const { espera } = makeEspera([{ retomar: true }]);
+  const accounting = new AccountingService();
+  const svc = new ContextPackService(adapter as never, accounting, logger as never, espera as never);
+  await svc.ensure(makeContexto());
+  const tentativas = eventos.filter(e => e.event === 'attempt_end');
+  assert.deepEqual(tentativas.map(e => e.tentativa), [1, 2]);
+  assert.equal(new Set(tentativas.map(e => e.attempt_id)).size, 2);
+  assert.equal(tentativas.reduce((soma, e) => soma + Number(e.input_tokens) + Number(e.output_tokens) + Number(e.cache_read_input_tokens), 0), accounting.total.tokensGastosAcumulado);
+  assert.ok(tentativas.every(e => e.consumo_contabilizado === true));
+  assert.equal(eventos.filter(e => e.event === 'pack_build').length, 1);
+});
+
+
+test('falha com contexto desatualizado nao repete construcao sem nova mudanca', async () => {
+  await escreverFontes();
+  const { adapter, estado } = makeAdapter({ resultado: baseResult({ isError: true }) });
+  const { logger } = makeLogger();
+  const svc = new ContextPackService(adapter as never, new AccountingService(), logger as never);
+  await svc.ensure(makeContexto());
+  await svc.ensure(makeContexto());
+  assert.equal(estado.chamadas, 1);
+  await fs.writeFile(path.join(featureDir, 'prd.md'), '# outra fonte');
+  await svc.ensure(makeContexto());
+  await svc.ensure(makeContexto());
+  assert.equal(estado.chamadas, 2);
+});
+
+
+test('mudanca de versao do gerador invalida fingerprint e fonte alterada durante geracao impede reuso', async () => {
+  await escreverFontes();
+  const { adapter } = makeAdapter();
+  const { logger } = makeLogger();
+  const svc = new ContextPackService(adapter as never, new AccountingService(), logger as never);
+  await svc.ensure(makeContexto());
+  const manifesto = path.join(featureDir, 'contexto-execucao.md.fingerprint.json');
+  const salvo = await fs.readJson(manifesto);
+  salvo.fontes.gerador = 'versao-antiga';
+  await fs.writeJson(manifesto, salvo);
+  assert.equal((await svc.precisaReconstruir(featureDir, root)).reconstruir, true);
+  const instavel = {
+    ...adapter,
+    async runPack(...args: Parameters<typeof adapter.runPack>) {
+      const resultado = await adapter.runPack(...args);
+      await fs.writeFile(path.join(featureDir, 'prd.md'), '# fonte mudou durante geracao');
+      return resultado;
+    },
+  };
+  const outro = new ContextPackService(instavel as never, new AccountingService(), logger as never);
+  const r = await outro.ensure(makeContexto());
+  assert.equal(r.decisao, 'falhou');
+  assert.equal(outro.caminhoParaInjecao(r), null);
+  assert.equal((await outro.precisaReconstruir(featureDir, root)).reconstruir, true);
+});
