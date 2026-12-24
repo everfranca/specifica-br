@@ -247,8 +247,8 @@ test('o comando fia K ferramentas: fabrica memoizada, base com padrao.tool, apoi
   );
 
   assert.ok(
-    fonte.includes('validadas.tool || planoRoteamento?.padrao?.tool'),
-    'a ferramenta base deveria aceitar padrao.tool como entrada equivalente a --tool'
+    fonte.includes('validadas.tool ||\n    planoRoteamento?.padrao?.tool ||\n    planoRoteamento?.ferramentasDistintas[0]'),
+    'a ferramenta base deveria aceitar padrao.tool e as ferramentas do plano como entradas equivalentes a --tool'
   );
   assert.ok(fonte.includes('new FabricaDeAdapters('), 'o comando deveria usar a fabrica memoizada');
   assert.ok(

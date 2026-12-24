@@ -667,3 +667,196 @@ test('RF-008: sem roteamento, dry-run e run_start nao exibem linhas nem campo no
   const inicio = await lerRunStart(home);
   assert.equal('roteamento' in inicio, false);
 });
+
+async function criarBinsDeIntegracao(
+  root: string,
+  marker: string,
+  featureDir: string,
+  copiaConfig: string
+): Promise<string> {
+  const bin = path.join(root, 'bin');
+  await fs.ensureDir(bin);
+  const destilado = path.join(featureDir, 'contexto-execucao.md');
+  const opencode = `#!/bin/sh
+echo "opencode $@" >> ${JSON.stringify(marker)}
+if [ "$1" = "--version" ]; then
+  echo "opencode 1.18.27"
+  exit 0
+fi
+if [ -n "$OPENCODE_CONFIG" ] && [ -f "$OPENCODE_CONFIG" ]; then
+  cp "$OPENCODE_CONFIG" ${JSON.stringify(copiaConfig)} 2>/dev/null || true
+fi
+if [ ! -f ${JSON.stringify(destilado)} ]; then
+  printf '# contexto\\n' > ${JSON.stringify(destilado)}
+fi
+echo '{"type":"step_finish","timestamp":1,"sessionID":"ses_x","part":{"type":"step-finish","tokens":{"input":10,"output":2},"cost":0}}'
+exit 0
+`;
+  const claude = `#!/bin/sh
+echo "claude $@" >> ${JSON.stringify(marker)}
+if [ "$1" = "--version" ]; then
+  echo "2.1.0 (Claude Code)"
+  exit 0
+fi
+if [ ! -f ${JSON.stringify(destilado)} ]; then
+  printf '# contexto\\n' > ${JSON.stringify(destilado)}
+fi
+echo '{"type":"result","subtype":"success","is_error":false,"session_id":"s","num_turns":1,"duration_ms":1,"duration_api_ms":1,"total_cost_usd":0,"usage":{"input_tokens":1,"output_tokens":1}}'
+exit 0
+`;
+  for (const [nome, script] of [
+    ['opencode', opencode],
+    ['claude', claude],
+  ] as const) {
+    const arquivo = path.join(bin, nome);
+    await fs.writeFile(arquivo, script);
+    await fs.chmod(arquivo, 0o755);
+  }
+  return bin;
+}
+
+test('F-001: lote sem flags usa o par de padrao na construcao do destilado, no cabecalho e no run_start', async () => {
+  const root = await criarRoot('specifica-f001-');
+  const feature = path.join(root, 'feature');
+  const home = path.join(root, 'home');
+  const marker = path.join(root, 'invocacoes.log');
+  const config = path.join(root, 'config-copia.json');
+  await criarTasks(feature, 1);
+  await fs.writeFile(
+    path.join(feature, 'roteamento-tasks.json'),
+    JSON.stringify({ padrao: { tool: 'opencode', model: 'glm-5.3', effort: 'high' } })
+  );
+  const bin = await criarBinsDeIntegracao(root, marker, feature, config);
+
+  const resultado = await rodarCli(
+    ['executar-tasks', feature, '--skip-preflight', '--yes'],
+    ambienteCli(home, bin)
+  );
+
+  assert.equal(resultado.codigo, 0, resultado.stderr);
+  const chamadas = (await fs.readFile(marker, 'utf-8')).trim().split('\n').filter(Boolean);
+  const pack = chamadas.find((linha) => linha.startsWith('opencode run '));
+  assert.ok(pack, 'a construcao do destilado deveria invocar o opencode');
+  assert.ok(pack?.includes('--model glm-5.3#high'), pack);
+  assert.equal(chamadas.some((linha) => linha.includes('--model #')), false);
+  const inicio = await lerRunStart(home);
+  assert.equal(inicio.model, 'glm-5.3');
+  assert.equal(inicio.effort, 'high');
+  assert.equal(inicio.pack_model, 'glm-5.3');
+  assert.equal(inicio.pack_effort, 'high');
+  assert.ok(resultado.stdout.includes('glm-5.3'));
+});
+
+test('F-002: lote misto resolve extraDirs pela ferramenta da task e claude recebe --add-dir com base opencode', async () => {
+  const cenario = await cenarioComRoteamento(`{
+    "padrao": { "tool": "opencode", "model": "glm-5.3", "effort": "high" },
+    "grupos": [
+      { "nome": "open", "tasks": "1", "tool": "opencode" },
+      { "nome": "claude", "tasks": "2", "tool": "claudecode", "model": "claude-sonnet-4-5", "effort": "medium" }
+    ]
+  }`);
+  await fs.ensureDir(path.join(cenario.home, '.claude', 'skills'));
+
+  const resultado = await rodarCli(
+    [
+      'executar-tasks',
+      cenario.feature,
+      '--dry-run',
+      '--skip-preflight',
+      '--yes',
+    ],
+    ambienteCli(cenario.home, cenario.bin)
+  );
+
+  assert.equal(resultado.codigo, 0, resultado.stderr);
+  assert.ok(resultado.stdout.includes('dry-run: claude '), resultado.stdout);
+  const dirSkills = path.join(cenario.home, '.claude', 'skills');
+  assert.ok(resultado.stdout.includes(`--add-dir ${dirSkills}`), resultado.stdout);
+});
+
+test('F-003: base claudecode com task opencode entrega instructions no arquivo de apoio', async () => {
+  const root = await criarRoot('specifica-f003-');
+  const feature = path.join(root, 'feature');
+  const home = path.join(root, 'home');
+  const marker = path.join(root, 'invocacoes.log');
+  const config = path.join(root, 'config-copia.json');
+  await criarTasks(feature, 1);
+  await fs.writeFile(
+    path.join(feature, 'roteamento-tasks.json'),
+    JSON.stringify({
+      padrao: { tool: 'claudecode', model: 'claude-sonnet-4-5', effort: 'medium' },
+      grupos: [{ nome: 'open', tasks: '1', tool: 'opencode' }],
+    })
+  );
+  const bin = await criarBinsDeIntegracao(root, marker, feature, config);
+
+  const resultado = await rodarCli(
+    [
+      'executar-tasks',
+      feature,
+      '--context-injection',
+      'instructions',
+      '--skip-preflight',
+      '--yes',
+    ],
+    ambienteCli(home, bin)
+  );
+
+  assert.equal(resultado.codigo, 0, resultado.stderr);
+  assert.equal(await fs.pathExists(config), true, 'o opencode deveria ter recebido OPENCODE_CONFIG');
+  const conteudo = await fs.readJson(config);
+  assert.ok(Array.isArray(conteudo.instructions), JSON.stringify(conteudo));
+  assert.ok(
+    String(conteudo.instructions[0]).endsWith('contexto-execucao.md'),
+    JSON.stringify(conteudo.instructions)
+  );
+});
+
+test('F-004: padrao.tasks aparece como criterio de selecao no cabecalho em vez de todas', async () => {
+  const cenario = await cenarioComRoteamento(`{
+    "padrao": { "tool": "opencode", "model": "glm-5.3", "effort": "high", "tasks": "1-2" }
+  }`);
+
+  const resultado = await rodarCli(
+    [
+      'executar-tasks',
+      cenario.feature,
+      '--tool',
+      'opencode',
+      '--dry-run',
+      '--skip-preflight',
+      '--yes',
+    ],
+    ambienteCli(cenario.home, cenario.bin)
+  );
+
+  assert.equal(resultado.codigo, 0, resultado.stderr);
+  assert.match(resultado.stdout, /\(1-2\)/);
+  assert.equal(resultado.stdout.includes('(todas)'), false, resultado.stdout);
+});
+
+test('F-005: sem --tool a ferramenta base nasce das ferramentas declaradas em grupos', async () => {
+  const cenario = await cenarioComRoteamento(`{
+    "padrao": { "model": "glm-5.3", "effort": "high" },
+    "grupos": [
+      { "nome": "open", "tasks": "1-5", "tool": "opencode" },
+      { "nome": "claude", "tasks": "6-7", "tool": "claudecode" }
+    ]
+  }`);
+
+  const resultado = await rodarCli(
+    [
+      'executar-tasks',
+      cenario.feature,
+      '--dry-run',
+      '--skip-preflight',
+      '--yes',
+    ],
+    ambienteCli(cenario.home, cenario.bin)
+  );
+
+  assert.equal(resultado.codigo, 0, resultado.stderr);
+  const inicio = await lerRunStart(cenario.home);
+  assert.equal(inicio.tool, 'opencode');
+  assert.equal(linhasDeDryRun(resultado.stdout).length, 7);
+});

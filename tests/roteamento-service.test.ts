@@ -118,7 +118,7 @@ test('ler interpreta JSONC com comentarios e virgula final', async () => {
   assert.deepEqual(declaracao, EXEMPLO);
   assert.equal(await servico.existe(dir), true);
 
-  const plano = servico.resolver(declaracao, {}, [1, 2, 3, 4, 5, 6, 7]);
+  const plano = servico.resolver(declaracao, {}, [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]);
   assert.equal(plano.arquivo, arquivo);
 });
 
@@ -150,7 +150,7 @@ test('checagem 1: sintaxe JSONC invalida usa a mensagem do parser com posicao', 
 
 test('exemplo canonico resolve exatamente a tabela de resolucao do PRD', () => {
   servico.validar(EXEMPLO, [1, 2, 3, 4, 5, 6, 7]);
-  const plano = servico.resolver(EXEMPLO, {}, [1, 2, 3, 4, 5, 6, 7]);
+  const plano = servico.resolver(EXEMPLO, {}, [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]);
 
   assert.deepEqual(plano.porTask.get(1), {
     tool: 'opencode',
@@ -406,7 +406,7 @@ test('checagem 11: ferramenta invalida usa a mensagem vigente com a lista de slu
     mensagemDeErro(() =>
       servico.validar({ padrao: { tool: 'vscode' } }, [1])
     ),
-    'ferramenta vscode invalida. Use um de: claudecode, cursor, gemini-cli, kiro, opencode'
+    'ferramenta vscode invalida. Use um de: claudecode, cursor, gemini-cli, kiro, opencode, codex'
   );
 });
 
@@ -487,7 +487,7 @@ test('checagem 14: codex em grupo ou task e recusado, e padrao.tool codex sozinh
     grupos: [{ nome: 'a', tasks: '1', effort: 'low' }],
   };
   servico.validar(declaracaoCodex, [1]);
-  const plano = servico.resolver(declaracaoCodex, {}, [1]);
+  const plano = servico.resolver(declaracaoCodex, {}, [1], [1]);
   assert.deepEqual(plano.porTask.get(1), {
     tool: 'codex',
     model: 'gpt-5',
@@ -511,7 +511,7 @@ test('checagem 14: flag codex combinada com ferramenta em grupo ou task e recusa
   );
   assert.equal(
     mensagemDeErro(() =>
-      servico.resolver(declaracao, { tool: 'codex' }, [1])
+      servico.resolver(declaracao, { tool: 'codex' }, [1], [1])
     ),
     mensagemCodex
   );
@@ -526,11 +526,11 @@ test('checagem 15: cobertura incompleta de model e effort usa as mensagens vigen
   };
 
   assert.equal(
-    mensagemDeErro(() => servico.resolver(semModelo, {}, [1, 2])),
+    mensagemDeErro(() => servico.resolver(semModelo, {}, [1, 2], [1, 2])),
     MENSAGEM_MODELO
   );
   assert.equal(
-    mensagemDeErro(() => servico.resolver(semEsforco, {}, [1])),
+    mensagemDeErro(() => servico.resolver(semEsforco, {}, [1], [1])),
     MENSAGEM_ESFORCO
   );
   assert.equal(
@@ -555,7 +555,7 @@ test('checagem 15: flag cobre campo ausente e declaracao parcial valida', () => 
     grupos: [{ nome: 'a', tasks: '1', effort: 'low' }],
   };
   servico.validar(declaracao, [1, 2]);
-  const plano = servico.resolver(declaracao, { model: 'glm-5.3', effort: 'high' }, [1, 2]);
+  const plano = servico.resolver(declaracao, { model: 'glm-5.3', effort: 'high' }, [1, 2], [1, 2]);
 
   assert.deepEqual(plano.porTask.get(1), {
     tool: 'opencode',
@@ -584,7 +584,7 @@ test('resolucao compoe campo a campo: task vence grupo, grupo vence padrao, flag
   };
 
   servico.validar(declaracao, [1, 2, 3]);
-  const plano = servico.resolver(declaracao, {}, [1, 2, 3]);
+  const plano = servico.resolver(declaracao, {}, [1, 2, 3], [1, 2, 3]);
 
   assert.deepEqual(plano.porTask.get(1), {
     tool: 'claudecode',
@@ -610,7 +610,8 @@ test('resolucao compoe campo a campo: task vence grupo, grupo vence padrao, flag
       effort: 'max',
       tasks: '2-3',
     },
-    [2, 3]
+    [2, 3],
+    [1, 2, 3]
   );
 
   assert.deepEqual(comFlags.porTask.get(2), {
@@ -638,11 +639,11 @@ test('selecao final: flag --tasks vence padrao.tasks, que vence todas', () => {
   };
   servico.validar(comPadraoTasks, [1, 2, 3, 4]);
 
-  const semFlag = servico.resolver(comPadraoTasks, {}, [1, 2, 3]);
+  const semFlag = servico.resolver(comPadraoTasks, {}, [1, 2, 3], [1, 2, 3, 4]);
   assert.equal(semFlag.selecaoFinal, '1-3');
   assert.deepEqual(semFlag.sobreposicoes, []);
 
-  const comFlag = servico.resolver(comPadraoTasks, { tasks: ' 2-4 ' }, [2, 3, 4]);
+  const comFlag = servico.resolver(comPadraoTasks, { tasks: ' 2-4 ' }, [2, 3, 4], [1, 2, 3, 4]);
   assert.equal(comFlag.selecaoFinal, '2-4');
   assert.deepEqual(comFlag.sobreposicoes, ['tasks']);
   assert.deepEqual([...comFlag.porTask.keys()], [2, 3, 4]);
@@ -667,7 +668,7 @@ test('ferramenta com caixa diferente e normalizada como na flag --tool', () => {
   } as unknown as RoteamentoArquivo;
 
   servico.validar(declaracao, [1, 2]);
-  const plano = servico.resolver(declaracao, {}, [1, 2]);
+  const plano = servico.resolver(declaracao, {}, [1, 2], [1, 2]);
 
   assert.equal(plano.padrao.tool, 'opencode');
   assert.equal(plano.grupos[0].tool, 'claudecode');
@@ -689,7 +690,7 @@ test('arrays vazios equivalem a ausencia dos niveis', async () => {
   assert.equal(await servico.existe(dir), true);
   const declaracao = await servico.ler(dir);
   servico.validar(declaracao, [1, 2]);
-  const plano = servico.resolver(declaracao, {}, [1, 2]);
+  const plano = servico.resolver(declaracao, {}, [1, 2], [1, 2]);
 
   assert.deepEqual(plano.grupos, []);
   assert.deepEqual(plano.tasksIndividuais, []);
@@ -711,16 +712,60 @@ test('ferramentas distintas seguem a ordem de primeira ocorrencia no lote', () =
   };
 
   servico.validar(declaracao, [1, 2, 3, 4]);
-  const plano = servico.resolver(declaracao, {}, [1, 2, 3, 4]);
+  const plano = servico.resolver(declaracao, {}, [1, 2, 3, 4], [1, 2, 3, 4]);
 
   assert.deepEqual(plano.ferramentasDistintas, ['claudecode', 'opencode']);
 });
 
 test('resolver em declaracao vazia nao aplica roteamento', () => {
-  const plano: PlanoResolvido = servico.resolver({}, {}, []);
+  const plano: PlanoResolvido = servico.resolver({}, {}, [], []);
   assert.equal(plano.arquivo, null);
   assert.equal(plano.porTask.size, 0);
   assert.deepEqual(plano.ferramentasDistintas, []);
   assert.equal(plano.selecaoFinal, 'todas');
   assert.deepEqual(plano.sobreposicoes, []);
+});
+
+test('resolver expande selecoes de grupos pelo contrato estrito de --tasks', () => {
+  assert.throws(
+    () =>
+      servico.resolver(
+        { grupos: [{ nome: 'a', tasks: '3-1' }] },
+        {},
+        [1, 2, 3],
+        [1, 2, 3]
+      ),
+    /intervalo invertido/
+  );
+  assert.throws(
+    () =>
+      servico.resolver(
+        { grupos: [{ nome: 'a', tasks: '1-999999999' }] },
+        {},
+        [1, 2, 3],
+        [1, 2, 3]
+      ),
+    /trecho invalido/
+  );
+  assert.throws(
+    () =>
+      servico.resolver(
+        { grupos: [{ nome: 'a', tasks: '1' }] },
+        {},
+        [1],
+        [2]
+      ),
+    /task 1 nao existe nesta feature/
+  );
+
+  const plano = servico.resolver(
+    {
+      padrao: { tool: 'opencode', model: 'm', effort: 'high' },
+      grupos: [{ nome: 'a', tasks: '1-2' }],
+    },
+    {},
+    [1, 2],
+    [1, 2]
+  );
+  assert.deepEqual([...plano.porTask.keys()], [1, 2]);
 });

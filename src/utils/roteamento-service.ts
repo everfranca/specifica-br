@@ -156,7 +156,7 @@ function normalizarFerramenta(valor: string): ExecutorToolSlug {
   const slug = normalizeToolSlug(texto);
   if (!slug) {
     throw new Error(
-      `ferramenta ${valor} invalida. Use um de: ${TOOL_SLUGS.join(', ')}`
+      `ferramenta ${valor} invalida. Use um de: ${[...TOOL_SLUGS, 'codex'].join(', ')}`
     );
   }
   return slug;
@@ -279,34 +279,6 @@ function verificarCobertura(
   }
 }
 
-function expandirLocal(entrada: string): number[] {
-  const texto = entrada.replace(/\s+/g, '');
-  const numeros: number[] = [];
-
-  for (const parte of texto.split(',')) {
-    if (parte === '') {
-      continue;
-    }
-
-    const intervalo = /^(\d+)-(\d+)$/.exec(parte);
-
-    if (intervalo) {
-      const inicio = Number(intervalo[1]);
-      const fim = Number(intervalo[2]);
-      for (let n = inicio; n <= fim; n += 1) {
-        numeros.push(n);
-      }
-      continue;
-    }
-
-    if (/^\d+$/.test(parte)) {
-      numeros.push(Number(parte));
-    }
-  }
-
-  return [...new Set(numeros)].sort((a, b) => a - b);
-}
-
 function faixaExibida(numerosExistentes: number[]): string {
   if (numerosExistentes.length === 0) {
     return 'nenhuma';
@@ -377,9 +349,29 @@ function declaracaoAtiva(valor: unknown): boolean {
 export class RoteamentoService {
   private readonly descoberta = new TaskDiscoveryService();
   private arquivoLido: string | null = null;
+  private textoEmCache: { caminho: string; mtimeMs: number; texto: string } | null =
+    null;
 
   private caminho(featureDir: string): string {
     return path.join(featureDir, NOME_DO_ARQUIVO);
+  }
+
+  /**
+   * Leitura única por arquivo: `existe` e `ler` compartilham o mesmo texto
+   * quando o caminho e o mtime nao mudaram, o que elimina a segunda leitura e
+   * a janela de divergencia entre a deteccao de atividade e o consumo.
+   */
+  private async lerTexto(caminho: string, mtimeMs: number): Promise<string> {
+    if (
+      this.textoEmCache !== null &&
+      this.textoEmCache.caminho === caminho &&
+      this.textoEmCache.mtimeMs === mtimeMs
+    ) {
+      return this.textoEmCache.texto;
+    }
+    const texto = await fs.readFile(caminho, 'utf-8');
+    this.textoEmCache = { caminho, mtimeMs, texto };
+    return texto;
   }
 
   public async existe(featureDir: string): Promise<boolean> {
@@ -400,7 +392,7 @@ export class RoteamentoService {
       return false;
     }
 
-    const texto = await fs.readFile(caminho, 'utf-8');
+    const texto = await this.lerTexto(caminho, info.mtimeMs);
 
     if (somenteComentarios(texto)) {
       return false;
@@ -418,7 +410,8 @@ export class RoteamentoService {
 
   public async ler(featureDir: string): Promise<RoteamentoArquivo> {
     const caminho = this.caminho(featureDir);
-    const texto = await fs.readFile(caminho, 'utf-8');
+    const info = await fs.stat(caminho);
+    const texto = await this.lerTexto(caminho, info.mtimeMs);
     let valor: unknown;
 
     try {
@@ -640,10 +633,17 @@ export class RoteamentoService {
     }
   }
 
+  /**
+   * Resolve o plano campo a campo para o lote informado. As selecoes dos grupos
+   * sao expandidas pelo MESMO contrato do `--tasks` (`expandSelection`), sob as
+   * regras estritas de `validar`: recusa nominal de trecho invalido, intervalo
+   * invertido e task inexistente — nunca a expansao silenciosa.
+   */
   public resolver(
     declaracao: RoteamentoArquivo,
-    flags: FlagsRoteamento = {},
-    lote: number[] = []
+    flags: FlagsRoteamento,
+    lote: number[],
+    numerosExistentes: number[]
   ): PlanoResolvido {
     const raiz: RoteamentoArquivo = objetoSimples(declaracao)
       ? declaracao
@@ -655,7 +655,9 @@ export class RoteamentoService {
     const tasksBrutos = Array.isArray(raiz.tasks) ? raiz.tasks : [];
     const grupos = gruposBrutos.map((grupo) => normalizarGrupo(grupo));
     const tasksIndividuais = tasksBrutos.map((task) => normalizarTask(task));
-    const selecoesGrupos = grupos.map((grupo) => expandirLocal(grupo.tasks));
+    const selecoesGrupos = grupos.map((grupo) =>
+      this.descoberta.expandSelection(grupo.tasks, numerosExistentes)
+    );
     const gruposComSelecao: GrupoComSelecao[] = grupos.map((grupo, indice) => ({
       grupo,
       selecao: selecoesGrupos[indice],

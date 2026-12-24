@@ -168,7 +168,8 @@ async function executar(
         planoRoteamento = roteamentoService.resolver(
           declaracao,
           flagsRoteamento,
-          lote
+          lote,
+          numerosExistentes
         );
         todasComRoteamento = descobertas;
         loteRoteamento = selecaoExplicita === null ? null : lote;
@@ -244,8 +245,15 @@ async function executar(
     undefined,
     emitirInfo
   );
+  // RF-003.2 estendida pelo roteamento: a base nasce da flag, do `padrao.tool`
+  // ou da primeira ferramenta do proprio plano — o que evita o prompt interativo
+  // por uma ferramenta que pode nao executar task alguma quando as ferramentas
+  // estao declaradas apenas em grupos/tasks.
   const ferramentaDeclarada =
-    validadas.tool || planoRoteamento?.padrao?.tool || undefined;
+    validadas.tool ||
+    planoRoteamento?.padrao?.tool ||
+    planoRoteamento?.ferramentasDistintas[0] ||
+    undefined;
   let ferramenta: ExecutorToolSlug | null;
   try {
     ferramenta = ferramentaDeclarada === 'codex'
@@ -368,17 +376,23 @@ async function executar(
           numerosDoLote,
           taskDiscovery
         );
-  // CT-057: `model` e `effort` do `run_start` carregam o nivel mais largo —
-  // flag explicita ou `padrao`. Sem roteamento as flags sao obrigatorias e o
-  // valor e o mesmo de sempre; o trio por task vive em `roteamento.resolvido`.
+  // CT-057/D10: o par do lote e o nivel mais largo — flag, `padrao` ou, na
+  // ausencia de ambos, o trio da primeira task do lote (a cobertura garantida
+  // por verificarCobertura assegura que toda task do lote o declara). O par
+  // alimenta o run_start, o cabecalho e a construcao do destilado: nunca
+  // sobra vazio para uma invocacao de CLI.
+  const primeiraTaskDoLote =
+    planoRoteamento !== null
+      ? [...planoRoteamento.porTask.values()][0]
+      : undefined;
   const modelDoLote =
     opcoes.model.trim() !== ''
       ? opcoes.model
-      : planoRoteamento?.padrao.model ?? opcoes.model;
+      : planoRoteamento?.padrao.model ?? primeiraTaskDoLote?.model ?? opcoes.model;
   const effortDoLote =
     opcoes.effort !== ''
       ? opcoes.effort
-      : planoRoteamento?.padrao.effort ?? opcoes.effort;
+      : planoRoteamento?.padrao.effort ?? primeiraTaskDoLote?.effort ?? opcoes.effort;
 
   // 8. Abertura dos registros, `run_start` e cabecalho.
   const runId = buildRunId();
@@ -390,7 +404,25 @@ async function executar(
 
   const accounting = new AccountingService();
   const versao = await adapter.getVersion();
-  const extraDirs = await adapter.resolveExtraDirs(opcoes, home, process.cwd());
+  // CT-020 por ferramenta do plano (RF-006): cada adapter resolve os diretorios
+  // que a SUA ferramenta libera, com as opcoes ajustadas dela — o lote misto
+  // nao herda o vazio de uma base que nao libera leitura. O cabecalho e o
+  // run_start exibem a uniao; o runner consome o mapa pela ferramenta da task.
+  const extraDirsPorFerramenta = new Map<ExecutorToolSlug, string[]>();
+  for (const slug of [ferramenta, ...ferramentasDoPlano]) {
+    if (!extraDirsPorFerramenta.has(slug)) {
+      const ajustadas = opcoesPorFerramenta.get(slug) ?? opcoes;
+      extraDirsPorFerramenta.set(
+        slug,
+        await fabrica.montar(slug).adapter.resolveExtraDirs(
+          ajustadas,
+          home,
+          process.cwd()
+        )
+      );
+    }
+  }
+  const extraDirs = [...new Set([...extraDirsPorFerramenta.values()].flat())];
 
   // Arquivo de apoio de execucao do OpenCode (CT-035, revisado). Gravado quando
   // o plano contem o OpenCode, ainda que as tasks dele venham depois de tasks de
@@ -403,12 +435,18 @@ async function executar(
   const servicoApoio = ferramentasDoPlano.includes('opencode')
     ? fabrica.montar('opencode').servico
     : null;
+  // CT-030/CT-035 (caso extremo 30): a forma de injecao do arquivo de apoio e a
+  // da propria ferramenta que o le — as opcoes ajustadas do OpenCode do plano —,
+  // nao a da ferramenta base, que pode ter a forma forcada em `prompt` por nao
+  // oferecer escolha.
+  const formaDeInjecaoDoApoio =
+    opcoesPorFerramenta.get('opencode')?.contextInjection ?? opcoes.contextInjection;
   let executorConfig: RunnerExecutorConfig | null;
   try {
     const preparado = await prepararArquivoDeApoio(servicoApoio, {
       runId,
       pid: process.pid,
-      opcoes: { contextInjection: opcoes.contextInjection, allow: opcoes.allow },
+      opcoes: { contextInjection: formaDeInjecaoDoApoio, allow: opcoes.allow },
     });
     executorConfig = preparado.executorConfig;
     avisosCapacidade.push(...preparado.avisosDoAllow);
@@ -447,8 +485,8 @@ async function executar(
     extra_dirs: extraDirs,
     cache_tuning: opcoes.cacheTuning,
     context_pack: opcoes.contextPack,
-    pack_model: opcoes.model,
-    pack_effort: opcoes.effort,
+    pack_model: modelDoLote,
+    pack_effort: effortDoLote,
     pack_max_tokens: opcoes.packMaxTokens,
     dry_run: opcoes.dryRun,
     layout: layoutName,
@@ -470,12 +508,17 @@ async function executar(
     feature: featureDirArg,
     tasksSelecionadas: selecionadas.length,
     tasksTotal: todas.length,
-    criterioDeSelecao: opcoes.tasks.trim() || 'todas',
+    // CT-058/F-004: o criterio reflete a selecao efetiva — flag, `padrao.tasks`
+    // do roteamento ou todas; nunca anuncia "todas" quando o plano restringe.
+    criterioDeSelecao:
+      planoRoteamento !== null
+        ? planoRoteamento.selecaoFinal
+        : opcoes.tasks.trim() || 'todas',
     ferramenta,
     executavel: getExecutavel(ferramenta),
     versao: versao || 'desconhecida',
-    model: opcoes.model,
-    effort: opcoes.effort,
+    model: modelDoLote,
+    effort: effortDoLote,
     fallbackModel: opcoes.fallbackModel || 'nenhum',
     permissoes: sandboxCodex ?? descricaoPermissoes(opcoes),
     resumoDoPlano,
@@ -528,10 +571,11 @@ async function executar(
     projectRoot: process.cwd(),
     cwd: process.cwd(),
     opcoes: {
-      // RF-012: o modelo e o esforco da construcao sao os do lote.
+      // RF-012/D10: o modelo e o esforco da construcao sao os do nivel mais
+      // largo do lote — o mesmo par do cabecalho e do run_start.
       contextPack: opcoes.contextPack,
-      model: opcoes.model,
-      effort: opcoes.effort,
+      model: modelDoLote,
+      effort: effortDoLote,
       packMaxTokens: opcoes.packMaxTokens,
       cacheTuning: opcoes.cacheTuning,
       packTimeoutSegundos: opcoes.packTimeout,
@@ -569,6 +613,7 @@ async function executar(
     projectRoot: process.cwd(),
     cwd: process.cwd(),
     extraDirs,
+    extraDirsPorFerramenta,
     packContexto,
     windowBudgetTokens: opcoes.windowBudgetTokens,
     packPathInicial: null,

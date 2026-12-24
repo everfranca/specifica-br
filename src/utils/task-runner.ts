@@ -281,6 +281,12 @@ export interface TaskRunnerDeps {
   projectRoot: string;
   cwd: string;
   extraDirs: string[];
+  /**
+   * CT-020 por ferramenta do plano (RF-006): diretorios resolvidos pelo adapter
+   * da ferramenta de cada task. Ausente ou sem a ferramenta corrente, vale o
+   * `extraDirs` do lote — o comportamento de ferramenta unica.
+   */
+  extraDirsPorFerramenta?: ReadonlyMap<ExecutorToolSlug, string[]>;
   packContexto: ContextPackContexto;
   windowBudgetTokens: number;
   packPathInicial: string | null;
@@ -747,10 +753,12 @@ export class TaskRunner {
     }
 
     const inicio = this.deps.relogio.agora();
+    const extraDirs =
+      this.deps.extraDirsPorFerramenta?.get(ferramenta) ?? this.deps.extraDirs;
     const entrada: BuildTaskArgsInput = {
       taskPath: task.caminho,
       opcoes: opcoesDaTask,
-      extraDirs: this.deps.extraDirs,
+      extraDirs,
       contextoExecucaoPath: this.packPath,
       contextoExecucaoConteudo: this.packConteudo,
     };

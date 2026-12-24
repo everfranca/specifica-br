@@ -2512,7 +2512,7 @@ const EXEMPLO_CANONICO: RoteamentoArquivo = {
 function planoCanonico(): PlanoResolvido {
   const servico = new RoteamentoService();
   servico.validar(EXEMPLO_CANONICO, [1, 2, 3, 4, 5, 6, 7]);
-  return servico.resolver(EXEMPLO_CANONICO, {}, [1, 2, 3, 4, 5, 6, 7]);
+  return servico.resolver(EXEMPLO_CANONICO, {}, [1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7]);
 }
 
 test('exemplo canonico: as quatro leituras carregam o par efetivo por task', async () => {
