@@ -13,7 +13,6 @@ Este NÃO é um trabalho de redação. É um trabalho de **extração**.
 | Item | Valor |
 |:---|:---|
 | Diretório da feature | `{{FEATURE_DIR}}` |
-| Estrutura de saída | `{{TEMPLATE_PATH}}` |
 
 Documentos-fonte, nesta ordem de precedência:
 
@@ -30,8 +29,7 @@ negócio e não altera decisão de implementação.
 
 ## Saída
 
-Arquivo único: `{{FEATURE_DIR}}/contexto-execucao.md`, seguindo a estrutura de
-`{{TEMPLATE_PATH}}`.
+Arquivo único: `{{FEATURE_DIR}}/contexto-execucao.md`, seguindo o template ao final.
 
 **É PROIBIDO criar ou editar qualquer outro arquivo.** Não toque em `prd.md`,
 `techspec.md`, `architecture.md`, `tasks.md` nem em nenhum `task-N.md`.
@@ -54,24 +52,8 @@ fonte. Isto vale para, no mínimo:
 É **PROIBIDO** reescrever, traduzir, resumir, "normalizar", corrigir ou
 embelezar qualquer um desses valores.
 
-Exemplo do dano que esta regra evita. Fonte:
-
-```
-ClientId so pode ser instanciado quando o valor casa com `^[a-z0-9]{1,128}$`
-```
-
-Paráfrase inaceitável:
-
-```
-ClientId aceita letras minusculas e digitos, ate 128 caracteres
-```
-
-A paráfrase perdeu as âncoras `^` e `$` (o padrão passa a casar substring),
-perdeu o `{1,` (vazio deixa de ser rejeitado) e não diz que hífen é recusado.
-Quem implementa a partir dela escreve o código errado **e o teste errado junto**,
-porque os dois saem da mesma frase.
-
-Na dúvida entre copiar e reformular: **copie**.
+Preserve inclusive âncoras, classes e quantificadores de regex. Uma paráfrase pode
+invalidar tanto a implementação quanto o teste.
 
 ---
 
@@ -153,19 +135,8 @@ Se não houver nenhuma, escreva exatamente: `Nenhuma lacuna identificada.`
   Responda apenas com o caminho do arquivo e a contagem de invariantes por
   subseção.
 
-## Anti-patterns
+## Template obrigatório
 
-- Parafrasear qualquer valor da seção 1
-- Truncar uma enumeração de códigos de erro
-- Omitir a referência de origem de uma invariante
-- Registrar como invariante algo que não está literalmente na fonte
-- Registrar passo a passo de implementação ou plano de trabalho na secao 1
-- Registrar numero de linha de arquivo de codigo em qualquer lugar do pacote
-- Criar linha de mapa para assunto marcado como "nao aplicavel" na fonte
-- Deixar a seção 3 vazia sem escrever `Nenhuma lacuna identificada.`
-- Editar qualquer arquivo além do `contexto-execucao.md`
-- Abortar a geração porque um documento-fonte não existe
+{{TEMPLATE_PATH}}
 
-**Se qualquer anti-pattern ocorrer, a geração é considerada inválida.**
-
-Prompt Version: 0.4.0
+Prompt Version: 0.5.0

@@ -11,86 +11,148 @@ const recursos = {
   'gerar-tasks': ['SKILL.md', 'assets/task-template.md', 'assets/tasks-template.md', 'references/cruzamento-core.md', 'references/descoberta-skills-mcps.md'],
   'executar-task': ['SKILL.md'],
 };
-const textos = {};
 const estaticos = {};
 for (const nome of nomes) {
-  textos[nome] = await Promise.all(recursos[nome].map(recurso => readFile(path.join(raiz, 'src/assets/boilerplate/skills', nome, recurso), 'utf8')));
-  estaticos[nome] = textos[nome].reduce((soma, texto) => soma + [...texto].length, 0) / 4;
+  const textos = await Promise.all(recursos[nome].map(recurso => readFile(path.join(raiz, 'src/assets/boilerplate/skills', nome, recurso), 'utf8')));
+  estaticos[nome] = textos.reduce((soma, texto) => soma + [...texto].length, 0) / 4;
 }
-const compacta = textos['gerar-tasks'][0].includes('Não reimprima arquivos gravados');
-const evitaReleitura = textos['executar-task'][0].includes('use-o diretamente e não releia');
-let aviso = '';
-try {
-  ({ AVISO_CONTEXTO_INJETADO: aviso } = await import(pathToFileURL(path.join(raiz, 'dist/utils/contexto-injetado.js'))));
-} catch (erro) {
-  if (erro.code !== 'ERR_MODULE_NOT_FOUND') {
-    throw erro;
-  }
-}
-const cenariosEstimados = {};
-for (const [cenario, tentativas, contexto] of [['normal', 10, true], ['sem_contexto', 10, false], ['desatualizado', 10, true], ['retomada', 11, true]]) {
-  const etapas = {
-    prd: estaticos['gerar-prd'],
-    techspec: estaticos['gerar-techspec'],
-    tasks: estaticos['gerar-tasks'] + (10 * 6000 + 500) / 4 + (compacta ? 0 : 10 * 6000 / 4),
-    execucao: (estaticos['executar-task'] + 6000 / 4) * tentativas + (contexto ? tentativas * (8000 + [...aviso].length + (evitaReleitura ? 0 : 8000)) / 4 : 0),
-  };
-  cenariosEstimados[cenario] = { etapas, total: Object.values(etapas).reduce((a, b) => a + b, 0) };
-}
-const { ContextPackService } = await import(pathToFileURL(path.join(raiz, 'dist/utils/context-pack-service.js')));
-const { AccountingService } = await import(pathToFileURL(path.join(raiz, 'dist/utils/accounting.js')));
+const carregar = nome => import(pathToFileURL(path.join(raiz, 'dist/utils', nome + '.js')));
+const { ContextPackService } = await carregar('context-pack-service');
+const { AccountingService } = await carregar('accounting');
+const { OpenCodeAdapter } = await carregar('tool-adapters/opencode-adapter');
+const { ClaudeCodeAdapter } = await carregar('tool-adapters/claude-code-adapter');
+const { CodexAdapter } = await carregar('tool-adapters/codex-adapter');
+const opcoes = {
+  model: 'fixture-v1', effort: 'low', cacheTuning: false, contextPack: true,
+  packMaxTokens: 8000, packTimeoutSegundos: 0, allow: [], permissionMode: '',
+};
 const raizSintetica = await mkdtemp(path.join(tmpdir(), 'sdd-medicao-'));
-const construcoes = {};
+const tarefa = '# RF-001'.padEnd(6000);
+const pacote = '# Contexto\nRF-001: aceitar dados válidos.'.padEnd(8000);
+const fontes = ['# PRD\nRF-001: aceitar dados válidos.'.padEnd(4000), '# Tech Spec\nCT-001'.padEnd(8000)];
+const t4 = texto => [...texto].length / 4;
+const cenariosEstimados = {};
+const construcoesSinteticas = {};
+
+async function medirPrompts(featureDir, numero, conteudo) {
+  const taskPath = path.join(featureDir, 'task-' + numero + '.md');
+  await writeFile(taskPath, tarefa);
+  const contextoExecucaoPath = conteudo ? path.join(featureDir, 'contexto-execucao.md') : null;
+  const entrada = { taskPath, opcoes, extraDirs: [], contextoExecucaoPath, contextoExecucaoConteudo: null };
+  const open = new OpenCodeAdapter();
+  const claude = new ClaudeCodeAdapter();
+  await Promise.all([open.preparar(), claude.preparar()]);
+  const prompt = open.buildTaskArgs({
+    ...entrada, opcoes: { ...opcoes, contextInjection: 'prompt' }, contextoExecucaoConteudo: conteudo,
+  }).at(-1);
+  const instrucoes = open.buildTaskArgs({
+    ...entrada, opcoes: { ...opcoes, contextInjection: 'instructions' },
+  }).at(-1);
+  const args = claude.buildTaskArgs(entrada);
+  const codex = new CodexAdapter({ run: async () => ({ exitCode: 0, stdout: 'true' }) });
+  let volumeCodex;
+  codex.executarDialogo = async (_opcoes, _cwd, texto, _stderr, _signal, config) => {
+    volumeCodex = t4(texto) + t4(config.developerInstructions ?? '');
+    return { isError: false };
+  };
+  await codex.runTask(entrada, raizSintetica);
+  if (volumeCodex === undefined) {
+    throw new Error('Não foi possível capturar o prompt do Codex');
+  }
+  return {
+    opencodePrompt: t4(prompt),
+    opencodeInstructions: t4(instrucoes) + t4(conteudo ?? ''),
+    claudecode: t4(args[1]) + (args.includes('--append-system-prompt-file') ? t4(conteudo) : 0),
+    codex: volumeCodex,
+  };
+}
+
 try {
-  for (const cenario of ['normal', 'ausente', 'toque', 'desatualizado', 'retomada']) {
-    const featureDir = path.join(raizSintetica, cenario);
+  for (const cenario of ['normal', 'ausente', 'sem_contexto', 'incompleto', 'falha', 'toque', 'desatualizado', 'retomada', 'retomada_alterada']) {
+    const featureDir = path.join(raizSintetica, 'feature');
     await mkdir(featureDir);
     const prd = path.join(featureDir, 'prd.md');
-    await writeFile(prd, '# PRD\nRF-001: aceitar dados válidos.');
+    await writeFile(prd, fontes[0]);
+    await writeFile(path.join(featureDir, 'techspec.md'), fontes[1]);
     const accounting = new AccountingService();
     let chamadas = 0;
-    let instante = 1700000000000;
-    await utimes(prd, new Date(instante), new Date(instante));
+    let construcao = 0;
+    const conteudo = cenario === 'incompleto' ? '# Lacunas\nRF-001' : pacote;
     const adapter = {
       slug: 'simulador-local',
       capacidades: { relatoDeModeloEfetivo: false },
       detectRateLimit: () => false,
-      runPack: async () => {
+      runPack: async prompt => {
         chamadas++;
-        instante += 1000;
-        await writeFile(path.join(featureDir, 'contexto-execucao.md'), '# Contexto\nRF-001: aceitar dados válidos.');
-        await utimes(path.join(featureDir, 'contexto-execucao.md'), new Date(instante), new Date(instante));
-        return { exitCode: 0, isError: false, inputTokens: 100, outputTokens: 20, cacheCreationInputTokens: 0, cacheReadInputTokens: 30, reasoningTokens: null, costUsd: 0, modelosReportados: 'fixture-v1', numTurns: 1, durationMs: 0, durationApiMs: 0, contabilidadeParcial: false, rawStdout: '', rawStderr: '' };
+        const falha = cenario === 'falha';
+        construcao += t4(prompt) + t4(fontes.join('')) + (falha ? 0 : t4(conteudo));
+        if (!falha) {
+          await writeFile(path.join(featureDir, 'contexto-execucao.md'), conteudo);
+        }
+        return { exitCode: falha ? 1 : 0, isError: falha, inputTokens: 100, outputTokens: 20, cacheCreationInputTokens: 0, cacheReadInputTokens: 30, reasoningTokens: null, costUsd: 0, modelosReportados: opcoes.model, numTurns: 1, durationMs: 0, durationApiMs: 0, contabilidadeParcial: false, rawStdout: '', rawStderr: '' };
       },
     };
-    const logger = { logEvent: async () => {}, appendStderr: () => {} };
-    const contexto = { featureDir, projectRoot: raizSintetica, cwd: raizSintetica, opcoes: { contextPack: true, model: 'fixture-v1', effort: 'low', cacheTuning: false, packMaxTokens: 8000, packTimeoutSegundos: 0 } };
-    let svc = new ContextPackService(adapter, accounting, logger);
-    if (cenario !== 'ausente') {
-      await svc.ensure(contexto);
+    const tentativas = [];
+    const logger = {
+      async logEvent(evento) {
+        if (evento.event === 'attempt_end' && evento.consumo_contabilizado) {
+          tentativas.push(evento);
+        }
+      },
+      appendStderr() {},
+    };
+    const contexto = { featureDir, projectRoot: raizSintetica, cwd: raizSintetica, opcoes };
+    const svc = new ContextPackService(adapter, accounting, logger);
+    const ligado = cenario !== 'sem_contexto';
+    let resultado;
+    if (ligado && cenario !== 'ausente') {
+      resultado = await svc.ensure(contexto);
     }
-    for (let task = 0; task < 10; task++) {
-      if (task === 5) {
-        if (cenario === 'toque') {
-          const futuro = new Date(instante + 500);
-          await utimes(prd, futuro, futuro);
-        }
-        if (cenario === 'desatualizado') {
-          await writeFile(prd, '# PRD\nRF-001: aceitar apenas dados válidos.');
-          const futuro = new Date(instante + 500);
-          await utimes(prd, futuro, futuro);
-        }
-        if (cenario === 'retomada') {
-          svc = new ContextPackService(adapter, accounting, logger);
-        }
-      }
-      if ((await svc.precisaReconstruir(featureDir, raizSintetica)).reconstruir) {
-        await svc.ensure(contexto);
-      }
+    const prompts = {};
+    let leituras = 0;
+    const ordem = Array.from({ length: 10 }, (_, i) => i + 1);
+    if (cenario.startsWith('retomada')) {
+      ordem.splice(5, 0, 5);
     }
-    construcoes[cenario] = { chamadas, tokensFicticios: accounting.total.tokensGastosAcumulado };
+    for (const [i, numero] of ordem.entries()) {
+      if (i === 5 && cenario === 'toque') {
+        await utimes(prd, 1800000000, 1800000000);
+      }
+      if (i === 5 && ['desatualizado', 'retomada_alterada'].includes(cenario)) {
+        await writeFile(prd, fontes[0].replace('aceitar', 'validar'));
+      }
+      if (ligado && (await svc.precisaReconstruir(featureDir, raizSintetica)).reconstruir) {
+        resultado = await svc.ensure(contexto);
+      }
+      const arquivo = resultado && svc.caminhoParaInjecao(resultado);
+      const injetado = arquivo ? await readFile(arquivo, 'utf8') : null;
+      for (const [nome, volume] of Object.entries(await medirPrompts(featureDir, numero, injetado))) {
+        prompts[nome] = (prompts[nome] ?? 0) + volume;
+      }
+      leituras += t4(tarefa) + (injetado === pacote ? 0 : t4(fontes.join('')));
+    }
+    const etapas = {
+      prd: estaticos['gerar-prd'] + t4(fontes[0]),
+      techspec: estaticos['gerar-techspec'] + t4(fontes.join('')),
+      tasks: estaticos['gerar-tasks'] + t4(fontes.join('')) + 10 * t4(tarefa) + 500 / 4,
+      construcao,
+      execucao: prompts.opencodePrompt + leituras,
+    };
+    cenariosEstimados[cenario] = { tentativas: ordem.length, prompts, leituras, etapas, total: Object.values(etapas).reduce((a, b) => a + b, 0) };
+    const tokensFicticios = tentativas.reduce((soma, e) =>
+      soma + e.input_tokens + e.cache_creation_input_tokens + e.cache_read_input_tokens +
+      e.output_tokens + (e.reasoning_tokens ?? 0), 0);
+    if (tentativas.length !== chamadas || tokensFicticios !== accounting.total.tokensGastosAcumulado) {
+      throw new Error('Contabilidade divergente no cenário ' + cenario);
+    }
+    construcoesSinteticas[cenario] = { chamadas, tokensFicticios };
+    await rm(featureDir, { recursive: true, force: true });
   }
 } finally {
   await rm(raizSintetica, { recursive: true, force: true });
 }
-console.log(JSON.stringify({ unidadeEstimada: 'caracteres Unicode / 4 (T4)', hipoteses: '10 tasks de 6000 caracteres; contexto de 8000 caracteres; uma releitura evitável por tentativa; sem modelo remoto; sem simular cache do provedor; inclui aviso de injeção e resposta/índice fixos de 500 caracteres; exclui fontes dinâmicas, mensagens de sistema, código, testes e histórico incremental', estaticos, cenariosEstimados, construcoesSinteticas: construcoes }, null, 2));
+console.log(JSON.stringify({
+  unidadeEstimada: 'caracteres Unicode / 4 (T4)',
+  hipoteses: 'OpenCode prompt, fixture-v1 low, sem cache de provedor. Uma leitura por recurso, PRD 4000, Tech Spec 8000, índice 500, 10 tasks de 6000, contexto 8000 caracteres. Recuperação integral simulada sem contexto suficiente. Retomada simulada por uma tentativa extra com revalidação. Prompts alternativos separados. Exclui histórico, sistema, código, testes e respostas variáveis. Construções com contadores fictícios fora do total T4.',
+  estaticos, cenariosEstimados, construcoesSinteticas,
+}, null, 2));

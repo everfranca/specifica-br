@@ -1538,9 +1538,17 @@ test('amostra SDD conserva requisitos, decisoes, tasks e verificacoes nos tres v
     const requisitos = [...new Set([...PRD_CONFORME.matchAll(/\*\*\[(R[N]?F-\d+)\]/g)].map(m => m[1]))];
     assert.deepEqual(requisitos.sort(), vinculos.map(v => v[0]).sort());
     for (const [requisito, contrato, task, verificacao] of vinculos) {
-      assert.ok(artefatos['techspec.md'].includes(`| ${requisito} | ${contrato} | ${task} | ${verificacao} |`));
-      assert.ok(artefatos[task].includes(contrato));
-      assert.ok(artefatos[task].includes(verificacao));
+      const linha = `| ${requisito} | ${contrato} | ${task} | ${verificacao} |`;
+      const cobre = (dados: Record<string, string>): boolean =>
+        dados['techspec.md'].includes(linha) && dados['tasks.md'].includes(task) &&
+        dados[task]?.includes(linha) && dados[task].replace(linha, '').includes(contrato);
+      assert.ok(cobre(artefatos));
+      for (const arquivo of ['techspec.md', task]) {
+        for (const campo of [requisito, contrato, task, verificacao]) {
+          const incompleto = artefatos[arquivo].replace(linha, linha.replace(campo, ''));
+          assert.equal(cobre({ ...artefatos, [arquivo]: incompleto }), false);
+        }
+      }
     }
     for (const [skill, nomes] of [
       ['gerar-prd', ['prd.md']],
@@ -1553,4 +1561,48 @@ test('amostra SDD conserva requisitos, decisoes, tasks e verificacoes nos tres v
   } finally {
     rmSync(diretorio, { recursive: true, force: true });
   }
+});
+
+test('SDD preserva aprovação, recuperação de fontes e campos dos contratos compactos', () => {
+  const ler = (skill: string): string => readFileSync(path.join(DIRETORIO_SKILLS, skill, 'SKILL.md'), 'utf8');
+  const prd = ler('gerar-prd');
+  assert.match(prd, /documento integral se faltar contexto/);
+  assert.match(prd, /Você aprova esta versão/);
+  for (const texto of [prd, ler('gerar-techspec')]) {
+    assert.match(texto, /exportação solicitada/);
+    assert.match(texto, /validações pendentes/);
+  }
+  assert.match(ler('gerar-techspec'), /Ler o PRD completo/);
+  assert.match(ler('gerar-tasks'), /DE ACORDO/);
+  assert.match(ler('gerar-tasks'), /descoberta independente/);
+  const template = readFileSync(path.join(DIRETORIO_SKILLS, 'gerar-tasks/assets/task-template.md'), 'utf8');
+  for (const campo of ['INPUT_EXAMPLE', 'OUTPUT_EXAMPLE', 'ERROR_EXAMPLE', 'HEADERS_EXAMPLE', 'ENV_VAR_A']) {
+    assert.ok(template.includes(`{{${campo}}}`));
+  }
+  assert.match(ler('executar-task'), /refaça as validações/);
+});
+
+test('medidor SDD separa prompts, leituras, tentativas e construções sem duplicar cache', () => {
+  const script = path.join(RAIZ_PROJETO, 'scripts', 'medir-contexto-sdd.mjs');
+  const resultado = spawnSync(process.execPath, [script, RAIZ_PROJETO], { encoding: 'utf8' });
+  assert.equal(resultado.status, 0, resultado.stderr);
+  const { cenariosEstimados: casos, construcoesSinteticas: packs } = JSON.parse(resultado.stdout);
+  assert.equal(casos.normal.tentativas, 10);
+  assert.equal(casos.retomada.tentativas, 11);
+  assert.equal(casos.normal.total, casos.toque.total);
+  assert.equal(casos.normal.total, casos.ausente.total);
+  assert.equal(casos.sem_contexto.etapas.construcao, 0);
+  assert.equal(casos.incompleto.leituras, casos.sem_contexto.leituras);
+  assert.equal(casos.falha.leituras, casos.sem_contexto.leituras);
+  assert.equal(packs.falha.chamadas, 1);
+  assert.equal(packs.retomada.chamadas, 1);
+  assert.equal(packs.retomada_alterada.chamadas, 2);
+  assert.equal(packs.desatualizado.tokensFicticios, 300);
+  for (const modo of ['opencodePrompt', 'opencodeInstructions', 'claudecode', 'codex']) {
+    assert.ok(casos.normal.prompts[modo] > casos.sem_contexto.prompts[modo]);
+    assert.ok(casos.retomada.prompts[modo] > casos.normal.prompts[modo]);
+  }
+  const { prd, techspec, tasks, construcao, execucao } = casos.normal.etapas;
+  assert.equal(execucao, casos.normal.prompts.opencodePrompt + casos.normal.leituras);
+  assert.equal(casos.normal.total, prd + techspec + tasks + construcao + execucao);
 });

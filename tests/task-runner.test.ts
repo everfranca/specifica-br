@@ -2845,3 +2845,86 @@ test('CT-035 revisado: troca de ferramenta invalida a entrega do destilado e a r
 
   assert.deepStrictEqual(aplicados, [caminho, caminho]);
 });
+
+for (const alterado of [false, true]) {
+  test(`retomada revalida o contexto e contabiliza uma vez cada tentativa (alterado=${alterado})`, async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'retomada-sdd-'));
+    try {
+      const caminho = path.join(dir, 'contexto-execucao.md');
+      await fs.writeFile(caminho, 'inicial');
+      let retomada = false;
+      let verificacoes = 0;
+      let construcoes = 0;
+      const accounting = new AccountingService();
+      const contextPack = fakeContextPack({
+        async precisaReconstruir() {
+          verificacoes += 1;
+          return { reconstruir: retomada && alterado };
+        },
+        async ensure() {
+          construcoes += 1;
+          await fs.writeFile(caminho, 'atualizado');
+          accounting.accumulate(resultado({ inputTokens: 30 }));
+          return packResult({ decisao: 'construido', caminho });
+        },
+        caminhoParaInjecao: () => caminho,
+      });
+      const espera = fakeEspera({ aoAguardar() { retomada = true; }, esperaSegundos: 60 });
+      const adapter = fakeAdapter({
+        capacidades: { formaDeInjecaoSelecionavel: true },
+        detectRateLimit: () => !retomada,
+        async runTask() {
+          return resultado({
+            isError: !retomada, exitCode: retomada ? 0 : 1, inputTokens: 10,
+            cacheCreationInputTokens: retomada ? 0 : 50, cacheReadInputTokens: retomada ? 50 : 0,
+            outputTokens: 4, reasoningTokens: 1,
+          });
+        },
+      });
+      const { runner, logger } = montar({ adapter, espera, contextPack, accounting, packPathInicial: caminho });
+      const motivo = await runner.run(await criarTasks([{ numero: 1, done: false }]));
+      await runner.encerrar(motivo);
+      assert.equal(motivo, 'fim_da_lista');
+      assert.equal(verificacoes, 2);
+      assert.equal(construcoes, Number(alterado));
+      assert.deepEqual(adapter.entradas.map(e => e.contextoExecucaoConteudo), ['inicial', alterado ? 'atualizado' : 'inicial']);
+      assert.equal(eventos(logger, 'end').length, 1);
+      const tentativas = eventos(logger, 'attempt_end');
+      assert.equal(new Set(tentativas.map(e => e.attempt_id)).size, 2);
+      assert.deepEqual(tentativas.map(e => [e.cache_creation_input_tokens, e.cache_read_input_tokens]), [[50, 0], [0, 50]]);
+      const resumo = eventos(logger, 'run_end')[0];
+      assert.equal(resumo.tokens_gastos_total, 130 + 30 * construcoes);
+      assert.equal(resumo.tempo_em_espera_segundos, 60);
+    } finally {
+      await fs.remove(dir);
+    }
+  });
+}
+
+test('retomada bloqueia a nova tentativa se a reconstrução consumir a janela renovada', async () => {
+  let retomada = false;
+  const accounting = new AccountingService();
+  const espera = fakeEspera({ aoAguardar() { retomada = true; } });
+  const adapter = fakeAdapter({
+    detectRateLimit: () => true,
+    async runTask() {
+      assert.equal(retomada, false);
+      return resultado({ isError: true, exitCode: 1, inputTokens: 20 });
+    },
+  });
+  const contextPack = fakeContextPack({
+    async precisaReconstruir() {
+      return { reconstruir: retomada };
+    },
+    async ensure() {
+      accounting.accumulate(resultado({ inputTokens: 100 }));
+      return packResult({ decisao: 'construido' });
+    },
+  });
+  const { runner, logger } = montar({ adapter, espera, accounting, contextPack, windowBudgetTokens: 100 });
+  const motivo = await runner.run(await criarTasks([{ numero: 1, done: false }]));
+  assert.equal(motivo, 'orcamento_da_janela');
+  assert.equal(eventos(logger, 'budget_exhausted').length, 1);
+  assert.equal(eventos(logger, 'end').length, 0);
+  assert.equal(accounting.total.tokensGastosAcumulado, 120);
+});

@@ -516,7 +516,11 @@ test('a interpolacao substitui FEATURE_DIR e TEMPLATE_PATH pelo conteudo literal
   assert.ok(!estado.ultimoPrompt.includes('{{FEATURE_DIR}}'));
   assert.ok(!estado.ultimoPrompt.includes('{{TEMPLATE_PATH}}'));
   assert.ok(estado.ultimoPrompt.includes(featureDir));
-  assert.ok(estado.ultimoPrompt.includes(promptModule.CONTEXT_PACK_TEMPLATE));
+  assert.equal(estado.ultimoPrompt.split(promptModule.CONTEXT_PACK_TEMPLATE).length, 2);
+  for (const [nome, texto] of [['prompt', promptModule.CONTEXT_PACK_PROMPT], ['template', promptModule.CONTEXT_PACK_TEMPLATE]]) {
+    const origem = new URL(`../scripts/context-pack/${nome}.md`, import.meta.url);
+    assert.equal(await fs.readFile(origem, 'utf8'), texto);
+  }
 });
 
 test('o stderr da construcao vai para appendStderr e nao para stdout', async () => {
