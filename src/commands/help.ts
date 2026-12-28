@@ -42,6 +42,7 @@ function showCompleteHelp(): void {
   console.log(chalk.white('   $ specifica-br executar-tasks [diretório da feature]'));
   console.log(chalk.gray('   Executa em lote todos os task-*.md da feature, a partir de qualquer projeto.'));
   console.log('');
+  console.log(chalk.white('   $ specifica-br rastrear [referência] [--revisao <valor>] [--json]'));
   console.log(chalk.yellow('7. Code Review:'));
   console.log(chalk.white('   skill realizar-codereview'));
   console.log(chalk.gray('   Realiza code review do código implementado.'));

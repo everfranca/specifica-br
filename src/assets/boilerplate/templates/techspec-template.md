@@ -434,3 +434,8 @@ Justificativa: [motivo]
 
 **Template Version:** 0.5.0
 </content>
+
+## Rastreabilidade
+
+| Item | Título | Revisão | Status | Relação | Destino | Revisão do destino |
+| --- | --- | --- | --- | --- | --- | --- |

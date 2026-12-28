@@ -168,3 +168,7 @@ Regressão de custo em qualquer fase é sinal de leitura não dirigida: reduza o
 <critical>
 Antes de gerar, releia o bloco `<critical>` do topo. Reforço: uma camada por task · todo `CT/ENV/SEC-XXX` mapeado · §9 de cada task com os cinco campos ou ausência justificada (nunca vazia) · metadata com todas as colunas · comentários `<!-- ... -->` removidos dos artefatos · nada de alterar documentos CORE aqui — só a task de sincronização, a partir de divergências aprovadas · checkpoint com "DE ACORDO" · validador `{{SKILL_DIR}}/scripts/validar-tasks.mjs` com exit 0.
 </critical>
+
+## Rastreabilidade semântica
+
+Preencha a tabela de Rastreabilidade com uma linha por vínculo aprovado. Reutilize IDs e revisões textuais exatas. Repita título e status da origem. Para um item isolado deixe as três últimas células vazias. Use tipo/ID local, features/controle-de-acesso/requisito/RF-012 entre features ou core/architecture/arquitetura/ARC-003 no projeto. Use requisito, contrato, task e criterio para cobertura. Declare contribui para, implementa, verifica, depende de, altera, substitui ou referencia. Preserve alias de do ID antigo para o atual. Marque propostas como rascunho. Confira com specifica-br rastrear --json. Preserve documentos legados.

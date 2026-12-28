@@ -1,3 +1,4 @@
+import { rastrearCommand } from './commands/rastrear.js';
 import { Command } from 'commander';
 import fs from 'fs-extra';
 import path from 'path';
@@ -24,12 +25,13 @@ program
 
 program.addCommand(initCommand);
 program.addCommand(helpCommand);
+program.addCommand(rastrearCommand);
 program.addCommand(upgradeCommand);
 program.addCommand(executarTasksCommand);
 program.addCommand(configCommand);
 program.addCommand(telemetriaCommand);
 
-const COMANDOS_COM_FLUXO_PROPRIO = ['init', 'upgrade', 'telemetria'];
+const COMANDOS_COM_FLUXO_PROPRIO = ['init', 'upgrade', 'telemetria', 'rastrear'];
 const primeiroArgumento = process.argv[2] ?? '';
 
 if (!COMANDOS_COM_FLUXO_PROPRIO.includes(primeiroArgumento) && !primeiroArgumento.startsWith('-')) {

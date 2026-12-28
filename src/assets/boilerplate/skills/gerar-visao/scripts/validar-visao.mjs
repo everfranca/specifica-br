@@ -45,9 +45,37 @@ const TERMOS_NEGOCIO = [
 ];
 
 const violacoes = [];
+
+function validarRastreabilidade(conteudo) {
+  const linhas = conteudo.split(/\r?\n/);
+  const inicio = linhas.findIndex(linha => /^## Rastreabilidade\s*$/.test(linha));
+  if (inicio < 0) {
+    return;
+  }
+  const tabela = [];
+  for (let i = inicio + 1; i < linhas.length && !/^##? /.test(linhas[i]); i++) {
+    if (linhas[i].trim()) {
+      tabela.push(linhas[i].trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
+    }
+  }
+  const referencia = /^(?:(?:features|core)\/[^/\s]+\/)?[^/\s]+\/[^/\s]+$/;
+  const relacoes = ['contribui para', 'implementa', 'verifica', 'depende de', 'altera', 'substitui', 'referencia', 'alias de'];
+  if (tabela.length < 3 || !['Item|Título|Revisão|Status|Relação|Destino|Revisão do destino'].includes(tabela[0].join('|')) ||
+    tabela[1].length !== 7 || !tabela[1].every(c => /^:?-+:?$/.test(c))) {
+    violacoes.push('Tabela de Rastreabilidade incompleta ou inválida');
+  }
+  for (const campos of tabela.slice(2)) {
+    if (campos.length !== 7 || !referencia.test(campos[0]) || campos.slice(1, 4).some(c => !c) ||
+      (campos.slice(4).some(Boolean) && (!relacoes.includes(campos[4]) || !referencia.test(campos[5])))) {
+      violacoes.push('Rastreabilidade inválida em ' + campos[0]);
+    }
+  }
+}
+
 const PADRAO_CAMINHO_PESSOAL = /(?:^|[\s`(\["'])(?:\/home\/|\/Users\/|[A-Za-z]:[\\\/]Users[\\\/])/;
 
 const coletarViolacoesBasicas = (rotulo, conteudo) => {
+  validarRastreabilidade(conteudo);
   const linhas = conteudo.split(/\r?\n/);
   for (let i = 0; i < linhas.length; i++) {
     const numero = i + 1;

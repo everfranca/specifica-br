@@ -127,3 +127,7 @@ Regressão de custo em qualquer fase é sinal de varredura não dirigida: reduza
 <critical>
 Antes de finalizar, releia o bloco `<critical>` do topo. Reforço: toda inferência com % de confiança justificado por evidência · itens < 70% marcados [REVISAR] e questionados (máx 2 por categoria) · architecture.md primeiro, product_vision.md depois · zero tags [REVISAR] no aprovado · segredos nunca transcritos (apenas nomes) · validador `{{SKILL_DIR}}/scripts/validar-contexto.mjs` com exit 0.
 </critical>
+
+## Rastreabilidade semântica
+
+Preencha a tabela de Rastreabilidade com uma linha por vínculo aprovado. Reutilize IDs e revisões textuais exatas. Repita título e status da origem. Para um item isolado deixe as três últimas células vazias. Use tipo/ID local, features/controle-de-acesso/requisito/RF-012 entre features ou core/architecture/arquitetura/ARC-003 no projeto. Use requisito, contrato, task e criterio para cobertura. Declare contribui para, implementa, verifica, depende de, altera, substitui ou referencia. Preserve alias de do ID antigo para o atual. Marque propostas como rascunho. Confira com specifica-br rastrear --json. Preserve documentos legados.

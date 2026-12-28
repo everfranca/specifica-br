@@ -128,3 +128,8 @@ Para considerar esta feature concluída, o sistema deve:
 ---
 
 **Template Version:** 0.1.0
+
+## Rastreabilidade
+
+| Item | Título | Revisão | Status | Relação | Destino | Revisão do destino |
+| --- | --- | --- | --- | --- | --- | --- |

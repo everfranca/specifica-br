@@ -218,3 +218,7 @@ Após salvar e validar, informe caminho, status, cobertura RF/RNF e contratos po
 <critical>
 Antes de gerar, confira o bloco `<critical>` inicial. Fechadas as lacunas ALTO/MÉDIO, conclua os Passos 5 e 6, validação com exit 0 e status no mesmo turno.
 </critical>
+
+## Rastreabilidade semântica
+
+Preencha a tabela de Rastreabilidade com uma linha por vínculo aprovado. Reutilize IDs e revisões textuais exatas. Repita título e status da origem. Para um item isolado deixe as três últimas células vazias. Use tipo/ID local, features/controle-de-acesso/requisito/RF-012 entre features ou core/architecture/arquitetura/ARC-003 no projeto. Use requisito, contrato, task e criterio para cobertura. Declare contribui para, implementa, verifica, depende de, altera, substitui ou referencia. Preserve alias de do ID antigo para o atual. Marque propostas como rascunho. Confira com specifica-br rastrear --json. Preserve documentos legados.

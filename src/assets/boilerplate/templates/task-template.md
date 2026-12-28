@@ -168,3 +168,8 @@ Justificativa: [motivo]
 ---
 
 **Template Version:** 0.3.0
+
+## Rastreabilidade
+
+| Item | Título | Revisão | Status | Relação | Destino | Revisão do destino |
+| --- | --- | --- | --- | --- | --- | --- |

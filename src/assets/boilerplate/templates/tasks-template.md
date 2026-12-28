@@ -14,3 +14,8 @@
 - [ ] task-3.md - Sincronizar documentos CORE
 
 **Template Version:** 0.1.0
+
+## Rastreabilidade
+
+| Item | Título | Revisão | Status | Relação | Destino | Revisão do destino |
+| --- | --- | --- | --- | --- | --- | --- |

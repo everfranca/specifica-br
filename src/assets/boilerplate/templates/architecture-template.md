@@ -734,3 +734,8 @@ Exemplo: "Escolhemos Prisma sobre TypeORM porque type-safety é prioridade"
 
 **Template Version:** 0.2.0
 **Command:** `/gerar-visao` - Fase Técnica | `/gerar-contexto` - Brownfield Analysis
+
+## Rastreabilidade
+
+| Item | Título | Revisão | Status | Relação | Destino | Revisão do destino |
+| --- | --- | --- | --- | --- | --- | --- |

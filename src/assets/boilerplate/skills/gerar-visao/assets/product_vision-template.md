@@ -282,3 +282,8 @@ Exemplo: "Decidimos focar em usuário X porque representam 80% do mercado"
 
 **Template Version:** 0.2.0
 **Command:** `/gerar-visao` - Fase de Produto | `/gerar-contexto` - Brownfield Inference
+
+## Rastreabilidade
+
+| Item | Título | Revisão | Status | Relação | Destino | Revisão do destino |
+| --- | --- | --- | --- | --- | --- | --- |
