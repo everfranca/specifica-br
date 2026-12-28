@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { TelemetriaService } from '../utils/telemetria/service.js';
+import { compararContextos, formatarComparacao } from '../utils/telemetria/comparar-contextos.js';
 import { formatarRelatorio } from '../utils/telemetria/relatorio.js';
 import type { Etapa, Harness, RegistroTelemetria } from '../types/telemetria.js';
 
@@ -21,6 +22,7 @@ interface OpcoesTelemetria {
   volume?: string;
   entrega?: RegistroTelemetria['entrega'];
   feature?: string;
+  compararContextos?: boolean;
   revisao?: string;
   json?: boolean;
   tentativa?: string;
@@ -89,9 +91,21 @@ export function criarTelemetriaCommand(): Command {
     .description('Consolida parcelas observadas, ausências e vínculos pendentes')
     .option('--feature <caminho>', 'Seleciona uma feature')
     .option('--revisao <assinatura>', 'Seleciona a assinatura da revisão de entrada')
+    .option('--comparar-contextos', 'Compara qualidade e consumo por estratégia e revisão inicial do lote')
     .option('--json', 'Emite relatório JSON com origens e métricas anuláveis')
     .action(executar(async (opcoes: OpcoesTelemetria) => {
-      const resultado = await (await TelemetriaService.abrir()).relatorio(opcoes.feature, opcoes.revisao);
+      const servico = await TelemetriaService.abrir();
+      if (opcoes.compararContextos) {
+        const registros = await servico.ler();
+        let feature = opcoes.feature && servico.feature(opcoes.feature);
+        if (feature && !feature.includes('/') && !registros.some(r => r.feature === feature)) {
+          feature = 'specs/features/' + feature;
+        }
+        const comparacao = compararContextos(registros, feature, opcoes.revisao);
+        console.log(opcoes.json ? JSON.stringify(comparacao, null, 2) : formatarComparacao(comparacao));
+        return;
+      }
+      const resultado = await servico.relatorio(opcoes.feature, opcoes.revisao);
       console.log(opcoes.json ? JSON.stringify(resultado, null, 2) : formatarRelatorio(resultado));
     }));
   comando.command('excluir')

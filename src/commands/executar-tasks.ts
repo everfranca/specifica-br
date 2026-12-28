@@ -23,6 +23,7 @@ import { RoteamentoService } from '../utils/roteamento-service.js';
 import type { FlagsRoteamento, PlanoResolvido } from '../types/roteamento.js';
 import { AccountingService } from '../utils/accounting.js';
 import { RunLoggerService, buildRunId } from '../utils/run-logger.js';
+import { revisao } from '../utils/telemetria/identidade.js';
 import { TelemetriaService } from '../utils/telemetria/service.js';
 import { PreflightService, abaixoDoPiso } from '../utils/preflight-service.js';
 import { ContextPackService } from '../utils/context-pack-service.js';
@@ -109,10 +110,13 @@ async function executar(
   featureDirArg: string,
   brutas: Record<string, unknown>
 ): Promise<void> {
-  const featureDir = path.resolve(
+  let featureDir = path.resolve(
     process.cwd(),
     featureDirArg.replace(/[/\\]+$/, '')
   );
+  if (/^[a-zA-Z0-9_-]+$/.test(featureDirArg) && !await fs.pathExists(featureDir)) {
+    featureDir = path.resolve('specs', 'features', featureDirArg);
+  }
   const roteamentoService = new RoteamentoService();
   let temArquivoRoteamento: boolean;
   try {
@@ -403,8 +407,10 @@ async function executar(
     throw new AbortoExecucao((erro as Error).message);
   }
 
+  let revisaoInicial: string | undefined;
   try {
     const telemetria = await TelemetriaService.abrir(process.cwd(), configService.logsBaseDir);
+    revisaoInicial = (await revisao(telemetria.identidade.raiz, featureDir)).assinatura;
     logger.observador = await telemetria.observadorExecutor(path.join(logsDir, `run_${runId}.jsonl`), featureDir);
   } catch {
     console.error('Telemetria local indisponível; os registros do executor poderão ser importados depois.');
@@ -501,6 +507,8 @@ async function executar(
     permission_mode: sandboxCodex ?? opcoes.permissionMode,
     extra_dirs: extraDirs,
     cache_tuning: opcoes.cacheTuning,
+    revisao_inicial: revisaoInicial,
+    context_strategy: opcoes.contextStrategy,
     context_pack: opcoes.contextPack,
     pack_model: modelDoLote,
     pack_effort: effortDoLote,
@@ -539,7 +547,8 @@ async function executar(
     fallbackModel: opcoes.fallbackModel || 'nenhum',
     permissoes: sandboxCodex ?? descricaoPermissoes(opcoes),
     resumoDoPlano,
-    contextoLigado: opcoes.contextPack,
+    estrategiaContexto: opcoes.contextStrategy,
+    contextoLigado: opcoes.contextPack || ['selected', 'authored', 'hybrid'].includes(opcoes.contextStrategy ?? ''),
     contextoSimulado: opcoes.dryRun,
     contextoTeto: tetoTexto,
     contextoInjecao: adapter.capacidades.formaDeInjecaoSelecionavel
@@ -1014,7 +1023,8 @@ export const executarTasksCommand = new Command('executar-tasks')
   .option('--stop-on-failure', 'Interrompe o lote na primeira task com erro', false)
   .option('--sleep <segundos>', 'Pausa entre tasks em segundos', '0')
   .option('--no-cache-tuning', 'Desliga a otimizacao de cache do prompt')
-  .option('--no-context-pack', 'Nao constroi nem injeta o Contexto de Execucao')
+  .option('--context-strategy <modo>', 'shared (padrão), directed, authored, selected ou hybrid')
+  .option('--no-context-pack', 'Leitura dirigida sem construir, injetar ou consultar pacote existente')
   .option(
     '--context-injection <forma>',
     'Forma de injecao do Contexto de Execucao (prompt|instructions)',

@@ -7,6 +7,10 @@ metadata:
 
 # Skill: gerar-prd
 
+## Seleção de especializações
+
+Escolha especializações de negócio que mudem o entendimento do problema, uma regra ou o aceite. Preserve o procedimento da etapa e todas as exigências explícitas. Diferencie descoberta, leitura integral da skill selecionada e consulta às referências aplicáveis ou exigidas. Reutilize a cópia atual na mesma sessão. Registre o passo influenciado, o erro prevenido e a verificação esperada. Evite escolhas por afinidade de nome.
+
 ## Telemetria local da etapa
 
 - Quando a CLI `specifica-br` estiver disponível, registre uma tentativa com

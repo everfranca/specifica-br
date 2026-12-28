@@ -199,7 +199,8 @@ O comando roda **a partir de qualquer diretório de qualquer projeto** e **não 
 | `--stop-on-failure` | `false` | Interrompe o lote na primeira task com erro. |
 | `--sleep <segundos>` | `0` | Pausa entre tasks. |
 | `--no-cache-tuning` | ligado | Desliga a otimização de cache do prompt. |
-| `--no-context-pack` | ligado | Não constrói nem injeta o Contexto de Execução. |
+| `--context-strategy` | shared | shared, directed, authored, selected ou hybrid. |
+| `--no-context-pack` | desligado | Equivale a directed e proíbe consultar o pacote existente. |
 | `--context-injection <forma>` | `prompt` | Forma de injeção do Contexto de Execução: `prompt` concatena o destilado ao prompt da task; `instructions` declara o caminho do destilado na definição do agente de execução. Só tem efeito no OpenCode. |
 | `--max-wait <duração>` | `6h` | Teto de espera acumulada pela renovação da cota, somando todas as esperas de todas as tasks do lote. Aceita segundos (`90`), minutos (`30m`), horas (`6h`) e a forma composta (`1h30m`). O teto absoluto é de 12 horas. |
 | `--no-wait-on-limit` | espera ligada | Não aguarda a renovação da cota: encerra o lote no primeiro limite de uso. |
@@ -928,3 +929,28 @@ Para mais informações, use:
 ```bash
 specifica-br help --completo
 ```
+
+## Contexto por task e experimentos locais
+
+```bash
+specifica-br executar-tasks minha-feature --tool codex --model gpt-5 --effort medium --context-strategy selected --dry-run
+specifica-br telemetria relatorio --feature minha-feature --comparar-contextos
+specifica-br telemetria relatorio --feature minha-feature --comparar-contextos --json
+```
+
+A CLI aceita o diretório ou o nome em `specs/features`. Sem roteamento, informe modelo e esforço.
+O modo `--dry-run` mostra referências, lacunas e estimativas sem enviar a task.
+
+| Estratégia | Fonte inicial |
+| --- | --- |
+| shared | Pacote compartilhado atual, padrão. O tamanho pode ficar indisponível antes da geração. |
+| directed | Leitura das fontes, sem pacote. Também ativado por `--no-context-pack`. |
+| authored | Subseção `### Contexto específico` da task. |
+| selected | Trechos literais das definições e dependências vinculadas no Markdown. |
+| hybrid | selected com seções de invariantes compartilhadas da arquitetura, PRD e TechSpec. |
+
+Reserve as opções de construção e injeção por arquivo para shared. Nos demais modos, a CLI orienta o executor a ignorar qualquer pacote existente. A leitura autônoma depende do cumprimento do procedimento pela ferramenta.
+
+Identifique cada definição com seu ID no título e registre os vínculos em `## Rastreabilidade`. Em documentos legados use IDs ou links como `[Contrato](techspec.md#contrato-de-entrada)`. A cada tentativa a CLI verifica novamente as fontes. Se necessário, amplie para a seção com subseções e depois para o documento integral, registre os motivos na §8 e resolva ambiguidades antes da certificação. Nenhum limite de tokens autoriza omitir requisitos.
+
+Compare as mesmas tasks na mesma revisão inicial, ferramenta, modelo e esforço. Confira lacunas, testes e certificação antes dos tokens e do custo. A construção do pacote integra o consumo uma vez, no grupo que a executou. Consultas e testes declarados vêm da §8. Valores nulos são indisponíveis. A estimativa documental usa quatro bytes por token e não mede consumo. Simulações ficam fora dos totais reais. A redução de 25,9% é apenas uma referência experimental.

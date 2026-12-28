@@ -57,6 +57,19 @@ export interface RegistroTelemetria {
   entrega?: 'preparado' | 'enviado' | 'recuperado' | 'leitura-local';
   incluidoNaTentativa?: boolean;
   run?: string;
+  estrategia?: string;
+  revisaoInicial?: string;
+  assinaturaContexto?: string;
+  preparadoBytes?: number | null;
+  enviadoBytes?: number | null;
+  reconstruido?: boolean;
+  preparoMs?: number | null;
+  expansoes?: number | null;
+  lacunas?: number | null;
+  referencias?: number | null;
+  consultasFontes?: number | null;
+  expansoesFontes?: number | null;
+  testesAprovados?: number | null;
 }
 export interface LeituraTelemetria {
   registros: RegistroTelemetria[];

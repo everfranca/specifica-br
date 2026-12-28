@@ -1,3 +1,4 @@
+import { ESTRATEGIAS, type ContextStrategy } from '../types/executar-tasks.js';
 import { TOOL_SLUGS } from '../types/config.js';
 import type {
   ContextInjection,
@@ -26,6 +27,7 @@ export interface ValidatedOptions {
   stopOnFailure: boolean;
   sleep: number;
   cacheTuning: boolean;
+  contextStrategy: ContextStrategy;
   contextPack: boolean;
   contextInjection: ContextInjection;
   maxWait: string;
@@ -294,6 +296,14 @@ export function validateOptions(
     min: 0,
     inteiro: true,
   });
+  const contextStrategy = enumValido(b.contextStrategy, ESTRATEGIAS,
+    b.contextPack === false ? 'directed' : 'shared', '--context-strategy');
+  if (b.contextPack === false && contextStrategy !== 'directed') {
+    throw new Error('--no-context-pack exige --context-strategy directed');
+  }
+  if (contextStrategy !== 'shared' && (packMaxTokens || packTimeout !== PACK_TIMEOUT_PADRAO || contextInjection !== 'prompt')) {
+    throw new Error('--pack-max-tokens, --pack-timeout e --context-injection instructions exigem --context-strategy shared');
+  }
   const mcpTimeout = numero(b.mcpTimeout, 15, '--mcp-timeout', {
     minExclusivo: 0,
     inteiro: true,
@@ -324,7 +334,8 @@ export function validateOptions(
     stopOnFailure: flag(b.stopOnFailure),
     sleep,
     cacheTuning: b.cacheTuning !== false,
-    contextPack: b.contextPack !== false,
+    contextStrategy,
+    contextPack: contextStrategy === 'shared',
     contextInjection,
     maxWait,
     maxWaitSegundos,

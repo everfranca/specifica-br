@@ -7,7 +7,7 @@ interface Local {
   original: string;
 }
 
-interface Item extends Local {
+export interface Item extends Local {
   referencia: string;
   revisao: string;
   titulo: string;
@@ -215,8 +215,8 @@ function diagnosticarCobertura(
   return avisos;
 }
 
-export async function rastrear(consulta?: string, revisao?: string) {
-  const raiz = await localizarRaiz(process.cwd());
+export async function indexarMarkdown(raiz: string, featureDir?: string) {
+  const fontes = new Map<string, string>();
   const itens = new Map<string, Item>();
   const conflitos = new Set<Item>();
   const pendentes: Array<{ origem: Item; relacao: string; declarado: Local; alvo: string; revisaoDestino: string }> = [];
@@ -226,10 +226,19 @@ export async function rastrear(consulta?: string, revisao?: string) {
   const chave = (ref: string, rev: string): string => JSON.stringify([ref, rev]);
 
   for (const pasta of ['core', 'features']) {
-    for (const absoluto of await arquivos(path.join(raiz, 'specs', pasta))) {
+    const diretorio = pasta === 'features' && featureDir ? featureDir : path.join(raiz, 'specs', pasta);
+    for (const absoluto of await arquivos(diretorio)) {
+      if (featureDir && path.basename(absoluto).toLowerCase() === 'contexto-execucao.md') {
+        continue;
+      }
       const arquivo = path.relative(raiz, absoluto).split(path.sep).join('/');
-      const escopo = pasta === 'core' ? 'core/' + path.basename(arquivo, '.md') : arquivo.split('/').slice(1, 3).join('/');
-      const linhas = (await readFile(path.join(raiz, arquivo), 'utf8')).split(/\r?\n/);
+      const escopo = pasta === 'core' ? 'core/' + path.basename(arquivo, '.md') :
+        featureDir ? 'features/' + path.basename(featureDir) : arquivo.split('/').slice(1, 3).join('/');
+      const texto = await readFile(absoluto, 'utf8');
+      if (featureDir) {
+        fontes.set(arquivo, texto);
+      }
+      const linhas = texto.split(/\r?\n/);
       const inicio = linhas.findIndex(l => /^## Rastreabilidade\s*$/.test(l));
       if (inicio < 0) {
         legados.push(arquivo);
@@ -368,6 +377,14 @@ export async function rastrear(consulta?: string, revisao?: string) {
     }
   }
   const aliasesResolvidos = vinculos.filter(v => v.relacao === 'alias de' && !proposta(v));
+  return { itens, chave, fontes, lista, pendentes, diagnosticos, legados, escoposLegados, conflitos, aliases,
+    arestas, aliasesResolvidos, vinculos, resolver, atual };
+}
+
+export async function rastrear(consulta?: string, revisao?: string) {
+  const raiz = await localizarRaiz(process.cwd());
+  const { itens, chave, lista, pendentes, diagnosticos, legados, escoposLegados, conflitos, aliases,
+    arestas, aliasesResolvidos, vinculos, resolver, atual } = await indexarMarkdown(raiz);
   const raizConsulta = consulta ? resolver(consulta, revisao) : undefined;
   const item = raizConsulta && atual(raizConsulta);
   const entradas = arestas.filter(v => v.destino === item);

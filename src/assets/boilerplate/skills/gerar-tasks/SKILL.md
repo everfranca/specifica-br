@@ -7,6 +7,10 @@ metadata:
 
 # Skill: gerar-tasks
 
+## Seleção de especializações
+
+Atualize o catálogo antes do checkpoint. Reavalie cada especialização da TechSpec para os passos de cada task. No Motivo da §9, registre também o erro prevenido e a verificação esperada. Todo item declarado continua obrigatório. Para authored, redija uma subseção `### Contexto específico` na §1 com o texto pertinente e suas fontes. Para selected e hybrid, vincule a task aos critérios, contratos e dependências na tabela de rastreabilidade. Use títulos com ID nas definições normativas. Preserve o procedimento da etapa e todas as exigências explícitas. Diferencie descoberta, leitura integral da skill selecionada e consulta às referências aplicáveis ou exigidas. Reutilize a cópia atual na mesma sessão. Registre o passo influenciado, o erro prevenido e a verificação esperada. Evite escolhas por afinidade de nome.
+
 ## Telemetria local da etapa
 
 - Quando a CLI `specifica-br` estiver disponível, registre uma tentativa com

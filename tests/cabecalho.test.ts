@@ -421,6 +421,7 @@ test('DadosDeAbertura mantem exatamente os campos vigentes, com resumoDoPlano op
     'fallbackModel',
     'permissoes',
     'resumoDoPlano',
+    'estrategiaContexto',
     'contextoLigado',
     'contextoSimulado',
     'contextoTeto',

@@ -1,3 +1,4 @@
+import { prepararContexto } from './contexto-task.js';
 import { randomUUID } from 'node:crypto';
 import { dadosDaTentativa } from './attempt-accounting.js';
 import fs from 'fs-extra';
@@ -335,6 +336,7 @@ type DesfechoDaTentativa =
   | { kind: 'barrada'; textoBruto: string };
 
 export class TaskRunner {
+  private readonly assinaturas = new Map<string, string>();
   private encerrado = false;
   private resumoEmitido = false;
   private tasksExecutadas = 0;
@@ -358,7 +360,7 @@ export class TaskRunner {
   private ultimoPack: PackResult | null = null;
 
   constructor(private readonly deps: TaskRunnerDeps) {
-    this.packPath = deps.packPathInicial;
+    this.packPath = deps.opcoes.contextStrategy && deps.opcoes.contextStrategy !== 'shared' ? null : deps.packPathInicial;
     this.inicioDoLote = deps.relogio.agora();
   }
 
@@ -369,7 +371,7 @@ export class TaskRunner {
    * vez por task.
    */
   public setPackPath(caminho: string | null): void {
-    this.packPath = caminho;
+    this.packPath = this.deps.opcoes.contextStrategy && this.deps.opcoes.contextStrategy !== 'shared' ? null : caminho;
     this.packConteudo = null;
     this.packEntregue = false;
     this.formaEntregue = null;
@@ -708,7 +710,26 @@ export class TaskRunner {
     // A evidencia acompanha o que de fato foi entregue: na forma `prompt` o que
     // viaja e o conteudo, e um caminho conhecido cujo conteudo nao pode ser lido
     // nao e contexto nenhum.
-    const usouCtx =
+    const estrategia = opcoes.contextStrategy ?? (opcoes.contextPack ? 'shared' : 'directed');
+    const contexto = opcoes.contextStrategy && (estrategia !== 'shared' || opcoes.dryRun)
+      ? await prepararContexto(estrategia, this.deps.projectRoot, task.caminho) : undefined;
+    const anterior = this.assinaturas.get(task.caminho);
+    const reconstruido = Boolean(anterior && anterior !== contexto?.assinatura);
+    if (contexto) {
+      this.assinaturas.set(task.caminho, contexto.assinatura);
+      if (opcoes.dryRun || reconstruido || contexto.lacunas.length || contexto.ciclos.length) {
+        const estimativa = estrategia === 'shared' ? 'indisponível até a construção' :
+          Math.ceil(Buffer.byteLength(contexto.instrucao ?? '') / 4) + ' tokens de contexto';
+        this.deps.layout.message(contexto.lacunas.length ? 'aviso' : 'info', [
+          task.arquivo, 'estratégia ' + estrategia, reconstruido ? 'recorte reconstruído' : '',
+          'referências: ' + (contexto.referencias.join(', ') || 'nenhuma'),
+          'lacunas: ' + (contexto.lacunas.join(', ') || 'nenhuma'),
+          contexto.lacunas.length ? 'decisão humana necessária antes da certificação' : '',
+          ...contexto.ciclos.map(c => 'ciclo: ' + c), ...contexto.expansoes, 'estimativa: ' + estimativa
+        ].filter(Boolean).join(' | '));
+      }
+    }
+    const usouCtx = contexto?.instrucao && estrategia !== 'directed' && !contexto.lacunas.length ? true :
       adapter.capacidades.formaDeInjecaoSelecionavel && opcoesDaTask.contextInjection === 'prompt'
         ? this.packConteudo !== null
         : this.packPath !== null;
@@ -759,21 +780,27 @@ export class TaskRunner {
       taskPath: task.caminho,
       opcoes: opcoesDaTask,
       extraDirs,
+      contextoTask: contexto?.instrucao,
       contextoExecucaoPath: this.packPath,
       contextoExecucaoConteudo: this.packConteudo,
     };
 
+    const preparado = contexto?.instrucao !== undefined ? Buffer.byteLength(contexto.instrucao) :
+      this.packConteudo !== null ? Buffer.byteLength(this.packConteudo) :
+        this.packPath ? (await fs.stat(this.packPath).catch(() => undefined))?.size : undefined;
     let resultado: TaskResult;
     const falhaPreparacao = this.falhaDePreparacao.get(ferramenta);
     if (falhaPreparacao !== undefined) {
       resultado = resultadoPreparacaoFalhada(falhaPreparacao);
+    } else if (!opcoes.dryRun && contexto?.lacunas.length) {
+      resultado = resultadoPreparacaoFalhada('Decisão humana necessária: ' + contexto.lacunas.join(', '));
     } else if (opcoes.dryRun) {
       const args = adapter.buildTaskArgs(entrada);
       this.deps.layout.message(
         'info',
         `dry-run: ${getExecutavel(ferramenta)} ${resumirArgs(
           args,
-          this.packConteudo
+          contexto?.instrucao ?? this.packConteudo
         ).join(' ')}`
       );
       resultado = resultadoDryRun();
@@ -786,8 +813,18 @@ export class TaskRunner {
       );
     }
 
+    if (resultado.numTurns > 0 && ferramenta !== 'codex' && (contexto?.instrucao || this.packConteudo)) {
+      resultado.contextoEnviadoBytes = preparado;
+    }
     await this.deps.logger.logEvent({
       event: 'attempt_end',
+      contexto_assinatura: contexto?.assinatura,
+      contexto_preparado_bytes: preparado,
+      contexto_reconstruido: contexto ? reconstruido : undefined,
+      contexto_preparo_ms: contexto?.preparoMs,
+      contexto_expansoes: contexto?.expansoes.length,
+      contexto_lacunas: contexto?.lacunas.length,
+      contexto_referencias: contexto?.referencias.length,
       ts: '',
       contexto: 'task',
       task: task.arquivo,
@@ -840,6 +877,9 @@ export class TaskRunner {
     // RF-018: uma task que terminou sem erro mas ainda nao esta DONE nao esta
     // certificada. O arquivo e relido porque a propria task pode te-lo marcado.
     let doneAgora = false;
+    let testes: number | undefined;
+    let consultas: number | undefined;
+    let expansoes: number | undefined;
     if (!opcoes.dryRun) {
       const marco = { event: 'marco_sdd' as const, ts: '', attempt_id: attemptId, task: task.arquivo };
       await this.deps.logger.logEvent({ ...marco, marco: 'certificacao-inicio' });
@@ -847,6 +887,13 @@ export class TaskRunner {
       try {
         const conteudo = await fs.readFile(task.caminho, 'utf-8');
         doneAgora = STATUS_DONE_PATTERN.test(conteudo);
+        const notas = conteudo.match(/^## 8\.[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m)?.[1];
+        const evidencia = [...(notas ?? '').matchAll(/^Contexto da tentativa: consultas=(\d+) expansões=(\d+) testes_aprovados=(\d+|N\/A)\s*$/gm)].pop();
+        if (evidencia && doneAgora) {
+          consultas = Number(evidencia[1]);
+          expansoes = Number(evidencia[2]);
+          testes = evidencia[3] === 'N/A' ? undefined : Number(evidencia[3]);
+        }
         bytes = Buffer.byteLength(conteudo);
       } catch {
         doneAgora = false;
@@ -900,6 +947,7 @@ export class TaskRunner {
       cache_read_input_tokens: resultado.cacheReadInputTokens,
       reasoning_tokens: resultado.reasoningTokens,
       contabilidade_parcial: resultado.contabilidadeParcial,
+      ...(consultas !== undefined ? { testes_aprovados: testes, consultas_fontes: consultas, expansoes_fontes: expansoes } : {}),
       sem_certificacao: semCertificacao,
       ...(ferramenta === 'codex' && !opcoes.dryRun ? { caminho_task: task.caminho } : {}),
       ...(resultado.falhaCertificacao ? { falha_certificacao: resultado.falhaCertificacao } : {}),
@@ -1079,7 +1127,8 @@ export class TaskRunner {
     }
     switch (pack.decisao) {
       case 'desligado':
-        return '  Contexto           sem contexto por opcao (--no-context-pack)';
+        return this.deps.opcoes.contextStrategy ? '  Contexto           ' + this.deps.opcoes.contextStrategy :
+          '  Contexto           sem contexto por opcao (--no-context-pack)';
       case 'falhou':
         return `  Contexto           sem contexto por falha na construcao (${pack.motivo})`;
       case 'interrompido':

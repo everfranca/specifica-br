@@ -12,6 +12,9 @@
 
 ## 1. Contexto e Objetivo
 {{CONTEXT_CONTENT}}
+
+### Contexto específico
+[Para authored, redigir o contexto desta task com fontes e revisões. Omitir esta subseção nos demais modos.]
 <!-- Só orientação de execução; não reinterprete nem adicione objetivos fora do PRD. -->
 
 ---
@@ -156,7 +159,7 @@ Outros arquivos de referência (docs, ADRs) úteis à task que NÃO liberam escr
 - [ ] **techspec-generator**
     - *Tipo:* SKILL
     - *Origem:* PROJETO
-    - *Motivo:* Passo 2 exige modelagem de contratos conforme CT-003 da techspec
+    - *Motivo:* Passo 2 exige modelagem conforme CT-003 para evitar enums inválidos, verificada pelo teste de rejeição
     - *Passos de Aplicacao:* Passo 2, Passo 3
 MODELO (ausência):
 Nenhuma skill ou MCP aplicavel a esta task.

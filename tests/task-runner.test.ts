@@ -225,6 +225,7 @@ interface AdapterOver {
 }
 
 interface EntradaDeTask {
+  contextoTask?: string;
   taskPath: string;
   contextoExecucaoPath: string | null;
   contextoExecucaoConteudo: string | null;
@@ -2928,4 +2929,28 @@ test('retomada bloqueia a nova tentativa se a reconstrução consumir a janela r
   assert.equal(eventos(logger, 'budget_exhausted').length, 1);
   assert.equal(eventos(logger, 'end').length, 0);
   assert.equal(accounting.total.tokensGastosAcumulado, 120);
+});
+
+test('selected reconstrói o recorte ao mudar uma fonte entre tentativas', async () => {
+  const tasks = await criarTasks([{ numero: 1, done: false }]);
+  const fonte = path.join(path.dirname(tasks[0].caminho), 'prd.md');
+  await fs.appendFile(tasks[0].caminho, '\nRF-123\n');
+  await fs.writeFile(fonte, '## RF-123\nVersão inicial');
+  let chamadas = 0;
+  const adapter = fakeAdapter({
+    detectRateLimit: () => chamadas === 1,
+    async runTask() {
+      chamadas++;
+      if (chamadas === 1) {
+        await fs.writeFile(fonte, '## RF-123\nVersão revista');
+        return resultado({ isError: true, exitCode: 1, rawStderr: 'Claude usage limit reached' });
+      }
+      return resultado();
+    },
+  });
+  const { runner, logger } = montar({ adapter, opcoes: opcoes({ contextStrategy: 'selected', contextPack: false }) });
+  await runner.run(tasks);
+  assert.match(adapter.entradas[0].contextoTask!, /Versão inicial/);
+  assert.match(adapter.entradas[1].contextoTask!, /Versão revista/);
+  assert.deepEqual(eventos(logger, 'attempt_end').map(e => e.contexto_reconstruido), [false, true]);
 });

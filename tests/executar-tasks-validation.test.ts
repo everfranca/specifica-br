@@ -23,6 +23,7 @@ const OPCOES_ESPERADAS = [
   '--no-cache-tuning',
   '--no-context-pack',
   '--context-injection',
+  '--context-strategy',
   '--no-auto-approve',
   '--no-mcp-check',
   '--no-skill-dirs',
@@ -48,9 +49,9 @@ const ESFORCO_AUSENTE =
 
 const BASE = { model: 'sonnet', effort: 'medium' };
 
-test('as 28 opcoes de RF-002, CT-030, P1-3 e RF-025 estao declaradas, nem mais nem menos', () => {
+test('as 29 opcoes de RF-002, CT-030, P1-3 e RF-025 estao declaradas, nem mais nem menos', () => {
   const longs = executarTasksCommand.options.map((o) => o.long).sort();
-  assert.equal(executarTasksCommand.options.length, 28);
+  assert.equal(executarTasksCommand.options.length, 29);
   assert.deepEqual(longs, OPCOES_ESPERADAS);
 });
 

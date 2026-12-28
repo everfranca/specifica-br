@@ -84,6 +84,7 @@ export interface ExecutarTasksOptions {
   stopOnFailure: boolean;
   sleep: number;
   cacheTuning: boolean;
+  contextStrategy?: ContextStrategy;
   contextPack: boolean;
   contextInjection: ContextInjection;
   maxWait: string;
@@ -194,7 +195,12 @@ interface TokenCounters {
   cache_read_input_tokens: number;
 }
 
+export const ESTRATEGIAS = ['shared', 'directed', 'authored', 'selected', 'hybrid'] as const;
+export type ContextStrategy = typeof ESTRATEGIAS[number];
+
 export interface RunEventRunStart {
+  context_strategy?: ContextStrategy;
+  revisao_inicial?: string;
   event: 'run_start';
   ts: string;
   feature: string;
@@ -353,6 +359,9 @@ export interface RunEventStart {
 }
 
 export interface RunEventEnd extends TokenCounters {
+  testes_aprovados?: number;
+  consultas_fontes?: number;
+  expansoes_fontes?: number;
   event: 'end';
   ts: string;
   task: string;
@@ -402,6 +411,13 @@ export type OrigemHorario = 'informado' | 'sondagem';
 export type ContextoDeEspera = 'task' | 'context_pack';
 
 export interface RunEventAttemptEnd extends TokenCounters {
+  contexto_assinatura?: string;
+  contexto_preparado_bytes?: number;
+  contexto_reconstruido?: boolean;
+  contexto_expansoes?: number;
+  contexto_lacunas?: number;
+  contexto_referencias?: number;
+  contexto_preparo_ms?: number;
   event: 'attempt_end';
   contexto_enviado_bytes?: number;
   skills_enviadas?: string[];
@@ -651,6 +667,7 @@ export interface DadosDeAbertura {
    */
   resumoDoPlano?: string | null;
   /** Grupo `contexto`: mecanismo do Contexto de Execucao ligado. */
+  estrategiaContexto?: ContextStrategy;
   contextoLigado: boolean;
   /** Grupo `contexto`: `--dry-run` — ligado, mas nada sera construido. */
   contextoSimulado: boolean;

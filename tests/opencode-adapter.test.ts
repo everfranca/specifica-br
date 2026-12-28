@@ -1026,3 +1026,18 @@ test('criterio 10: argv e registro sintetico V2 nao contem --command nem --varia
     );
   }
 });
+
+test('OpenCode e Claude Code entregam recorte parcial sem afirmar injeção integral', async () => {
+  const { adapter } = await adapterComTemplate({});
+  const claude = new ClaudeCodeAdapter(fakeRunner({}) as never);
+  await claude.preparar();
+  for (const ferramenta of [adapter, claude]) {
+    const args = ferramenta.buildTaskArgs(entradaDeTask({
+      contextoTask: 'CONTEXTO PARCIAL com definição literal',
+      opcoes: opcoesBase({ contextStrategy: 'selected', contextPack: false }),
+    }));
+    assert.ok(args.some(arg => arg.endsWith('CONTEXTO PARCIAL com definição literal')));
+    assert.ok(args.every(arg => !arg.includes(AVISO_CONTEXTO_INJETADO)));
+    assert.ok(!args.includes('--append-system-prompt-file'));
+  }
+});

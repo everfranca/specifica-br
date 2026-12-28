@@ -52,7 +52,7 @@ Execute a task indicada pelo usuário ou pelo executor do lote.
 </definicao_importante>
 
 <input_files>
-0. CONTEXTO_DE_EXECUCAO opcional: contexto-execucao.md na pasta da task.
+0. Somente no modo compartilhado, CONTEXTO_DE_EXECUCAO opcional: contexto-execucao.md na pasta da task.
 1. TASK_FILE: {{content_of_task_XX_md}}
 2. CONTEXTO DO USUÁRIO (prioridade máxima): {{user_input_context}}
 3. PRD: {{[Link PRD]}} (Referência PRD na metadata). Consulte as seções dos
@@ -78,6 +78,12 @@ requisitos ou validações por limite de leitura.
 Utilize raciocínio interno para planejar, mas NÃO exponha o raciocínio detalhado.
 
 # PASSO 0: CARREGAMENTO DO CONTEXTO DE EXECUCAO
+- Com CONTEXTO DIRIGIDO ou CONTEXTO PARCIAL, nunca procure ou leia contexto-execucao.md.
+  Em directed, consulte as fontes dos itens 3 e 4. Em authored, selected e hybrid,
+  use os trechos entregues e aplique o FALLBACK para cada lacuna ou divergência.
+  Registre na §8 a fonte, nível de expansão e justificativa. Ambiguidade normativa
+  persistente exige decisão humana antes da certificação. Prossiga ao PASSO 1.
+- As demais instruções deste passo valem apenas para o modo compartilhado.
 - Se o conteúdo integral do Contexto de Execução já foi injetado nesta chamada,
   use-o diretamente e não releia o arquivo inalterado. Conteúdo ausente, incompleto
   ou divergente exige consulta às fontes. Sem injeção, verifique contexto-execucao.md. Em caso de falha ou desatualização, ignore a cópia inválida e consulte as fontes.
@@ -114,9 +120,10 @@ Utilize raciocínio interno para planejar, mas NÃO exponha o raciocínio detalh
   (usuário).
 - PROIBIDO procurar skill com busca ou glob pelo sistema de arquivos: use a
   ferramenta de skills da sessão ou apenas os caminhos listados acima.
-- Salvo exigência explícita do executor, indisponibilidade não aborta. Item indisponível, ou MCP configurado mas não
-  conectado: informe "Skill/MCP [nome] não está disponível neste ambiente. A execução
-  prosseguirá sem ele.", registre INDISPONIVEL e prossiga.
+- Cada item declarado na §9 é obrigatório. Se indisponível, registre INDISPONIVEL
+  e solicite intervenção antes de DONE. Comprove o passo influenciado, o erro prevenido
+  e a verificação esperada. Diferencie MCP disponível, chamada e resultado.
+  Preserve os requisitos de evidência do executor.
 
 # PASSO 2: PLANO DE EXECUÇÃO
 - Após o PASSO 1.1, planeje os passos por critério de aceite.
@@ -176,6 +183,9 @@ secao 8 ANTES de prosseguir; justificar depois nao valida.
 - Ao final, conclua §6 e §6.1, marque a linha da task em tasks.md e passe
   o **Status** na metadata de IN_PROGRESS para DONE. Os três alvos são obrigatórios.
 
+- Registre na §8 uma linha `Contexto da tentativa: consultas=N expansões=N testes_aprovados=N`.
+  Use contagens desta tentativa para consultas adicionais às fontes, ampliações
+  manuais e testes aprovados na suíte final. Use N/A para testes sem passo aplicável.
 - ANTES de DONE, preencha na seção 8 as DUAS evidências (sem elas não há DONE):
   - `### Evidencia de Skills e MCPs`: uma linha por item da seção 9, em EXATAMENTE uma
     situação — CARREGADO E UTILIZADO | CARREGADO E NAO UTILIZADO (exige Justificativa)

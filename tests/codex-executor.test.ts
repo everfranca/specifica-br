@@ -427,3 +427,20 @@ test('SIGINT interrompe o turno, encerra o filho direto e mantém o histórico p
   assert.ok(!eventos.some((e) => e.event === 'end'));
   assert.equal(eventos.find((e) => e.event === 'run_end')?.tasks_executadas, 0);
 });
+
+test('Codex ignora pacote existente em directed e envia apenas a seção de authored', posix, async t => {
+  const f = await preparar(t, 'sucesso', true);
+  await writeFile(path.join(f.feature, 'contexto-execucao.md'), 'CONTEUDO OBSOLETO');
+  await writeFile(path.join(f.feature, 'task-1.md'), '# Task: 1.0 - Exemplo\n| **Status** | TODO |\n### Contexto específico\nTrecho autoral');
+  const dirigido = await f.rodar(['--no-context-pack', '--tasks', '1']);
+  assert.equal(dirigido.codigo, 0, dirigido.saida);
+  const chamadas = await f.chamadas();
+  assert.match(JSON.stringify(chamadas), /CONTEXTO DIRIGIDO/);
+  assert.doesNotMatch(JSON.stringify(chamadas), /CONTEUDO OBSOLETO/);
+  await writeFile(path.join(f.feature, 'task-2.md'), '# Task: 2.0 - Exemplo\n| **Status** | TODO |\n### Contexto específico\nTrecho autoral');
+  const autoral = await f.rodar(['--context-strategy', 'authored', '--tasks', '2']);
+  assert.equal(autoral.codigo, 0, autoral.saida);
+  const novas = (await f.chamadas()).slice(chamadas.length);
+  assert.ok(novas.some(c => String(c.params?.developerInstructions).includes('Trecho autoral')));
+  assert.doesNotMatch(JSON.stringify(novas), /CONTEUDO OBSOLETO/);
+});

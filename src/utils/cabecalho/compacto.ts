@@ -66,6 +66,9 @@ export function truncar(texto: string, max: number): string {
  * acontecer (tabela de regras comuns da secao 4.1).
  */
 function estadoDoContexto(dados: DadosDeAbertura): string {
+  if (dados.estrategiaContexto && dados.estrategiaContexto !== 'shared') {
+    return dados.estrategiaContexto + (dados.contextoSimulado ? ' (simulação)' : '');
+  }
   if (!dados.contextoLigado) {
     return 'off';
   }

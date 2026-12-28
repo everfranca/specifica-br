@@ -7,6 +7,10 @@ metadata:
 
 # Skill: gerar-techspec
 
+## Seleção de especializações
+
+Selecione especializações que alterem uma decisão técnica. Registre a fonte e a decisão na especificação. Diferencie disponibilidade de MCP, chamada e resultado. Preserve o procedimento da etapa e todas as exigências explícitas. Diferencie descoberta, leitura integral da skill selecionada e consulta às referências aplicáveis ou exigidas. Reutilize a cópia atual na mesma sessão. Registre o passo influenciado, o erro prevenido e a verificação esperada. Evite escolhas por afinidade de nome.
+
 ## Telemetria local da etapa
 
 - Quando a CLI `specifica-br` estiver disponível, registre uma tentativa com

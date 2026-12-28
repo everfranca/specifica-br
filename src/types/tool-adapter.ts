@@ -78,6 +78,7 @@ export interface BuildTaskArgsInput {
   opcoes: ExecutarTasksOptions;
   extraDirs: string[];
   contextoExecucaoPath: string | null;
+  contextoTask?: string;
   contextoExecucaoConteudo: string | null;
 }
 

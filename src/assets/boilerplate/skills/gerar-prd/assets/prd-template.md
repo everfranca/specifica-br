@@ -129,6 +129,11 @@ Para considerar esta feature concluída, o sistema deve:
 
 **Template Version:** 0.1.0
 
+## Contribuição das especializações
+
+| Especialização | Passo influenciado | Erro prevenido | Verificação esperada |
+| --- | --- | --- | --- |
+
 ## Rastreabilidade
 
 | Item | Título | Revisão | Status | Relação | Destino | Revisão do destino |

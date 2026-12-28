@@ -435,6 +435,11 @@ Justificativa: [motivo]
 **Template Version:** 0.5.0
 </content>
 
+## Contribuição das especializações
+
+| Especialização | Passo influenciado | Erro prevenido | Verificação esperada |
+| --- | --- | --- | --- |
+
 ## Rastreabilidade
 
 | Item | Título | Revisão | Status | Relação | Destino | Revisão do destino |

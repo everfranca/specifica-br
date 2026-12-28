@@ -1,5 +1,6 @@
 import type { LeituraTelemetria, RegistroTelemetria } from '../../types/telemetria.js';
-import { assinatura, base, horario, identificador, linhasJson, metricas, objeto } from './comum.js';
+import { ESTRATEGIAS } from '../../types/executar-tasks.js';
+import { numero, assinatura, base, horario, identificador, linhasJson, metricas, objeto } from './comum.js';
 
 export function lerExecutor(conteudo: string, fonte: string): LeituraTelemetria {
   const leitura = linhasJson(conteudo);
@@ -75,6 +76,10 @@ export function normalizarExecutor(dado: Record<string, unknown>, fonte: string,
   evento.posicao = posicao;
   evento.ts = horario(dado.ts);
   evento.feature = typeof inicio.feature === 'string' ? inicio.feature : null;
+  evento.estrategia = ESTRATEGIAS.find(e => e === inicio.context_strategy);
+  if (typeof inicio.revisao_inicial === 'string' && /^[a-f0-9]{64}$/.test(inicio.revisao_inicial)) {
+    evento.revisaoInicial = inicio.revisao_inicial;
+  }
   evento.etapa = 'execucao';
   evento.harness = 'executor';
   evento.tentativa = identificador(dado.attempt_id ?? (nome === 'end' && taskAtual.task === dado.task ? taskAtual.attempt_id : null));
@@ -117,6 +122,16 @@ export function normalizarExecutor(dado: Record<string, unknown>, fonte: string,
       evento.tentativa = assinatura(origem);
       evento.parcial = true;
     }
+    if (typeof dado.contexto_assinatura === 'string' && /^[a-f0-9]{64}$/.test(dado.contexto_assinatura)) {
+      evento.assinaturaContexto = dado.contexto_assinatura;
+    }
+    evento.preparadoBytes = numero(dado.contexto_preparado_bytes);
+    evento.enviadoBytes = numero(dado.contexto_enviado_bytes);
+    evento.preparoMs = numero(dado.contexto_preparo_ms);
+    evento.expansoes = numero(dado.contexto_expansoes);
+    evento.lacunas = numero(dado.contexto_lacunas);
+    evento.referencias = numero(dado.contexto_referencias);
+    evento.reconstruido = dado.contexto_reconstruido === true;
     evento.contabilizadoNoOrcamento = dado.consumo_contabilizado === true;
     evento.desfecho = dado.consumo_contabilizado === false || dado.subtype === 'interrompido' ? 'interrompida'
       : dado.is_error === true || (typeof dado.exit_code === 'number' && dado.exit_code !== 0) ? 'falha' : 'sucesso';
@@ -145,6 +160,9 @@ export function normalizarExecutor(dado: Record<string, unknown>, fonte: string,
       evento.marco = 'contexto-construcao';
     }
   } else if (nome === 'end') {
+    evento.testesAprovados = numero(dado.testes_aprovados);
+    evento.consultasFontes = numero(dado.consultas_fontes);
+    evento.expansoesFontes = numero(dado.expansoes_fontes);
     const falhou = dado.is_error === true || Boolean(dado.falha_certificacao) ||
       (typeof dado.exit_code === 'number' && dado.exit_code !== 0);
     const aprovado = dado.is_error === false && dado.exit_code === 0 && dado.sem_certificacao === false;

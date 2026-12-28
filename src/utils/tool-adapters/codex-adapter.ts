@@ -266,6 +266,10 @@ export class CodexAdapter implements ToolAdapter {
       this.onAviso?.(mensagem);
       return resultado('prerequisite_error', -1, mensagem, { aborted: signal?.aborted });
     }
+    const dirigido = entrada.opcoes.contextStrategy === 'directed';
+    if (dirigido && entrada.contextoTask) {
+      prompt += '\n\n' + entrada.contextoTask;
+    }
     const developerInstructions = entrada.contextoExecucaoPath === null
       ? undefined
       : await readFile(entrada.contextoExecucaoPath, 'utf8').catch(() => {
@@ -273,8 +277,11 @@ export class CodexAdapter implements ToolAdapter {
         return undefined;
       });
     const execucao = await this.executarDialogo(entrada.opcoes, cwd, prompt, onStderrChunk, signal, {
-      developerInstructions: developerInstructions?.trim() ? `${AVISO_CONTEXTO_INJETADO}\n\n${developerInstructions}` : undefined, requisitos,
+      developerInstructions: (dirigido ? undefined : entrada.contextoTask) ?? (developerInstructions?.trim() ? `${AVISO_CONTEXTO_INJETADO}\n\n${developerInstructions}` : undefined), requisitos,
     });
+    if (dirigido && entrada.contextoTask && execucao.numTurns > 0) {
+      execucao.contextoEnviadoBytes = Buffer.byteLength(entrada.contextoTask);
+    }
     if (requisitos.length === 0 || (execucao.isError && execucao.numTurns === 0)) {
       return execucao;
     }

@@ -40,6 +40,8 @@ function showCompleteHelp(): void {
   console.log(chalk.white('   skill executar-task [caminho da task]'));
   console.log(chalk.gray('   Implementa cada tarefa individualmente seguindo a especificação.'));
   console.log(chalk.white('   $ specifica-br executar-tasks [diretório da feature]'));
+  console.log(chalk.gray('     --context-strategy shared|directed|authored|selected|hybrid'));
+  console.log(chalk.white('   $ specifica-br telemetria relatorio --feature minha-feature --comparar-contextos'));
   console.log(chalk.gray('   Executa em lote todos os task-*.md da feature, a partir de qualquer projeto.'));
   console.log('');
   console.log(chalk.white('   $ specifica-br rastrear [referência] [--revisao <valor>] [--json]'));

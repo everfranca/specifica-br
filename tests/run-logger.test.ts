@@ -488,6 +488,7 @@ test('o comando inclui versões por ferramenta em run_start e preserva os demais
 
   const esperadas = RUN_START_CHAVES.slice(0, -1);
   esperadas.splice(esperadas.indexOf('cli_version') + 1, 0, 'tool_versions');
+  esperadas.splice(esperadas.indexOf('context_pack'), 0, 'revisao_inicial', 'context_strategy');
   assert.deepStrictEqual(chaves, esperadas);
   assert.strictEqual((bloco.match(/modo_de_execucao/g) ?? []).length, 1);
   assert.ok(bloco.includes('adapter.modoDeExecucao !== null'));

@@ -44,10 +44,14 @@ export async function revisao(raiz: string, feature: string): Promise<Revisao> {
   const arquivos = ['prd.md', 'techspec.md', 'tasks.md'];
   if (await fs.pathExists(diretorio)) {
     await caminhoPermitido(diretorio);
-    arquivos.push(...(await fs.readdir(diretorio)).filter((nome) => /^task-\d+\.md$/.test(nome)).sort());
+    arquivos.push(...(await fs.readdir(diretorio)).filter((nome) => /^task-\d+.*\.md$/i.test(nome)).sort());
   }
+  const core = path.join(raiz, 'specs', 'core');
+  const normativos = (await fs.pathExists(core))
+    ? (await fs.readdir(await caminhoPermitido(core))).filter(nome => nome.endsWith('.md')).sort().map(nome => path.join(core, nome))
+    : [];
   const artefatos: Record<string, string | null> = {};
-  for (const arquivo of [...arquivos.map((nome) => path.join(diretorio, nome)), path.join(raiz, 'AGENTS.md'), path.join(raiz, 'CLAUDE.md')]) {
+  for (const arquivo of [...normativos, ...arquivos.map((nome) => path.join(diretorio, nome)), path.join(raiz, 'AGENTS.md'), path.join(raiz, 'CLAUDE.md')]) {
     const chave = path.relative(raiz, arquivo).split(path.sep).join('/');
     try {
       artefatos[chave] = assinatura(await fs.readFile(await caminhoPermitido(arquivo)));
