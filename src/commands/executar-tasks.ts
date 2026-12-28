@@ -23,6 +23,7 @@ import { RoteamentoService } from '../utils/roteamento-service.js';
 import type { FlagsRoteamento, PlanoResolvido } from '../types/roteamento.js';
 import { AccountingService } from '../utils/accounting.js';
 import { RunLoggerService, buildRunId } from '../utils/run-logger.js';
+import { TelemetriaService } from '../utils/telemetria/service.js';
 import { PreflightService, abaixoDoPiso } from '../utils/preflight-service.js';
 import { ContextPackService } from '../utils/context-pack-service.js';
 import type { ContextPackContexto } from '../utils/context-pack-service.js';
@@ -402,8 +403,16 @@ async function executar(
     throw new AbortoExecucao((erro as Error).message);
   }
 
+  try {
+    const telemetria = await TelemetriaService.abrir(process.cwd(), configService.logsBaseDir);
+    logger.observador = await telemetria.observadorExecutor(path.join(logsDir, `run_${runId}.jsonl`), featureDir);
+  } catch {
+    console.error('Telemetria local indisponível; os registros do executor poderão ser importados depois.');
+  }
+
   const accounting = new AccountingService();
   const versao = await adapter.getVersion();
+  const versoesPorFerramenta: Partial<Record<ExecutorToolSlug, string>> = { [ferramenta]: versao };
   // CT-020 por ferramenta do plano (RF-006): cada adapter resolve os diretorios
   // que a SUA ferramenta libera, com as opcoes ajustadas dela — o lote misto
   // nao herda o vazio de uma base que nao libera leitura. O cabecalho e o
@@ -412,6 +421,13 @@ async function executar(
   for (const slug of [ferramenta, ...ferramentasDoPlano]) {
     if (!extraDirsPorFerramenta.has(slug)) {
       const ajustadas = opcoesPorFerramenta.get(slug) ?? opcoes;
+      if (versoesPorFerramenta[slug] === undefined) {
+        try {
+          versoesPorFerramenta[slug] = await fabrica.montar(slug).adapter.getVersion();
+        } catch {
+          versoesPorFerramenta[slug] = '';
+        }
+      }
       extraDirsPorFerramenta.set(
         slug,
         await fabrica.montar(slug).adapter.resolveExtraDirs(
@@ -470,6 +486,7 @@ async function executar(
     feature: featureDirArg,
     tool: ferramenta,
     cli_version: versao,
+    tool_versions: versoesPorFerramenta,
     model: modelDoLote,
     effort: effortDoLote,
     fallback_model: opcoes.fallbackModel,
@@ -676,6 +693,7 @@ async function executar(
         opcoes,
       };
 
+      await logger.logEvent({ event: 'marco_sdd', ts: '', marco: 'validacao-inicio' });
       const preflight = await preflightService.run(contextoPreflight, preflightCodex && {
         signal: preflightCodex.signal,
         onStderrChunk: (chunk) => logger.appendStderr(chunk),
@@ -765,6 +783,7 @@ async function executar(
     } else {
       const modoPermissao =
         opcoes.permissionMode || (opcoes.autoApprove ? 'bypassPermissions' : '');
+      await logger.logEvent({ event: 'marco_sdd', ts: '', marco: 'aprovacao-solicitada' });
       const decisao = await confirmarExecucao(
         montarPergunta({
           tasks: selecionadas.length,

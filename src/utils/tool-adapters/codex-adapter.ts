@@ -1,3 +1,4 @@
+import { assinatura } from '../telemetria/comum.js';
 import { AVISO_CONTEXTO_INJETADO } from '../contexto-injetado.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -247,7 +248,7 @@ export class CodexAdapter implements ToolAdapter {
       const procedimento = await this.carregarProcedimento();
       conteudoInicial = await readFile(tarefa, 'utf8');
       requisitos = lerRequisitosCodex(conteudoInicial);
-      prompt = procedimento.replace(/\{\{([\s\S]*?)\}\}/g, (marcador, chave: string) => {
+      prompt = 'TELEMETRIA_GERIDA_PELA_CLI=1\n\n' + procedimento.replace(/\{\{([\s\S]*?)\}\}/g, (marcador, chave: string) => {
         switch (chave) {
           case 'content_of_task_XX_md': return `Leia a tarefa no caminho absoluto ${JSON.stringify(tarefa)}.`;
           case 'user_input_context': return requisitos.length === 0
@@ -333,6 +334,7 @@ export class CodexAdapter implements ToolAdapter {
     let uso: ReturnType<typeof normalizarUso> | undefined;
     const modelos: string[] = [];
     let skills: SkillCodex[] = [];
+    let criacaoInformada = false;
     const chamadasMcp: NonNullable<TaskResult['chamadasMcp']> = [];
     const skillsExigidas = execucao.requisitos?.filter((item) => item.tipo === 'SKILL') ?? [];
     const mcpsExigidos = execucao.requisitos?.filter((item) => item.tipo === 'MCP') ?? [];
@@ -381,7 +383,9 @@ export class CodexAdapter implements ToolAdapter {
         modelos.push(params.toModel);
         this.onAviso?.(`Codex reportou redirecionamento de ${params.fromModel} para ${params.toModel}`);
       } else if (metodo === 'thread/tokenUsage/updated') {
-        uso = normalizarUso(objeto(params.tokenUsage) ? params.tokenUsage.total : undefined);
+        const total = objeto(params.tokenUsage) ? params.tokenUsage.total : undefined;
+        uso = normalizarUso(total);
+        criacaoInformada = objeto(total) && natural(total.cacheWriteInputTokens);
       } else if (metodo === 'item/completed') {
         const item = params.item;
         if (!status && objeto(item) && item.type === 'mcpToolCall' && texto(item.server) && texto(item.tool) &&
@@ -629,13 +633,20 @@ export class CodexAdapter implements ToolAdapter {
     return {
       ...saida,
       ...uso,
+      ...(turno && skills.length ? { skillsEnviadas: skills.map((skill) => assinatura(skill.path)) } : {}),
+      ...(turno && execucao.developerInstructions ? { contextoEnviadoBytes: Buffer.byteLength(execucao.developerInstructions) } : {}),
+      metricasTelemetria: {
+        entrada: uso?.inputTokens ?? null, saida: uso?.outputTokens ?? null,
+        cacheCriacao: criacaoInformada ? uso?.cacheCreationInputTokens ?? null : null, cacheLeitura: uso?.cacheReadInputTokens ?? null,
+        raciocinio: uso?.reasoningTokens ?? null, turnos: turno ? 1 : null, duracaoMs: Date.now() - inicio,
+      },
       sessionId: sessao,
       numTurns: turno ? 1 : 0,
       durationMs: Date.now() - inicio,
       model: modelos[modelos.length - 1] ?? '',
       modelosReportados: modelos.join(', '),
       contabilidadeParcial: uso === undefined,
-      ...(mcpsExigidos.length > 0 ? { chamadasMcp } : {}),
+      ...(mcpsExigidos.length > 0 || chamadasMcp.length > 0 ? { chamadasMcp } : {}),
     };
   }
 }

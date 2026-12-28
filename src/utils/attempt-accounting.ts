@@ -1,13 +1,21 @@
 import { randomUUID } from 'node:crypto';
+import { consumoDaTentativa } from './telemetria/tentativa.js';
 import type { RunEventAttemptEnd } from '../types/executar-tasks.js';
 import type { TaskResult } from '../types/tool-adapter.js';
 
-export function dadosDaTentativa(resultado: TaskResult): Pick<RunEventAttemptEnd,
-  'attempt_id' | 'input_tokens' | 'output_tokens' | 'cache_creation_input_tokens' | 'cache_read_input_tokens' |
+export function dadosDaTentativa(resultado: TaskResult, ferramenta = '', attemptId = randomUUID()): Pick<RunEventAttemptEnd,
+  'skills_enviadas' | 'contexto_enviado_bytes' | 'tokens_janela' | 'metricas_telemetria' | 'session_id' | 'attempt_id' | 'input_tokens' | 'output_tokens' | 'cache_creation_input_tokens' | 'cache_read_input_tokens' |
   'reasoning_tokens' | 'num_turns' | 'duration_ms' | 'duration_api_ms' | 'custo_usd' |
   'exit_code' | 'subtype' | 'is_error' | 'contabilidade_parcial' | 'modelos_reportados'> {
+  const tokens = resultado.inputTokens + resultado.outputTokens + resultado.cacheCreationInputTokens +
+    resultado.cacheReadInputTokens + (resultado.reasoningTokens ?? 0);
   return {
-    attempt_id: randomUUID(),
+    contexto_enviado_bytes: resultado.contextoEnviadoBytes,
+    skills_enviadas: resultado.skillsEnviadas,
+    tokens_janela: tokens > 0 ? tokens : null,
+    attempt_id: attemptId,
+    session_id: resultado.sessionId,
+    metricas_telemetria: consumoDaTentativa(resultado, ferramenta),
     input_tokens: resultado.inputTokens,
     output_tokens: resultado.outputTokens,
     cache_creation_input_tokens: resultado.cacheCreationInputTokens,

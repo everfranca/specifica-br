@@ -200,6 +200,7 @@ export interface RunEventRunStart {
   feature: string;
   tool: ExecutorToolSlug;
   cli_version: string;
+  tool_versions?: Partial<Record<ExecutorToolSlug, string>>;
   model: string;
   effort: EffortLevel;
   fallback_model: string;
@@ -340,6 +341,7 @@ export interface RunEventSkip {
 
 export interface RunEventStart {
   event: 'start';
+  attempt_id?: string;
   ts: string;
   task: string;
   tool: ExecutorToolSlug;
@@ -401,6 +403,11 @@ export type ContextoDeEspera = 'task' | 'context_pack';
 
 export interface RunEventAttemptEnd extends TokenCounters {
   event: 'attempt_end';
+  contexto_enviado_bytes?: number;
+  skills_enviadas?: string[];
+  tokens_janela?: number | null;
+  session_id?: string;
+  metricas_telemetria?: Partial<Record<import('./telemetria.js').NomeMetrica, number | null>>;
   attempt_id: string;
   ts: string;
   contexto: ContextoDeEspera;
@@ -517,7 +524,29 @@ export interface RunEventRunEnd {
   duracao_nao_contabilizada_segundos: number;
 }
 
+export interface RunEventAttemptStart {
+  event: 'attempt_start';
+  ts: string;
+  attempt_id: string;
+  task: string;
+  tool: string;
+  model: string;
+  effort: EffortLevel;
+  dry_run: boolean;
+}
+
+export interface RunEventMarco {
+  event: 'marco_sdd';
+  ts: string;
+  marco: 'validacao-inicio' | 'aprovacao-solicitada' | 'certificacao-inicio' | 'consulta-arquivo';
+  attempt_id?: string;
+  task?: string;
+  bytes?: number;
+}
+
 export type RunEvent =
+  | RunEventMarco
+  | RunEventAttemptStart
   | RunEventRunStart
   | RunEventAttemptEnd
   | RunEventPreflight

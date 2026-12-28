@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { dadosDaTentativa } from './attempt-accounting.js';
 import fs from 'fs-extra';
 import type {
@@ -718,8 +719,10 @@ export class TaskRunner {
         ? this.deps.windowBudgetTokens - this.deps.accounting.tokensDaJanela
         : null;
 
+    const attemptId = randomUUID();
     await this.deps.logger.logEvent({
       event: 'start',
+      attempt_id: attemptId,
       ts: '',
       task: task.arquivo,
       tool: ferramenta,
@@ -795,7 +798,7 @@ export class TaskRunner {
       wall_seconds: Math.max(0, Math.round((this.deps.relogio.agora() - inicio) / 1000)),
       consumo_contabilizado: !this.encerrado,
       dry_run: opcoes.dryRun,
-      ...dadosDaTentativa(resultado),
+      ...dadosDaTentativa(resultado, ferramenta, attemptId),
     });
 
     // A task morta pela interrupcao nao vira concluida (RF-024): nao entra na
@@ -838,10 +841,18 @@ export class TaskRunner {
     // certificada. O arquivo e relido porque a propria task pode te-lo marcado.
     let doneAgora = false;
     if (!opcoes.dryRun) {
+      const marco = { event: 'marco_sdd' as const, ts: '', attempt_id: attemptId, task: task.arquivo };
+      await this.deps.logger.logEvent({ ...marco, marco: 'certificacao-inicio' });
+      let bytes: number | undefined;
       try {
-        doneAgora = STATUS_DONE_PATTERN.test(await fs.readFile(task.caminho, 'utf-8'));
+        const conteudo = await fs.readFile(task.caminho, 'utf-8');
+        doneAgora = STATUS_DONE_PATTERN.test(conteudo);
+        bytes = Buffer.byteLength(conteudo);
       } catch {
         doneAgora = false;
+      }
+      if (bytes !== undefined) {
+        await this.deps.logger.logEvent({ ...marco, marco: 'consulta-arquivo', bytes });
       }
     }
     const semCertificacao = !opcoes.dryRun && !resultado.isError && (!doneAgora || Boolean(resultado.falhaCertificacao));

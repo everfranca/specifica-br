@@ -2,10 +2,42 @@
 name: executar-task
 description: Executa os itens pendentes de um task-N.md seguindo o contrato de execução declarado antes da implementação, com certificação de conclusão e registro de evidências. Use esta skill SEMPRE que o usuário pedir "executar task", "rodar a task", "implementar a tarefa <caminho do task-N.md>" ou apontar um arquivo de task pendente para implementar.
 metadata:
-  version: 1.2.0
+  version: 1.2.1
 ---
 
 # Skill: executar-task
+
+## Telemetria local da etapa
+
+- Quando a CLI `specifica-br` estiver disponível, registre uma tentativa com
+  `specifica-br telemetria iniciar <diretorio-da-feature> execucao --task <task-N.md> --skill <caminho-desta-SKILL.md>`
+  assim que o diretório da feature estiver definido e antes das consultas da etapa.
+  Use o mesmo nome de arquivo em --task nas retomadas. Preserve o identificador retornado. Em retomadas, crie outra tentativa com
+  `--anterior <identificador-anterior>`; nunca reutilize a tentativa encerrada.
+- Antes e depois da descoberta, registre `descoberta-inicio` e `descoberta-fim`
+  com `specifica-br telemetria registrar <tentativa> <marco>`.
+- Registre consultas como `consulta-arquivo`, `consulta-skill`, `consulta-mcp` ou
+  `consulta-web`. Use `--referencia <fonte>`, `--secao <identificador>` e
+  `--volume <bytes>` somente quando conhecidos. A referência é persistida como
+  assinatura. Não passe conteúdo, prompts, respostas ou credenciais nos argumentos.
+  Use `--entrega leitura-local` para leituras; `preparado`, `enviado` e `recuperado`
+  exigem evidência da respectiva operação. Leitura local não comprova envio ao modelo.
+- Registre `validacao-inicio`, `validacao-aprovada` ou `validacao-falha` nos limites
+  da validação, e `aprovacao-solicitada` e `aprovacao-concedida` quando ocorrerem.
+  Registre certificação como `certificacao-inicio`, `certificacao-aprovada` ou
+  `certificacao-falha`; seu consumo isolado permanece indisponível quando incluído
+  na tentativa. Nunca invente contadores ou custos.
+- Ao terminar, execute `specifica-br telemetria encerrar <tentativa> <desfecho>`,
+  usando `sucesso`, `falha` ou `interrompida`. Enquanto aguarda aprovação, mantenha
+  a tentativa aberta. Se a sessão terminar abruptamente, a tentativa aberta indica
+  a lacuna. Vincule e importe a fonte da sessão quando seus limites forem conhecidos;
+  horários sozinhos não autorizam atribuição. Consulte `specifica-br telemetria --help`.
+- Se a CLI estiver indisponível, informe a lacuna e prossiga com o protocolo da skill.
+  Nunca leia `specs/prompts/` para telemetria. Não instale ferramentas implicitamente.
+- Se a chamada contiver `TELEMETRIA_GERIDA_PELA_CLI=1`, o executor controla tentativas,
+  contexto e certificação observável: não invoque os comandos de telemetria pela
+  skill, evitando duplicação. Consultas e marcos internos sem fonte observável
+  permanecem explicitamente sem granularidade no relatório.
 
 Execute a task indicada pelo usuário ou pelo executor do lote.
 

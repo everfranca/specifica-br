@@ -64,6 +64,7 @@ Usage:
 Commands:
   init              Instala skills SDD no diretório global (--local para o projeto, --templates para copiar templates)
   executar-tasks    Executa em lote os task-*.md de uma feature
+  telemetria        Consolida localmente consumo, tentativas e cobertura do ciclo SDD
   config            Exibe e altera o layout e a ferramenta de IA
   help [command]    display help for command
   upgrade           Atualiza a CLI para a versão mais recente do npm
@@ -75,6 +76,7 @@ Commands:
 |:---|:---|
 | `specifica-br init` | Instala as skills no diretório global da ferramenta de IA. `--local` instala tudo dentro do projeto. `--templates` copia também os 7 templates para `specs/templates/` (o template do projeto prevalece sobre o da skill). |
 | `specifica-br executar-tasks <diretório>` | Executa em lote os `task-*.md` de uma feature, na ordem numérica, pulando as que já estão `DONE`. Possui mais de vinte opções de modelo, orçamento, permissão e contexto. |
+| `specifica-br telemetria` | Registra tentativas, importa sessões locais de Codex/Claude Code/OpenCode e gera relatório de consumo e cobertura em português ou JSON. Não envia dados remotamente. Consulte `telemetria --help` e `dist/boilerplate/telemetria.md` no pacote instalado. |
 | `specifica-br config` | Exibe e altera o layout de exibição e a ferramenta de IA registrada para o projeto. |
 | `specifica-br upgrade` | Atualiza a CLI para a versão mais recente do npm. |
 | `specifica-br help` | Ajuda simplificada. `--completo` exibe o workflow SDD detalhado. |

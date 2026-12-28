@@ -358,6 +358,22 @@ Com cobertura completa de modelo e esforço pelo roteamento, como no exemplo aci
 
 **Contabilidade parcial:** se parte da saída estruturada de uma task for ilegível, a task é contabilizada com o que pôde ser lido e o comando avisa que a contabilidade pode estar subestimada, em vez de descartar a task ou zerar seus números.
 
+### `specifica-br telemetria`
+
+Registra e consolida localmente as quatro etapas do ciclo SDD, com tentativas,
+retomadas, importação de sessões Codex/Claude Code/OpenCode e métricas de cobertura.
+Não envia dados remotamente nem persiste conteúdo das sessões. Totais incompletos
+são identificados como parciais.
+
+```bash
+specifica-br telemetria --help
+specifica-br telemetria relatorio --feature specs/features/minha-feature --json
+```
+
+Consulte o [guia de telemetria](src/assets/boilerplate/telemetria.md) para formatos,
+vínculos, marcos e exclusão seletiva. O guia também é distribuído no pacote npm em
+`dist/boilerplate/telemetria.md`.
+
 ### `specifica-br config`
 
 Exibe e altera três preferências gravadas em `~/.specifica-br/config.json`: o **layout** e o **estilo de cabeçalho** (preferências únicas por máquina, valem para todos os projetos) e a **ferramenta de IA** (registrada **por projeto**). O padrão de layout é `coluna` e o padrão de cabeçalho é `painel`.

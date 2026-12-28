@@ -24,6 +24,9 @@ export interface ToolCapabilities {
 }
 
 export interface TaskResult {
+  contextoEnviadoBytes?: number;
+  skillsEnviadas?: string[];
+  metricasTelemetria?: Partial<Record<import('./telemetria.js').NomeMetrica, number | null>>;
   sessionId: string;
   subtype: string;
   isError: boolean;

@@ -1,0 +1,65 @@
+export const ETAPAS = ['prd', 'techspec', 'tasks', 'execucao'] as const;
+export type Etapa = typeof ETAPAS[number];
+export type Harness = 'codex' | 'claude-code' | 'opencode' | 'executor';
+export const METRICAS = ['entrada', 'cacheCriacao', 'cacheLeitura', 'saida', 'raciocinio', 'turnos', 'duracaoMs', 'esperaMs', 'custoUsd', 'janela'] as const;
+export type NomeMetrica = typeof METRICAS[number];
+export interface Metrica {
+  valor: number | null;
+  origem: string;
+  condicao: 'observada' | 'estimada' | 'indisponivel';
+}
+export type Metricas = Record<NomeMetrica, Metrica>;
+export interface Revisao {
+  commit: string | null;
+  assinatura: string;
+  artefatos: Record<string, string | null>;
+}
+export interface IdentidadeTelemetria {
+  projeto: string;
+  copia: string;
+  raiz: string;
+  nome: string;
+}
+export interface RegistroTelemetria {
+  versao: 1;
+  id: string;
+  tipo: 'inicio' | 'fim' | 'vinculo' | 'consumo' | 'marco' | 'aviso' | 'reconciliacao';
+  ts: string | null;
+  tentativa: string | null;
+  feature: string | null;
+  etapa: Etapa | null;
+  task: string | null;
+  origem: string;
+  sessao: string | null;
+  harness: Harness | null;
+  registro: string | null;
+  posicao: number | null;
+  fontes?: Array<{ origem: string; posicao: number | null }>;
+  metricas: Metricas;
+  revisao?: Revisao;
+  anterior?: string | null;
+  desfecho?: 'sucesso' | 'falha' | 'interrompida';
+  simulado?: boolean;
+  contabilizadoNoOrcamento?: boolean;
+  resultado?: 'sucesso' | 'falha' | 'indisponivel';
+  parcial?: boolean;
+  modelo?: string | null;
+  esforco?: string | null;
+  ferramenta?: string | null;
+  totalTokens?: number | null;
+  ferramentaVersao?: string | null;
+  skills?: Record<string, { versao: string | null; assinatura: string | null }>;
+  intervalo?: { inicio: number; fim: number };
+  marco?: string;
+  referencia?: string | null;
+  secao?: string | null;
+  volume?: number | null;
+  entrega?: 'preparado' | 'enviado' | 'recuperado' | 'leitura-local';
+  incluidoNaTentativa?: boolean;
+  run?: string;
+}
+export interface LeituraTelemetria {
+  registros: RegistroTelemetria[];
+  avisos: string[];
+  formato: string;
+}

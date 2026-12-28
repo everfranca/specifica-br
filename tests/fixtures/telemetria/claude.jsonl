@@ -1,0 +1,4 @@
+{"type":"assistant","sessionId":"sess-claude","version":"2.0.0","uuid":"block-1","message":{"id":"msg-1","model":"modelo-claude","content":[{"text":"SEGREDO_RESPOSTA"}],"usage":{"input_tokens":10,"cache_creation_input_tokens":5,"cache_read_input_tokens":7,"output_tokens":20}}}
+{"type":"assistant","sessionId":"sess-claude","uuid":"block-2","message":{"id":"msg-1","model":"modelo-claude","content":[{"text":"SEGREDO_CHAVE"}],"usage":{"input_tokens":10,"cache_creation_input_tokens":5,"cache_read_input_tokens":7,"output_tokens":40}}}
+{"type":"result","session_id":"sess-claude","uuid":"result-1","total_cost_usd":0.4,"num_turns":1,"usage":{"input_tokens":10,"cache_creation_input_tokens":5,"cache_read_input_tokens":7,"output_tokens":40},"result":"SEGREDO_SAIDA"}
+{"type":

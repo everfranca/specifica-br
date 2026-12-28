@@ -84,6 +84,7 @@ function runHelpCommand(options: { completo?: boolean }): void {
     console.log(chalk.cyan.bold('Commands:'));
     console.log(chalk.white('  init              Instala skills SDD no diretório global (--local para o projeto, --templates para copiar templates)'));
     console.log(chalk.white('  executar-tasks    Executa em lote os task-*.md de uma feature'));
+    console.log(chalk.white('  telemetria        Consolida localmente consumo, tentativas e cobertura do ciclo SDD'));
     console.log(chalk.white('  config            Exibe e altera o layout e a ferramenta de IA'));
     console.log(chalk.white('  help [command]    display help for command'));
     console.log(chalk.white('  upgrade           Atualiza a CLI para a versão mais recente do npm'));

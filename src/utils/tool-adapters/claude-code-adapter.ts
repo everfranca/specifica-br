@@ -104,7 +104,7 @@ export class ClaudeCodeAdapter implements ToolAdapter {
 
     const args: string[] = [
       '-p',
-      `${this.corpoDeExecucao}\n\n${taskPath}${contextoExecucaoPath ? `\n\n${AVISO_CONTEXTO_INJETADO}` : ''}`,
+      `TELEMETRIA_GERIDA_PELA_CLI=1\n\n${this.corpoDeExecucao}\n\n${taskPath}${contextoExecucaoPath ? `\n\n${AVISO_CONTEXTO_INJETADO}` : ''}`,
       '--output-format',
       'json',
       '--model',

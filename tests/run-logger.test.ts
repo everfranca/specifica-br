@@ -476,7 +476,7 @@ test('run_start sem modo_de_execucao congela as chaves do adapter que nao declar
   assert.strictEqual('modo_de_execucao' in JSON.parse(linha), false);
 });
 
-test('o comando monta run_start com exatamente as chaves congeladas, na ordem, sem campo de roteamento (CT-057)', () => {
+test('o comando inclui versões por ferramenta em run_start e preserva os demais campos sem roteamento (CT-057)', () => {
   const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const fonte = readFileSync(path.join(raiz, 'src', 'commands', 'executar-tasks.ts'), 'utf-8');
 
@@ -486,7 +486,9 @@ test('o comando monta run_start com exatamente as chaves congeladas, na ordem, s
   const bloco = fonte.slice(comecoDaLinha, fonte.indexOf('});', inicio));
   const chaves = [...bloco.matchAll(/^ {4}([a-z_]+):/gm)].map((casamento) => casamento[1]);
 
-  assert.deepStrictEqual(chaves, RUN_START_CHAVES.slice(0, -1));
+  const esperadas = RUN_START_CHAVES.slice(0, -1);
+  esperadas.splice(esperadas.indexOf('cli_version') + 1, 0, 'tool_versions');
+  assert.deepStrictEqual(chaves, esperadas);
   assert.strictEqual((bloco.match(/modo_de_execucao/g) ?? []).length, 1);
   assert.ok(bloco.includes('adapter.modoDeExecucao !== null'));
   assert.strictEqual(/\broteamento\s*:/.test(bloco), false);

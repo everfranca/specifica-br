@@ -2,6 +2,8 @@
 
 Análise de 28/12/2026. Este documento consolida o diagnóstico, os experimentos de volume documental, as propostas de evolução e as observações posteriores à análise. As propostas descrevem um desenho para avaliação. O comportamento vigente está indicado em cada etapa.
 
+**Ir ao [roteiro aprovado](#10-roteiro-aprovado)** · [Telemetria do ciclo SDD](#101-telemetria-do-ciclo-sdd) · [Rastreabilidade semântica](#102-rastreabilidade-semântica) · [Gerenciamento de contexto](#103-gerenciamento-de-contexto) · [Banco de conhecimento local](#104-banco-de-conhecimento-local)
+
 ## Síntese e decisões
 
 A recomendação central é produzir uma task com contexto próprio, rastreável e suficiente para iniciar a implementação. O PRD define o negócio, a TechSpec define a solução e a task orienta a execução. A CLI pode localizar e entregar trechos literais das fontes conforme as dependências identificadas na geração da task.
@@ -620,14 +622,72 @@ A simulação documental da seção 4 já foi feita. O experimento com modelos r
 
 | Ordem | Iniciativa | Resultado esperado |
 |---|---|---|
-| 1 | Telemetria do ciclo SDD | Conhecer o custo das quatro etapas, incluindo tentativas, consultas, cache e certificação. |
-| 2 | Rastreabilidade semântica | Estabelecer identidades e vínculos entre artefatos, com resolução inicial em memória. |
-| 3 | Gerenciamento de contexto | Recuperar trechos pertinentes por task, verificar dependências e medir custo e qualidade. |
-| 4 | Banco de conhecimento local | Comparar o índice em memória com SQLite para consultas recorrentes, análise de impacto e histórico. |
+| 1 | [Telemetria do ciclo SDD](#101-telemetria-do-ciclo-sdd) | Conhecer o custo das quatro etapas, incluindo tentativas, consultas, cache e certificação. |
+| 2 | [Rastreabilidade semântica](#102-rastreabilidade-semântica) | Estabelecer identidades e vínculos entre artefatos, com resolução inicial em memória. |
+| 3 | [Gerenciamento de contexto](#103-gerenciamento-de-contexto) | Recuperar trechos pertinentes por task, verificar dependências e medir custo e qualidade. |
+| 4 | [Banco de conhecimento local](#104-banco-de-conhecimento-local) | Comparar o índice em memória com SQLite para consultas recorrentes, análise de impacto e histórico. |
 
-O Markdown permanece como fonte de verdade. A quarta iniciativa deve comparar as alternativas com os mesmos vínculos, dados e consultas, conforme a seção 13.6. A adoção de SQLite depende da demonstração de benefício e de uma revisão explícita da seção 11 da arquitetura.
+O Markdown permanece como fonte de verdade. A quarta iniciativa deve comparar as alternativas com os mesmos vínculos, dados e consultas, conforme os [ensaios da seção 13.6](#136-como-decidir-se-sqlite-compensa). A adoção de SQLite depende da demonstração de benefício e de uma revisão explícita da seção 11 da arquitetura.
 
 A automação de atualizações mecânicas, checkpoints e validações pode apoiar as quatro iniciativas. A avaliação de um runtime independente permanece como possibilidade futura, fora do roteiro aprovado.
+
+A sequência e os objetivos das quatro iniciativas estão aprovados. Os critérios de conclusão abaixo são propostas para orientar os respectivos PRDs. As decisões em aberto delimitam o que ainda precisa ser especificado.
+
+### 10.1. Telemetria do ciclo SDD
+
+**Pergunta central.** Quanto custa entregar uma feature certificada e em quais etapas ocorrem as repetições?
+
+**Entrega proposta.** Um relatório por feature e revisão que reúna PRD, TechSpec, geração de tasks e execução. Identificar tentativas, retomadas, construção de contexto, ferramenta e versão das skills. Separar dados observados, estimativas e métricas indisponíveis.
+
+**Como verificar.** Acompanhar uma feature do pedido à certificação, incluindo uma tentativa interrompida e retomada. Reconciliar os totais por etapa sem duplicar eventos. Quando um harness não expuser o consumo, mostrar a lacuna e evitar registrar zero como medição. Essa linha de base permitirá avaliar as iniciativas seguintes.
+
+**Em aberto.** Definir como coletar dados das etapas interativas em cada harness, quais metadados reter e por quanto tempo.
+
+**Referências.** [Histórico e limites da amostra](#13-telemetria-histórica) · [Turnos](#71-reduzir-turnos) · [Retomadas](#74-melhorar-retomadas) · [Indicadores](#91-indicadores) · [Experimento pareado](#92-experimento-pareado)
+
+[Voltar ao roteiro](#10-roteiro-aprovado)
+
+### 10.2. Rastreabilidade semântica
+
+**Pergunta central.** Quando um requisito muda, quais decisões, contratos, tasks e verificações precisam de revisão?
+
+**Entrega proposta.** Um mapa em memória das relações declaradas nos documentos Markdown, consultável nos dois sentidos. Distinguir projeto, feature de origem, tipo de item, identificador e revisão. Incluir requisitos sem contrato e vínculos entre features.
+
+**Como verificar.** Usar duas features com RF-001 e confirmar que cada consulta retorna apenas os vínculos da origem correta. Declarar uma alteração entre elas e verificar o impacto direto e indireto. Exercitar também uma referência ausente, um ciclo e um requisito sem verificação. O resultado deve identificar a fonte de cada vínculo e sinalizar ambiguidades.
+
+**Em aberto.** Escolher a sintaxe das referências, o tratamento de renomeações e a compatibilidade com documentos antigos. O mapa em memória será usado pelo seletor de contexto e servirá de referência para avaliar persistência.
+
+**Referências.** [Identificação no PRD](#31-gerar-prd) · [Geração de tasks](#33-gerar-tasks) · [Cobertura pela CLI](#73-transferir-trabalho-determinístico-à-cli) · [Evolução entre features](#132-exemplo-de-evolução-entre-features) · [Dados mínimos](#134-dados-mínimos-para-um-índice-derivado)
+
+[Voltar ao roteiro](#10-roteiro-aprovado)
+
+### 10.3. Gerenciamento de contexto
+
+**Pergunta central.** Qual conjunto de informações permite certificar cada task com menor consumo total e sem perder requisitos?
+
+**Entrega proposta.** Usar os vínculos da iniciativa 2 para recuperar trechos literais das fontes vigentes e as dependências da task. Aplicar os critérios de seleção de skills, registrar consultas adicionais e ampliar a leitura quando faltar informação. Medir o resultado com a telemetria da iniciativa 1.
+
+**Como verificar.** Comparar as cinco estratégias da seção 9.2 na mesma revisão. Incluir um contrato com dependências, uma referência imprecisa, uma fonte alterada e um pacote existente com a injeção desativada. Conferir cobertura, testes e certificação antes de comparar consumo e retrabalho. A redução documental simulada de 25,9% é uma referência experimental, sem meta de economia aprovada.
+
+**Em aberto.** Definir o formato do manifesto, a política de expansão da leitura e os critérios para escolher entre leitura dirigida, recorte por task e contexto compartilhado.
+
+**Referências.** [Execução atual](#41-comportamento-observado) · [Simulação](#43-simulação-de-seleção-por-contrato) · [Ponto de equilíbrio](#44-ponto-de-equilíbrio) · [Manifesto](#52-manifesto-por-task) · [Divergências](#54-prevenção-de-divergência) · [Skills](#75-quando-faz-sentido-carregar-skills) · [Experimento](#92-experimento-pareado)
+
+[Voltar ao roteiro](#10-roteiro-aprovado)
+
+### 10.4. Banco de conhecimento local
+
+**Pergunta central.** A persistência de um índice local compensa seu custo de manutenção nas consultas entre processos e na análise histórica?
+
+**Entrega proposta.** Comparar o mapa em memória da iniciativa 2 com um índice SQLite derivado, mantendo o Markdown como fonte de verdade. Usar as mesmas consultas de impacto e os mesmos recortes da iniciativa 3. Separar ganhos de latência e navegação de eventuais reduções de tokens.
+
+**Como verificar.** Comparar respostas e tempos em consultas frias e repetidas. Alterar arquivos sem commit, trocar de branch, remover uma fonte e reconstruir o índice. Verificar se os resultados continuam corretos e se as revisões históricas podem ser recuperadas das fontes preservadas. Registrar as condições em que cada alternativa compensa.
+
+**Em aberto.** Definir os ganhos mínimos para justificar persistência e quais revisões precisam ser recuperáveis. A decisão de adotar SQLite exige rever a [restrição da arquitetura vigente](../../specs/core/architecture.md#11-não-goals-o-que-não-faremos).
+
+**Referências.** [Consultas de produto](#131-qual-problema-merece-o-investimento) · [Comparação de alternativas](#133-alternativas-sob-os-mesmos-critérios) · [Revisões e falhas](#135-revisões-atualização-e-falhas) · [Ensaios de decisão](#136-como-decidir-se-sqlite-compensa)
+
+[Voltar ao roteiro](#10-roteiro-aprovado)
 
 ## 11. Respostas às questões originais
 

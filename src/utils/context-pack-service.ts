@@ -1,4 +1,5 @@
 import { contextoConfere, fingerprintDoContexto, salvarFingerprintDoContexto } from './context-pack-fingerprint.js';
+import { randomUUID } from 'node:crypto';
 import { dadosDaTentativa } from './attempt-accounting.js';
 import path from 'node:path';
 import fs from 'fs-extra';
@@ -343,6 +344,12 @@ export class ContextPackService {
 
     for (;;) {
       const inicio = this.relogio.agora();
+      const attemptId = randomUUID();
+      await this.logger.logEvent({
+        event: 'attempt_start', ts: '', attempt_id: attemptId, task: NOME_DESTILADO,
+        tool: 'slug' in this.adapter ? String(this.adapter.slug) : 'desconhecido',
+        model: opcoes.model, effort: opcoes.effort, dry_run: false,
+      });
 
       // RF-029: a linha de inicio sai ANTES da invocacao. Depois dela o
       // processo filho pode passar minutos sem escrever byte algum - com
@@ -374,7 +381,7 @@ export class ContextPackService {
         wall_seconds: duracaoSegundos,
         consumo_contabilizado: !(this.abortSolicitado || resultado.aborted || resultado.timedOut),
         dry_run: false,
-        ...dadosDaTentativa(resultado),
+        ...dadosDaTentativa(resultado, 'slug' in this.adapter ? String(this.adapter.slug) : '', attemptId),
       });
 
       // O filho morto por SIGTERM nao tem desfecho a avaliar: sem esta guarda,

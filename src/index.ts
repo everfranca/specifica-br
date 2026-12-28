@@ -7,6 +7,7 @@ import { helpCommand } from './commands/help.js';
 import { upgradeCommand } from './commands/upgrade.js';
 import { executarTasksCommand } from './commands/executar-tasks.js';
 import { configCommand } from './commands/config.js';
+import { telemetriaCommand } from './commands/telemetria.js';
 import { onboardingService } from './utils/onboarding-service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -26,8 +27,9 @@ program.addCommand(helpCommand);
 program.addCommand(upgradeCommand);
 program.addCommand(executarTasksCommand);
 program.addCommand(configCommand);
+program.addCommand(telemetriaCommand);
 
-const COMANDOS_COM_FLUXO_PROPRIO = ['init', 'upgrade'];
+const COMANDOS_COM_FLUXO_PROPRIO = ['init', 'upgrade', 'telemetria'];
 const primeiroArgumento = process.argv[2] ?? '';
 
 if (!COMANDOS_COM_FLUXO_PROPRIO.includes(primeiroArgumento) && !primeiroArgumento.startsWith('-')) {

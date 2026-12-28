@@ -368,8 +368,8 @@ test('skill executar-task tem frontmatter com name, description e metadata.versi
   );
   assert.match(
     conteudo,
-    /^metadata:\n {2}version: 1\.2\.0$/m,
-    'skill executar-task: metadata.version ausente ou diferente de 1.2.0'
+    /^metadata:\n {2}version: 1\.2\.1$/m,
+    'skill executar-task: metadata.version ausente ou diferente de 1.2.1'
   );
 
   const corpo = conteudo.replace(/^---\n[\s\S]*?\n---\n/, '');

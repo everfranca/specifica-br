@@ -222,7 +222,7 @@ export class OpenCodeAdapter implements ToolAdapter {
       '--auto',
     ];
 
-    const partes: string[] = [this.corpoDeExecucao, taskPath];
+    const partes: string[] = ['TELEMETRIA_GERIDA_PELA_CLI=1', this.corpoDeExecucao, taskPath];
     if (contextoExecucaoConteudo?.trim() || (opcoes.contextInjection === 'instructions' && entrada.contextoExecucaoPath)) {
       partes.push(AVISO_CONTEXTO_INJETADO);
     }

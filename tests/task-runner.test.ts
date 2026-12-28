@@ -2315,7 +2315,7 @@ function caixaDeAdapterReal(adapter: OpenCodeAdapter | ClaudeCodeAdapter): Retur
   } as unknown as ReturnType<typeof fakeAdapter>;
 }
 
-test('o evento start congela chaves, ordem e o trio do lote (ClaudeCode)', async () => {
+test('o evento start inclui identificador da tentativa e preserva o trio do lote (ClaudeCode)', async () => {
   const { logger } = await executarLoteDeDuas();
   const starts = eventos(logger, 'start');
   assert.equal(starts.length, 2);
@@ -2323,6 +2323,7 @@ test('o evento start congela chaves, ordem e o trio do lote (ClaudeCode)', async
   for (const start of starts) {
     assert.deepStrictEqual(Object.keys(start), [
       'event',
+      'attempt_id',
       'ts',
       'task',
       'tool',
@@ -2427,7 +2428,7 @@ test('CT-031: lote OpenCode em dry-run congela a sequencia literal de argv por t
   );
   assert.equal(linhas.length, 2);
   const argvEsperado = (taskPath: string): string =>
-    `dry-run: opencode run --standalone --format json --model zai/glm-4.6#high --agent specifica-executor --auto CORPO-EXECUTAR-TASK\n\n${taskPath}`;
+    `dry-run: opencode run --standalone --format json --model zai/glm-4.6#high --agent specifica-executor --auto TELEMETRIA_GERIDA_PELA_CLI=1\n\nCORPO-EXECUTAR-TASK\n\n${taskPath}`;
   assert.equal(linhas[0][1], argvEsperado(tasks[0].caminho));
   assert.equal(linhas[1][1], argvEsperado(tasks[1].caminho));
 });
@@ -2452,7 +2453,7 @@ test('CT-020: lote ClaudeCode em dry-run congela a sequencia literal de argv por
   );
   assert.equal(linhas.length, 2);
   const argvEsperado = (taskPath: string): string =>
-    `dry-run: claude -p ${corpo}\n\n${taskPath} --output-format json --model sonnet --effort medium --permission-mode bypassPermissions --exclude-dynamic-system-prompt-sections`;
+    `dry-run: claude -p TELEMETRIA_GERIDA_PELA_CLI=1\n\n${corpo}\n\n${taskPath} --output-format json --model sonnet --effort medium --permission-mode bypassPermissions --exclude-dynamic-system-prompt-sections`;
   assert.equal(linhas[0][1], argvEsperado(tasks[0].caminho));
   assert.equal(linhas[1][1], argvEsperado(tasks[1].caminho));
 });

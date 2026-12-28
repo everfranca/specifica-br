@@ -313,7 +313,7 @@ test('o adapter montado carrega o Corpo de Execucao Empacotado ao preparar (RF-0
     contextoExecucaoConteudo: null,
   });
 
-  assert.equal(args[args.length - 1], `${corpo}\n\n/abs/task-1.md`);
+  assert.equal(args[args.length - 1], `TELEMETRIA_GERIDA_PELA_CLI=1\n\n${corpo}\n\n/abs/task-1.md`);
   assert.ok(corpo.trim().length > 0);
 
   await fs.remove(home);

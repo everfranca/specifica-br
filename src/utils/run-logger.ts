@@ -48,6 +48,8 @@ export function buildRunId(agora: Date = new Date()): string {
  * credencial e escrito em qualquer destino (secao 6.1).
  */
 class RunLoggerService {
+  public observador: ((evento: Record<string, unknown>) => Promise<void>) | null = null;
+  private avisoTelemetriaEmitido = false;
   private jsonlStream: WriteStream | null = null;
   private stderrStream: WriteStream | null = null;
 
@@ -101,6 +103,16 @@ class RunLoggerService {
     await new Promise<void>((resolve, reject) => {
       stream.write(linha, (erro) => (erro ? reject(erro) : resolve()));
     });
+    if (this.observador) {
+      try {
+        await this.observador(completo as unknown as Record<string, unknown>);
+      } catch {
+        if (!this.avisoTelemetriaEmitido) {
+          console.error('Telemetria local indisponível; a execução prossegue e os registros poderão ser importados depois.');
+          this.avisoTelemetriaEmitido = true;
+        }
+      }
+    }
   }
 
   /**

@@ -112,7 +112,7 @@ test('preparar carrega o Corpo de Execucao Empacotado e buildTaskArgs o injeta c
   const args = adapter.buildTaskArgs(entrada({ taskPath: '/abs/specs/features/f/task-9.md' }));
 
   assert.equal(args[0], '-p');
-  assert.equal(args[1], `${corpo}\n\n/abs/specs/features/f/task-9.md`);
+  assert.equal(args[1], `TELEMETRIA_GERIDA_PELA_CLI=1\n\n${corpo}\n\n/abs/specs/features/f/task-9.md`);
 });
 
 test('buildTaskArgs sem preparar previo lanca o erro nominal do guardiao', () => {
@@ -143,7 +143,7 @@ test('buildTaskArgs produz a ordem estavel de CT-020', async () => {
 
   assert.deepEqual(args, [
     '-p',
-    `${corpo}\n\n/abs/specs/features/f/task-1.md\n\n${AVISO_CONTEXTO_INJETADO}`,
+    `TELEMETRIA_GERIDA_PELA_CLI=1\n\n${corpo}\n\n/abs/specs/features/f/task-1.md\n\n${AVISO_CONTEXTO_INJETADO}`,
     '--output-format',
     'json',
     '--model',
@@ -530,7 +530,7 @@ test('CT-020: buildTaskArgs congela a sequencia de argv da execucao de task', as
 
   assert.deepStrictEqual(args, [
     '-p',
-    `${corpo}\n\n/abs/specs/features/exemplo/task-1.md\n\n${AVISO_CONTEXTO_INJETADO}`,
+    `TELEMETRIA_GERIDA_PELA_CLI=1\n\n${corpo}\n\n/abs/specs/features/exemplo/task-1.md\n\n${AVISO_CONTEXTO_INJETADO}`,
     '--output-format',
     'json',
     '--model',
@@ -628,7 +628,7 @@ test('CT-020: buildTaskArgs congela a ordem do argv com todas as opcoes preenchi
 
   assert.deepStrictEqual(args, [
     '-p',
-    `${corpo}\n\n/abs/specs/features/exemplo/task-1.md\n\n${AVISO_CONTEXTO_INJETADO}`,
+    `TELEMETRIA_GERIDA_PELA_CLI=1\n\n${corpo}\n\n/abs/specs/features/exemplo/task-1.md\n\n${AVISO_CONTEXTO_INJETADO}`,
     '--output-format',
     'json',
     '--model',
@@ -669,7 +669,7 @@ test('CT-020: buildTaskArgs omite os opcionais quando nada foi informado', async
 
   assert.deepStrictEqual(args, [
     '-p',
-    `${corpo}\n\n/abs/t.md`,
+    `TELEMETRIA_GERIDA_PELA_CLI=1\n\n${corpo}\n\n/abs/t.md`,
     '--output-format',
     'json',
     '--model',
@@ -794,7 +794,7 @@ test('RF-010: buildTaskArgs congela o argv da fixture com permissionMode explici
 
   assert.deepStrictEqual(args, [
     '-p',
-    `${corpo}\n\n/abs/projeto/specs/features/exemplo/task-1.md`,
+    `TELEMETRIA_GERIDA_PELA_CLI=1\n\n${corpo}\n\n/abs/projeto/specs/features/exemplo/task-1.md`,
     '--output-format',
     'json',
     '--model',
