@@ -1,6 +1,6 @@
 {
   "name": "specifica-br",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Ferramenta de automação para desenvolvimento guiado por especificações (Spec Driven Development - SDD) com IA. Otimizado para o ecossistema brasileiro.",
   "repository": {
     "type": "git",
