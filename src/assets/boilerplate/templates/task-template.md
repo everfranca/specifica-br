@@ -68,7 +68,7 @@
 ---
 
 ## 4. Detalhes de Implementacao & Contratos
-<!-- Fonte única dos schemas: extraídos da techspec.md §4; a implementação DEVE respeitá-los. Inclua 1 exemplo canônico curto ancorado em código real do repositório. Desvios -> justificar na §8. -->
+<!-- Schema completo na Tech Spec §4. Um exemplo curto do projeto, com todos os campos obrigatórios e limites literais. Justifique desvios na §8. -->
 
 * **Contrato(s) Implementado(s):** {{CONTRACT_IDS}} (ref: techspec.md seção {{TECHSPEC_SECTIONS}})
 * **Nomenclatura Esperada:** `{{NAMING_CONVENTION}}`

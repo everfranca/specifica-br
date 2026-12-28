@@ -47,12 +47,7 @@ Antes de gerar, você DEVE ler o template efetivo (o do projeto ou o da skill). 
 
 ### Resolução do diretório da skill
 
-Os caminhos desta skill apontam para onde ela foi instalada. Se algum caminho de recurso falhar, resolva o diretório da skill nesta ordem antes de desistir:
-
-1. Diretório anunciado pelo carregador de skills da sessão (nota de base directory).
-2. Localização do `SKILL.md` desta skill por busca nos diretórios de skills do projeto e do usuário (padrão típico: `**/skills/<nome-da-skill>/SKILL.md`).
-
-Localizado o diretório, use-o como base para os caminhos internos da skill. Se o caminho do script tiver espaços, envolva-o em aspas ao executar o comando. Sem localizar a skill, informe o usuário e não prossiga improvisando.
+Se o recurso falhar, use primeiro o diretório anunciado pelo carregador, depois localize o SKILL.md nos diretórios de skills do projeto e do usuário. Resolva os recursos a partir dele. Use aspas em caminhos com espaços. Se não encontrar a skill, informe o usuário e pare.
 
 ## 3. Protocolo de Execução (Fluxo Mandatório)
 
@@ -60,31 +55,21 @@ Siga o fluxo abaixo. Reserve a primeira interação para descobrir, esclarecer o
 
 1. **Discovery / Research (just-in-time)**: ANTES de perguntar, descubra o que já se sabe.
    * SE `specs/core/product_vision.md` existir: leia-o para captar visão global, personas, métricas de sucesso e escopo definido; valide consistência da nova feature (se conflitar, pergunte como resolver).
-   * Explore `specs/features/` e specs relacionadas para descobrir regras de negócio, personas e restrições JÁ documentadas.
+   * Em `specs/features/`, localize documentos relacionados por títulos, IDs e termos do domínio. Leia seções completas de regras, personas e restrições. Amplie até o documento integral se faltar contexto ou houver conflito. Reutilize apenas trechos inalterados na sessão.
    * Derive o que já está respondido e registre para o "Contexto de Research" do template. Só então gere perguntas para o que realmente falta.
 2. **Refinamento Crítico**: Analise a entrada do usuário. Identifique o que falta para um desenvolvedor implementar sem perguntas adicionais.
 3. **Loop de Clarificação**: SE houver ambiguidades, liste perguntas numeradas (ver Seção 5). NÃO gere o PRD ainda; aguarde as respostas. Repita até ter clareza total.
 4. **Playback (Confirmação de Entendimento)**: Com as respostas em mãos, ANTES de gerar, resuma o entendimento estruturado por seção do template: *"Entendi o seguinte: [resumo por seção]. Confirma antes de eu gerar o PRD?"* e aguarde confirmação. Captura mal-entendidos antes do custo da geração.
 5. **Geração e validação**: Após confirmar o entendimento, leia o template efetivo conforme a Seção 2, preencha-o e aplique o gate da Seção 6 ao conteúdo antes de salvar. Após salvar, execute o validador da Seção 7.
-6. **Aprovação final**: Com o validador aprovado, apresente o PRD e aguarde a aprovação explícita da versão final conforme a Seção 8. Se o usuário pedir ajustes, volte a `IN_PROGRESS` e repita o gate e o validador antes de reapresentar.
+6. **Aprovação final**: Com o validador aprovado, apresente o PRD pelo caminho e resumo da Seção 8 e aguarde a aprovação explícita da versão final conforme a Seção 8. Se o usuário pedir ajustes, volte a `IN_PROGRESS` e repita o gate e o validador antes de reapresentar.
 
 ## 4. Exemplos de Boas e Más Perguntas
 
-### Exemplo 1: Input com Solução Técnica
-**Input do usuário**: "Quero um botão que chama a API createUser"
-[X] **Má pergunta**: "Qual framework usar?"
-[OK] **Boa pergunta**: "Qual regra de negócio determina quando um usuário pode ser criado?"
-
-### Exemplo 2: Input Incompleto
-**Input do usuário**: "Sistema de notificações"
-[X] **Má pergunta**: "Qual cor dos botões?" (preferência/estilo visual)
-[OK] **Boa pergunta**: "Quem é a persona/beneficiário dessas notificações? Quais tipos existem e quando cada uma deve ser enviada?"
-(Nota: identificar a persona/beneficiário é essencial e permitido; evite apenas perguntas de preferência/estilo visual.)
-
-### Exemplo 3: Input com Termos Vagos
-**Input do usuário**: "O sistema deve ser rápido"
-[X] **Má pergunta**: "É bonito?" (estilo/estética)
-[OK] **Boa pergunta**: "Qual é o tempo máximo aceitável de resposta? (ex: 2s, 500ms)"
+| Entrada | Pergunte | Evite |
+|---|---|---|
+| Botão que chama createUser | Qual regra permite criar o usuário? | Framework |
+| Notificações | Quem recebe cada tipo e quando? | Cor do botão |
+| Sistema rápido | Qual tempo máximo de resposta? | Preferências estéticas |
 
 ## 5. Diretrizes para a Entrevista (O que investigar?)
 
@@ -197,6 +182,8 @@ DRAFT -> IN_PROGRESS -> IN_REVIEW -> APPROVED
 | **IN_PROGRESS** | -> IN_REVIEW | Todas as perguntas respondidas, gate da Seção 6 e validador da Seção 7 aprovados |
 | **IN_REVIEW** | -> APPROVED | Usuário aprova explicitamente o PRD final |
 | **IN_REVIEW** | -> IN_PROGRESS | Usuário solicita ajustes após revisão |
+
+Após salvar e validar, informe caminho, status, cobertura US/RF, pendências e resultado do validador. Reproduza o PRD salvo somente para exportação solicitada. Sem gravação, entregue o texto integral, indique validações pendentes e aguarde a validação antes de solicitar aprovação.
 
 ### Regra de Ouro
 [IMPORTANTE] **NUNCA** altere status para `APPROVED` sem pergunta explícita ao usuário:

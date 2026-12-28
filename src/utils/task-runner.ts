@@ -502,32 +502,6 @@ export class TaskRunner {
         continue;
       }
 
-      // b. Deriva do destilado: verificada de novo antes de cada task (CT-013).
-      // Em `--dry-run` nada e reconstruido: a construcao invoca a CLI de verdade
-      // e a opcao promete nao invoca-la (RF-002).
-      if (this.deps.opcoes.contextPack && !this.deps.opcoes.dryRun) {
-        const deriva = await this.deps.contextPack.precisaReconstruir(
-          this.deps.featureDir,
-          this.deps.projectRoot
-        );
-        if (deriva.reconstruir) {
-          const novo = await this.deps.contextPack.ensure(this.deps.packContexto);
-          // `registrarPack` e o unico ponto que invalida a entrega anterior. A
-          // atribuicao direta atualizaria o arquivo em disco e deixaria todas as
-          // tasks seguintes recebendo o destilado antigo (CT-013).
-          this.registrarPack(novo);
-
-          // RF-021 vale aqui tambem: esgotada a espera durante a reconstrucao
-          // entre tasks, o lote encerra com motivo de limite de uso, sem
-          // reaproveitar destilado desatualizado. O passo 11 do comando ja
-          // fazia essa verificacao; o mesmo `ensure()` dentro do laco nao, e o
-          // lote seguia sem o destilado.
-          if (novo.decisao === 'falhou' && novo.motivo === 'limite_de_uso') {
-            return 'limite_de_uso';
-          }
-        }
-      }
-
       const motivo = await this.executarTask(task, posicao, total);
       if (motivo) {
         return motivo;
@@ -601,6 +575,33 @@ export class TaskRunner {
     return 'orcamento_de_custo';
   }
 
+  private async prepararTentativa(task: TaskInfo, tentativa: number): Promise<RunEndMotivo | null> {
+    const { opcoes, contextPack, featureDir, projectRoot, packContexto } = this.deps;
+    if (opcoes.contextPack && !opcoes.dryRun) {
+      const deriva = await contextPack.precisaReconstruir(featureDir, projectRoot);
+      if (this.encerrado) {
+        return 'interrompido_pelo_usuario';
+      }
+      if (deriva.reconstruir) {
+        if (tentativa > 1) {
+          const limite = await this.travaDaJanela(task) ?? await this.travaDeCusto(task);
+          if (limite) {
+            return limite;
+          }
+        }
+        const novo = await contextPack.ensure(packContexto);
+        if (this.encerrado || novo.decisao === 'interrompido') {
+          return 'interrompido_pelo_usuario';
+        }
+        this.registrarPack(novo);
+        if (novo.decisao === 'falhou' && novo.motivo === 'limite_de_uso') {
+          return 'limite_de_uso';
+        }
+      }
+    }
+    return await this.travaDaJanela(task) ?? await this.travaDeCusto(task);
+  }
+
   /**
    * Passo 4 da secao 5.1: laco de tentativa e espera de uma unica task. A
    * tentativa barrada por limite de uso nao encerra o lote (RF-016): delega a
@@ -615,14 +616,9 @@ export class TaskRunner {
     let tentativa = 1;
 
     for (;;) {
-      // a. e b. Travas de janela e de custo ANTES de iniciar cada tentativa.
-      const janela = await this.travaDaJanela(task);
-      if (janela) {
-        return janela;
-      }
-      const custo = await this.travaDeCusto(task);
-      if (custo) {
-        return custo;
+      const motivo = await this.prepararTentativa(task, tentativa);
+      if (motivo) {
+        return motivo;
       }
 
       const desfecho = await this.tentarTask(task, posicao, total, tentativa);

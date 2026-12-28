@@ -22,15 +22,14 @@ metadata:
 
 2. **LEITURA OBRIGATÓRIA:** leia o conteúdo real dos arquivos em `PRD_PATH` e `TECHSPEC_PATH` (leitura dirigida: da techspec, a seção 4 completa e o plano da seção 8 são prioritários; consulte as demais seções quando o passo exigir).
 
-3. **DIRETÓRIO E SALVAMENTO:** todas as tasks são salvas em `./specs/features/[nome-da-funcionalidade]/`, nomeadas `task-[X].md` (ex.: `./specs/features/[nome-da-funcionalidade]/task-1.md`).
+3. **DIRETÓRIO E SALVAMENTO:** use `task-[X].md` no destino da Seção 2.
 
 4. **ATOMICIDADE E GRANULARIDADE:** uma Task = um Pull Request. O código deve ser testável e compilável (sem erros) ao fim da task. TODA task DEVE ser quebrada em sub-tasks (1.1, 1.2, 1.3 ...); sempre que possível, quebre mais.
 
 5. **HUMAN-IN-THE-LOOP:** apresente o plano resumido e aguarde o "DE ACORDO" do usuário antes de gerar e gravar os arquivos finais.
 
 6. **ISOLAMENTO DE CAMADA:** cada task foca em UMA camada tecnológica exclusiva — **Database** (schema/migrations/models/seeds) | **Backend** (controllers/services/lógica) | **Frontend** (components/views/states) | **Infraestrutura** (Terraform/Docker/CI-CD/cloud). Nunca misture camadas na mesma task.
-   - Bom: "Criar migration users table" (só DB). Ruim: "Criar tabela users E implementar cadastro" (DB + Backend).
-   - Auto-validação: a task toca só uma camada, é testável isolada e revisável por um único especialista? Se não -> quebre em tasks menores.
+   - Se a task não for isoladamente testável e revisável por um especialista, divida-a.
 
 7. **RASTREABILIDADE E COBERTURA DE CONTRATOS** (Obrigatório):
    Antes de criar tasks, leia a seção 4 do `techspec.md` COMPLETAMENTE, extraia a Tabela Resumo de Contratos e, para cada contrato, atribua a task responsável e classifique a origem (`DESCOBERTO`/`SOLICITADO`/`PROPOSTO`). O título de cada task no `tasks.md` inclui os IDs dos contratos. NENHUM contrato pode ficar sem task. Cada task lista contratos de ENTRADA e SAÍDA; a seção 2.3 do `task-template.md` é preenchida para cada task.
@@ -88,18 +87,14 @@ Antes de gerar, você DEVE ler os templates efetivos (do projeto ou da skill). G
 
 ### Resolução do diretório da skill
 
-Os caminhos desta skill apontam para onde ela foi instalada. Se algum caminho de recurso falhar, resolva o diretório da skill nesta ordem antes de desistir:
-
-1. Diretório anunciado pelo carregador de skills da sessão (nota de base directory).
-2. Localização do `SKILL.md` desta skill por busca nos diretórios de skills do projeto e do usuário (padrão típico: `**/skills/<nome-da-skill>/SKILL.md`).
-
-Localizado o diretório, use-o como base para os caminhos internos da skill. Se o caminho do script tiver espaços, envolva-o em aspas ao executar o comando. Sem localizar a skill, informe o usuário e não prossiga improvisando.
+Se o recurso falhar, use primeiro o diretório anunciado pelo carregador, depois localize o SKILL.md nos diretórios de skills do projeto e do usuário. Resolva os recursos a partir dele. Use aspas em caminhos com espaços. Se não encontrar a skill, informe o usuário e pare.
 
 ## 3. Fluxo de Execução (7 passos)
 
 1. **Análise e Contexto:** leia PRD e Tech Spec por seções completas conforme a regra 2. Localize os IDs e cabeçalhos; reutilize trechos inalterados já disponíveis. Se o recorte não cobrir objetivo, restrições ou rastreabilidade, amplie até o documento completo.
 2. **Quebra de Tarefas:** identifique dependências, quebre em passos lógicos e sequenciais. Pergunte-se: "um executor realizaria a task só lendo este arquivo?" Se não, detalhe mais.
-3. **Research por task (exploração de código):** para cada task, explore o código existente (arquivos similares, imports, config) para (a) preencher `Arquivos Alvo`/§5 com caminhos reais e (b) produzir 1 exemplo canônico CURTO e representativo no §4, ancorado em um padrão já usado no repositório. Consulte MCPs/skills disponíveis (regra 9) para validar APIs/versões. O exemplo é curto: o few-shot rico vive na task gerada, não no template.
+3. **Research por task:** valide arquivos similares, imports, config e APIs com a regra 9. Reuse evidências inalteradas da sessão, sem substituir a descoberta independente. Registre caminhos reais (§5) e um exemplo canônico curto (§4). Vincule cada RF/RNF a decisão, task e verificação, inclusive sem contrato. Mantenha o schema completo na Tech Spec §4. Na task, preencha todos os campos obrigatórios com exemplos mínimos fiéis, sem duplicar o contrato em outras seções.
+
 4. **Descoberta de Skills e MCPs:** execute a regra 8 (BLOCO-DESC) nos escopos PROJETO e GLOBAL e aplique a regra 9 por task. Conclua o inventário e o vínculo por task antes do Passo 6.
 5. **Cruzamento com os CORE:** execute a regra 10 e prepare a task de sincronização conforme a regra 11 (`{{SKILL_DIR}}/references/cruzamento-core.md`). Conclua o levantamento das divergências antes do Passo 6, em modo somente leitura.
 6. **Checkpoint:** aplique a auto-validação da regra 7. Apresente na mesma mensagem a lista de tasks e as divergências `DIV-XXX`, conforme a regra 11.1 em `{{SKILL_DIR}}/references/cruzamento-core.md`. Aguarde o `DE ACORDO` antes de gravar. Se o usuário pedir ajustes, revise e reapresente o plano.

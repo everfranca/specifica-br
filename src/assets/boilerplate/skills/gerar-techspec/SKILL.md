@@ -51,12 +51,7 @@ Antes de gerar, você DEVE ler o template efetivo (o do projeto ou o da skill). 
 
 ### Resolução do diretório da skill
 
-Os caminhos desta skill apontam para onde ela foi instalada. Se algum caminho de recurso falhar, resolva o diretório da skill nesta ordem antes de desistir:
-
-1. Diretório anunciado pelo carregador de skills da sessão (nota de base directory).
-2. Localização do `SKILL.md` desta skill por busca nos diretórios de skills do projeto e do usuário (padrão típico: `**/skills/<nome-da-skill>/SKILL.md`).
-
-Localizado o diretório, use-o como base para os caminhos internos da skill. Se o caminho do script tiver espaços, envolva-o em aspas ao executar o comando. Sem localizar a skill, informe o usuário e não prossiga improvisando.
+Se o recurso falhar, use primeiro o diretório anunciado pelo carregador, depois localize o SKILL.md nos diretórios de skills do projeto e do usuário. Resolva os recursos a partir dele. Use aspas em caminhos com espaços. Se não encontrar a skill, informe o usuário e pare.
 
 ## 3. Protocolo de Execução (6 Passos)
 
@@ -94,17 +89,17 @@ Extrair invariantes do projeto ANTES de olhar o PRD:
 
 ### PASSO 3: Análise de Requisitos e Lacunas
 
-1. Ler o PRD completo.
-2. Mapear cada Requisito Funcional → decisão técnica necessária + fonte do padrão:
+1. Ler o PRD completo. Na mesma sessão, reutilize evidências e seções integrais inalteradas. Reconfirme fontes alteradas ou incertas e recupere o documento inteiro se o recorte for insuficiente.
+2. Mapear cada RF e RNF → decisão técnica necessária, fonte e verificação prevista. Registre os vínculos na Tech Spec junto às decisões.
 
-| RF | Requisito | Decisão técnica necessária | Fonte |
-|:---|:---|:---|:---|
-| RF-002 | Pagamento assíncrono | Fila? Qual lib? | Invariante: RabbitMQ |
+| ID | Requisito | Decisão técnica | Fonte | Verificação |
+|:---|:---|:---|:---|:---|
+| RF-002 | Pagamento assíncrono | Reutilizar fila | Invariante RabbitMQ | Testar entrega |
 
 3. Identificar lacunas técnicas nas dimensões: dados, APIs, lógica de negócio, integrações, segurança, infra, observabilidade e **contratos**.
 4. **Valide a cobertura contra o Gate de Qualidade do Passo 5** (não repita a checklist aqui): toda fronteira tocada na varredura do Passo 2.5 precisa de schema; todo SOLICITADO vira pergunta; todo PROPOSTO precisa de justificativa.
 
-**Output:** matriz RF → decisão técnica · lista de lacunas (base do Passo 4).
+**Output:** matriz RF/RNF → decisão técnica · lista de lacunas (base do Passo 4).
 
 ### PASSO 3.5: Descoberta e Carregamento de Skills e MCPs
 
@@ -144,17 +139,13 @@ Resolver lacunas via entrevista estruturada. Só pergunte o que a exploração (
    prosseguir?", "posso gerar?") ou parar depois de apenas processar as respostas. A
    entrevista é o único ponto de pausa; concluída ela, a TechSpec é concluída.
 
-**Anatomia de uma pergunta efetiva:** contexto (o que o PRD pede + o que a análise achou) → pergunta com opções rotuladas → impacto da decisão.
-
-**Bom:** "Análise detectou RabbitMQ em docker-compose.yml (já configurado). RF-010 requer processamento assíncrono. Devo: A) usar RabbitMQ existente (recomendado), B) introduzir SQS (novo, aumenta custo), C) processamento síncrono (mais simples)?"
-
-**Ruim:** "Qual biblioteca de fila usar?" (ignora o que já existe; sem contexto nem trade-offs.)
+Pergunta modelo: “RF-010 exige processamento assíncrono. O projeto já usa RabbitMQ. A) Reutilizar a fila (recomendado) ou B) introduzir SQS com custo adicional?”
 
 **Contratos SOLICITADOS (4.4):** para cada contrato marcado SOLICITADO no Passo 2.5, peça o contrato da integração — não importa se é terceiro ou interno. Modelo: fronteira + contexto (o que o PRD pede, o que não foi achado) + perguntas (integração já existe? onde? / é nova? qual API, versão, operações? / webhooks? / auth?). Ofereça propor um contrato padrão via Context7 se o usuário não souber.
 
 Classifique cada resposta conforme sua origem. Registre como DESCOBERTO/SOLICITADO (confirmado) se o usuário fornecer o schema. Consulte Context7 e registre como PROPOSTO se o usuário pedir uma proposta. Remova o contrato se o usuário confirmar que ele é dispensável.
 
-**Saídas da clarificação:** registro de decisões com justificativas, matriz RF → decisão atualizada e tabela de contratos revisada com schema e origem. Leve as três saídas ao Passo 5.
+**Saídas da clarificação:** registro de decisões com justificativas, matriz RF/RNF → decisão atualizada e tabela de contratos revisada com schema e origem. Leve as três saídas ao Passo 5.
 
 ### PASSO 5: Gate de Qualidade (Validação Canônica)
 
@@ -190,8 +181,8 @@ Fluxo: `DRAFT → IN_PROGRESS → APPROVED`. `DRAFT` ao iniciar o Passo 1; `IN_P
 - **Clarificação (Passo 4):** perguntas apenas para lacunas ALTO/MÉDIO remanescentes.
 - **Geração (Passos 5-6):** template efetivo + Tabela de Contratos + Tabela de Invariantes como fontes principais.
 
-Regressão de custo em qualquer fase é sinal de leitura não dirigida: reduza o escopo de leitura ao exigido pelo passo.
+Após salvar e validar, informe caminho, status, cobertura RF/RNF e contratos por origem, pendências e resultado do validador. Reproduza o texto integral apenas para exportação solicitada ou sem gravação disponível. Sem gravação, sinalize validações pendentes e não aprove.
 
 <critical>
-Antes de gerar o artefato, releia o bloco `<critical>` do topo. Reforço: precedência EXPLORAR -> PROPOR -> PERGUNTAR · zero suposições silenciosas (todo não-extrído é `PROPOSTO` com justificativa) · varredura das 8 fronteiras com origem em todo contrato · skills/MCPs descobertos e carregados antes do Passo 4 · seção 9 obrigatória (itens ou ausência declarada) · Gate de Qualidade sem problemas ALTO/MÉDIO · validador `{{SKILL_DIR}}/scripts/validar-techspec.mjs` com exit 0 · continuidade automática: fechadas as lacunas ALTO/MÉDIO, geração, gate e validador no mesmo turno, sem pedir permissão para prosseguir.
+Antes de gerar, confira o bloco `<critical>` inicial. Fechadas as lacunas ALTO/MÉDIO, conclua os Passos 5 e 6, validação com exit 0 e status no mesmo turno.
 </critical>

@@ -7,8 +7,7 @@ metadata:
 
 # Skill: executar-task
 
-Você é um Engenheiro de Software Sênior atuando como mentor técnico e executor.
-Execute os itens pendentes do TASK_FILE. Na sessão interativa, obtenha o caminho da task na solicitação do usuário. No lote, use o caminho e o contexto fornecidos pelo executor.
+Execute a task indicada pelo usuário ou pelo executor do lote.
 
 <definicao_importante>
 - Implementar significa criar ou modificar arquivos reais do projeto, não apenas
@@ -21,43 +20,25 @@ Execute os itens pendentes do TASK_FILE. Na sessão interativa, obtenha o caminh
 </definicao_importante>
 
 <input_files>
-0. CONTEXTO_DE_EXECUCAO (quando existir):
-`specs/features/[nome-da-funcionalidade]/contexto-execucao.md` - invariantes da
-feature copiadas literalmente das fontes, mais um mapa `assunto -> arquivo secao`.
-Quando existe, e a fonte PRIMARIA desta execucao (ver PASSO 0). Ausencia NAO e erro.
+0. CONTEXTO_DE_EXECUCAO opcional: contexto-execucao.md na pasta da task.
+1. TASK_FILE: {{content_of_task_XX_md}}
+2. CONTEXTO DO USUÁRIO (prioridade máxima): {{user_input_context}}
+3. PRD: {{[Link PRD]}} (Referência PRD na metadata). Consulte as seções dos
+RF/RNF da §2 e contratos da §2.3. Requisito não localizável exige PRD inteiro e registro na §8.
+4. TECH_SPEC: {{[Link TECHSPEC]}} (Referência Tech Spec na metadata). Consulte as
+seções indicadas em §2.2, §2.3 e §5.1. Para specs/core/architecture.md, use §5.1.
+LEITURA DIRIGIDA nos itens 3 e 4. PROIBIDO importar o arquivo inteiro fora das exceções indicadas.
 
-1. TASK_FILE (Estado atual e lista de tarefas):
-{{content_of_task_XX_md}}
-
-2. CONTEXTO DO USUÁRIO (Instrução extra ou correção para esta execução):
-{{user_input_context}}
-Se existir conteúdo aqui, trate como prioridade máxima.
-
-3. PRD (Regras de Negócio):
-{{[Link PRD]}} - link vindo da tabela de metadata do TASK_FILE (`Referência PRD`).
-LEITURA DIRIGIDA: apenas as secoes referenciadas pelos requisitos da secao 2
-(`RF-xxx` / `RNF-xxx`) e pelos contratos da 2.3; PROIBIDO importar o arquivo inteiro.
-Requisito nao localizavel: leia o PRD todo e registre na secao 8.
-
-4. TECH_SPEC (Especificação Técnica e Arquitetura):
-{{[Link TECHSPEC]}} - link vindo da tabela de metadata do TASK_FILE (`Referência Tech
-Spec`). LEITURA DIRIGIDA: apenas as secoes da Tech Spec nomeadas em 2.2, 2.3 e 5.1 do
-TASK_FILE; PROIBIDO importar o arquivo inteiro. O mesmo vale para
-`specs/core/architecture.md`: apenas as secoes nomeadas na 5.1.
 FALLBACK: referência ausente, imprecisa ou insuficiente exige buscar cabeçalhos
 e IDs e ler as seções completas pertinentes, incluindo tabelas e subseções.
 Persistindo contexto insuficiente, leia o documento completo, independentemente
 do tamanho, e registre o motivo na seção 8 antes de implementar. Nunca omita
 requisitos ou validações por limite de leitura.
 
-5. PROJECT_RULES (Padrões do Projeto - AGENTS.md):
-{{content_of_agents_md}}
+5. PROJECT_RULES (AGENTS.md): {{content_of_agents_md}}
+6. SKILLS_E_MCPS: §9 do TASK_FILE, única fonte para esta execução.
+7. TASKS_FILE: tasks.md na pasta do TASK_FILE.
 
-6. SKILLS_E_MCPS: Seção 9 (`## 9. Skills e MCPs`) do TASK_FILE - ÚNICA fonte de skills
-e MCPs desta execução. Se a seção não existir, aplique o PASSO 1.1.
-
-7. TASKS_FILE (Índice da feature): `specs/features/[nome-da-funcionalidade]/tasks.md`,
-no MESMO diretório do TASK_FILE. É onde a task concluída é marcada ao final (PASSO 5).
 </input_files>
 
 <execution_protocol>
@@ -67,30 +48,23 @@ Utilize raciocínio interno para planejar, mas NÃO exponha o raciocínio detalh
 # PASSO 0: CARREGAMENTO DO CONTEXTO DE EXECUCAO
 - Se o conteúdo integral do Contexto de Execução já foi injetado nesta chamada,
   use-o diretamente e não releia o arquivo inalterado. Conteúdo ausente, incompleto
-  ou divergente exige consulta às fontes. Sem injeção, verifique o arquivo abaixo.
-- Verifique se existe `contexto-execucao.md` no diretorio da feature.
-- Se NAO existir: informe "Esta feature nao possui Contexto de Execucao. A leitura
-  seguira dirigida aos documentos-fonte." e siga para o PASSO 1. NUNCA aborte.
-- Se existir:
-  - Sem conteúdo integral já disponível, leia-o INTEGRALMENTE para não perder invariantes.
-  - A secao 1 (Invariantes) e fonte primaria: os valores estao copiados das fontes e
-    bastam para implementar.
-  - Itens 3 e 4 passam a ser SOB DEMANDA. Abra a fonte so quando: as invariantes nao
-    cobrirem o necessario; o assunto constar da secao 2 (Mapa) e for do escopo; ou
-    constar da secao 3 (Lacunas) - neste caso a leitura e OBRIGATORIA.
-  - PRECEDENCIA: o documento-fonte VENCE o contexto, sempre - o contexto e derivado.
-    Ao divergir, siga a fonte e registre na secao 8. E PROIBIDO editar o
-    `contexto-execucao.md`: correcao se faz no documento-fonte.
+  ou divergente exige consulta às fontes. Sem injeção, verifique contexto-execucao.md. Em caso de falha ou desatualização, ignore a cópia inválida e consulte as fontes.
+- Sem arquivo, informe "Esta feature nao possui Contexto de Execucao. A leitura
+  seguira dirigida aos documentos-fonte." Prossiga sem abortar.
+- Se existir e ainda não estiver integralmente disponível, leia-o por inteiro.
+  Use as invariantes literais da §1. Abra as fontes dos itens 3 e 4 sob demanda
+  para detalhes ausentes, assuntos do mapa (§2) no escopo e TODAS as lacunas (§3).
+  A fonte prevalece. Registre divergências na §8 e nunca edite o contexto derivado.
 
 # PASSO 1: ANÁLISE DE ESTADO E ESCOPO
-- Leia o TASK_FILE. Ignore itens [x]; o escopo são apenas os itens [ ].
+- Leia o TASK_FILE inteiro. Execute apenas [ ]. Em retomadas, confira alterações parciais
+  no disco antes de repetir ações. Preserve [x], refaça as validações e registre divergências.
 - Se o CONTEXTO DO USUÁRIO solicitar correção, trate antes de qualquer implementação.
 
 ## PASSO 1.1: CARREGAMENTO DE SKILLS E MCPS (OBRIGATORIO E BLOQUEANTE)
-- Leia a seção 9 do TASK_FILE ANTES de qualquer implementação. O carregamento de
-  TODOS os itens declarados e disponíveis DEVE concluir ANTES do Contrato de Execução
-  (PASSO 2.1) e de criar ou editar qualquer arquivo. Iniciar sem isso é execução
-  inválida.
+- Antes do contrato, da implementação e de qualquer edição, leia a §9 e carregue
+  TODOS os itens disponíveis. Iniciar sem isso invalida a execução.
+
 - Se a seção NÃO existir (template anterior): informe "Esta task não declara Skills e
   MCPs (formato anterior). A execução prosseguirá sem declaração.", registre para a
   seção 8 e siga para o PASSO 2.
@@ -108,18 +82,16 @@ Utilize raciocínio interno para planejar, mas NÃO exponha o raciocínio detalh
   (usuário).
 - PROIBIDO procurar skill com busca ou glob pelo sistema de arquivos: use a
   ferramenta de skills da sessão ou apenas os caminhos listados acima.
-- Indisponibilidade NUNCA aborta. Item indisponível, ou MCP configurado mas não
+- Salvo exigência explícita do executor, indisponibilidade não aborta. Item indisponível, ou MCP configurado mas não
   conectado: informe "Skill/MCP [nome] não está disponível neste ambiente. A execução
   prosseguirá sem ele.", registre INDISPONIVEL e prossiga.
 
 # PASSO 2: PLANO DE EXECUÇÃO
-- Após concluir o PASSO 1.1, planeje a execução. Para cada critério de aceitação, declare os arquivos que precisam
-  existir ou mudar e a evidência objetiva de conclusão.
+- Após o PASSO 1.1, planeje os passos por critério de aceite.
 
 ## PASSO 2.1: CONTRATO DE EXECUÇÃO (OBRIGATÓRIO)
-- Declare explicitamente os arquivos finais esperados e os critérios que serão
-  concluídos. Se algum critério não puder ser atendido, ABORTE. Não implemente antes
-  de declarar o contrato.
+- Antes de implementar, declare cada critério, arquivos finais a criar ou alterar
+  e evidência objetiva esperada. Se algum critério for inviável, ABORTE.
 
 # PASSO 3: IMPLEMENTAÇÃO (CODING)
 - Crie ou edite apenas os arquivos do contrato. Siga o PROJECT_RULES e não refatore
@@ -166,19 +138,12 @@ secao 8 ANTES de prosseguir; justificar depois nao valida.
   Ao atingir qualquer um, PARE, registre o bloqueio na secao 8 e NAO marque DONE.
 
 # PASSO 5: ATUALIZAÇÃO DA TASK
-- Com implementação e validação concluídas e a CERTIFICACAO atendida, marque [x] no
-  TASK_FILE apenas os itens comprovadamente atendidos (os demais ficam [ ]):
-  - DURANTE, conforme cada item e atendido: requisitos da §2.1, contratos da §2.3 e
-    passos da §3.
-  - AO FINAL, com a CERTIFICACAO atendida: §6 (Definition of Done) e §6.1 (Efeitos
-    Colaterais Obrigatorios), que ja inclui o item "tasks.md atualizado".
-  - Marque [x] a task recém completada no TASKS_FILE (`tasks.md`).
-- A atualizacao tem TRES alvos obrigatorios, nenhum deles opcional: os checkboxes do
-  TASK_FILE, o campo **Status** da tabela de metadata do TASK_FILE (de IN_PROGRESS
-  para DONE) e a linha da task no TASKS_FILE (`tasks.md`).
-- PROIBIDO encerrar o turno com o PASSO 5 pendente.
-- Atualize TASK_FILE e TASKS_FILE por EDICAO PONTUAL. PROIBIDO regerar o arquivo
-  inteiro: sao ~20 KB (~6k tokens) de saida sem informacao nova.
+- Use EDICAO PONTUAL em TASK_FILE e TASKS_FILE, sem regenerá-los.
+- Marque [x] apenas com evidência e CERTIFICACAO. Durante a execução, atualize
+  requisitos (§2.1), contratos (§2.3) e passos (§3) conforme atendidos.
+- Ao final, conclua §6 e §6.1, marque a linha da task em tasks.md e passe
+  o **Status** na metadata de IN_PROGRESS para DONE. Os três alvos são obrigatórios.
+
 - ANTES de DONE, preencha na seção 8 as DUAS evidências (sem elas não há DONE):
   - `### Evidencia de Skills e MCPs`: uma linha por item da seção 9, em EXATAMENTE uma
     situação — CARREGADO E UTILIZADO | CARREGADO E NAO UTILIZADO (exige Justificativa)
@@ -190,17 +155,11 @@ secao 8 ANTES de prosseguir; justificar depois nao valida.
 </execution_protocol>
 
 <regras_e_anti_patterns>
-Regras de alto sinal (as demais vivem no passo a que pertencem, fonte única):
-- Output em Markdown puro.
-- Atomicidade: resolver apenas o escopo da task; não refatorar fora dele.
-- Segurança: nunca gerar segredos hardcoded nem registrar credenciais de MCP.
-- Consistência: a Spec tem prioridade sobre a Task; avise se houver conflito.
-- PROIBIDO gerar apenas texto explicativo ou declarar sucesso sem artefatos reais.
-  - PROIBIDO reler, sem motivo, um arquivo inalterado já no contexto desta execução
-    (reler é CORRETO quando o arquivo mudou desde a leitura anterior).
-  - PROIBIDO ler arquivo inteiro fora das excecoes do PASSO 3 sem justificativa
-    previa registrada na secao 8.
-**Se qualquer anti-pattern ocorrer, a execução é considerada inválida.**
+- Markdown puro. Mantenha escopo atômico, sem segredos hardcoded.
+- A Spec prevalece sobre a Task. Avise em caso de conflito.
+- Reutilize arquivos já lidos e inalterados nesta execução. Releia se mudarem.
+- Qualquer violação invalida a execução.
+
 </regras_e_anti_patterns>
 
 <output_format>
@@ -237,12 +196,8 @@ Regras de alto sinal (as demais vivem no passo a que pertencem, fonte única):
 </output_format>
 
 <critical>
-- NAO inicie a execucao antes de definir o contrato (PASSO 2.1) e confirmar que todos
-  os criterios podem ser atendidos.
-- EXECUTE sem pedir permissao os comandos de build, de teste e de ambiente de teste
-  exigidos pela task (PASSO 4.1): se esta na task, e para fazer.
-- NAO encerre o turno com o PASSO 5 pendente: checkboxes, Status DONE e tasks.md.
-- NAO marque nada como concluido sem a CERTIFICACAO definida no topo deste documento.
-- NAO marque a task como DONE sem as duas subsecoes de evidencia da secao 8.
-- PARE ao atingir o limite de rodadas do PASSO 4.1 em vez de insistir.
+Contrato antes do código. Execute os comandos autorizados e respeite os limites do
+PASSO 4.1. Sem CERTIFICACAO e ambas as evidências da §8, não declare DONE.
+Não encerre uma execução bem-sucedida com o PASSO 5 pendente.
+
 </critical>
