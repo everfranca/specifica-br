@@ -1290,6 +1290,22 @@ test('gerar-tasks exige revisão completa e validação antes do aceite', () => 
   assert.match(skill, /Ausência ou erro externo não impede o aceite/);
 });
 
+test('gerar-tasks prepara o plano antes da delegação e preserva o aceite quando a revisão fica incompleta', () => {
+  const skill = readFileSync(path.join(DIRETORIO_SKILLS, 'gerar-tasks', 'SKILL.md'), 'utf8');
+  assert.match(skill, /inicie a telemetria.*antes da primeira consulta/);
+  assert.match(skill, /prepare os rascunhos.*antes de avaliar a disponibilidade de delegação/);
+  assert.match(skill, /aceitar pedido explícito da skill, delegue sem pedir confirmação adicional/);
+  assert.match(skill, /REVISÃO INCOMPLETA.*apresente a prévia com pendências/);
+  const previa = skill.split('### Prévia com pendências')[1]?.split('### Checagem externa')[0] ?? '';
+  assert.match(previa, /Preserve os rascunhos e execute a validação local/);
+  assert.match(previa, /Liste cada task.*IDs sem revisão/);
+  assert.match(previa, /divergências CORE.*conflitos primeiro/);
+  assert.match(previa, /motivo concreto do bloqueio/);
+  assert.match(previa, /Não solicite nem registre `DE ACORDO`/);
+  assert.match(previa, /não publique nem exporte tasks/);
+  assert.match(previa, /conclua a revisão independente e valide novamente/);
+});
+
 test('gerar-tasks bloqueia alvos incompletos, referências inexistentes e interfaces incompatíveis', () => {
   const pasta = mkdtempSync(path.join(tmpdir(), 'tarefas-catalogo-'));
   try {

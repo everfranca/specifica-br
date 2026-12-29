@@ -2,10 +2,16 @@
 name: gerar-tasks
 description: Gera a lista de tasks de implementação a partir do PRD e da Tech Spec, com atomicidade (uma camada tecnológica por task), rastreabilidade total de contratos CT/ENV/SEC-XXX, cruzamento com documentos CORE, task de sincronização de divergências DIV-XXX e checkpoint com DE ACORDO. Use esta skill SEMPRE que o usuário pedir "/gerar-tasks", "gerar tasks", "quebrar em tarefas", "lista de tarefas de implementação", "task breakdown" ou for transformar um PRD e uma Tech Spec aprovados em arquivos task-N.md executáveis, mesmo sem mencionar a palavra task.
 metadata:
-  version: 0.12.0
+  version: 0.12.1
 ---
 
 # Skill: gerar-tasks
+
+## Ordem obrigatória da sessão
+
+1. Identifique o diretório da feature e inicie a telemetria conforme as condições abaixo, antes da primeira consulta. Não espere o checkpoint.
+2. Execute os passos 1 a 5 e prepare os rascunhos do passo 6 antes de avaliar a disponibilidade de delegação. A revisão independente condiciona o aceite e a publicação. Uma restrição à delegação não impede o planejamento.
+3. Esta skill solicita explicitamente a delegação da revisão a um subagente distinto do autor no passo 6. Quando o ambiente aceitar pedido explícito da skill, delegue sem pedir confirmação adicional. Respeite restrições superiores. Se a revisão ficar incompleta, apresente a prévia com pendências prevista no passo 6.
 
 ## Seleção de especializações
 
@@ -151,9 +157,19 @@ Leve lacunas abertas para o relatório do passo 6.
 2. Delegue a um agente distinto do autor, em modo somente leitura, a revisão independente de cada task. Envie os caminhos dos rascunhos e das fontes, inclusive respostas registradas. Exija leitura integral de cada task, índice, PRD, TechSpec e dependências transitivas. Peça que simule a execução sem alterar código, conferindo pré-condições, entradas, entregas anteriores, caminhos e assinaturas, erros, decisões conflitantes e critérios observáveis. Para a mesma entrada, procure duas interpretações com resultados distintos e confronte ambas com as fontes aprovadas.
    O revisor deve redescobrir as regras locais e reconstruir os alvos e as interfaces sem confiar nas listas do autor. Para cada regra e dependência, registre fonte, obrigação, arquivo, passo, produtora, consumidora e teste pertinente. Bloqueie omissões, referências inexistentes, permissões insuficientes e garantias inviáveis mesmo quando os textos coincidirem.
 3. Grave no relatório um parecer por ID com identificação do revisor, fonte e seção ou trecho efetivamente consultado, cenário, resultado esperado verificável e conclusão APTO ou BLOQUEADO. Registre por bloqueio ID estável, trecho, impacto, dependentes e pergunta objetiva. Consolide perguntas equivalentes preservando todos os IDs de perguntas e tasks, inclusive dependentes. Corrija o que as fontes determinam citando a evidência. Apresente ao usuário somente decisões ainda abertas e registre as respostas por ID sem dados privados.
-4. Sem delegação, em erro ou silêncio do agente, registre REVISÃO INCOMPLETA, motivo e IDs sem parecer. Parecer do autor, genérico, desatualizado ou sem evidência não conta. Sem resposta, mantenha perguntas abertas recuperáveis por ID. Em qualquer desses casos interrompa o aceite e informe o impedimento. Na retomada recupere pendências e tente novamente a delegação. Após resposta, correção, ajuste ou mudança de fontes, atualize os rascunhos e repita a revisão independente do conjunto inteiro em nova rodada.
+4. Sem delegação, em erro ou silêncio do agente, registre REVISÃO INCOMPLETA, motivo e IDs sem parecer. Parecer do autor, genérico, desatualizado ou sem evidência não conta. Sem resposta, mantenha perguntas abertas recuperáveis por ID. Em qualquer desses casos apresente a prévia com pendências descrita abaixo. Na retomada recupere pendências e tente novamente a delegação quando permitida. Após resposta, correção, ajuste ou mudança de fontes, atualize os rascunhos e repita a revisão independente do conjunto inteiro em nova rodada.
 5. Exija correspondência exata entre índice, arquivos e pareceres atuais, todos APTOS e nenhuma decisão aberta. Execute a seção 5 sobre a versão revisada e registre comando relativo e código no relatório. Somente código 0 permite solicitar aceite. Falha, indisponibilidade ou resultado ausente bloqueia o checkpoint. Após correção volte à revisão.
 6. Apresente na mesma mensagem a lista de tasks e as divergências `DIV-XXX`, conforme a regra 11.1 em `{{SKILL_DIR}}/references/cruzamento-core.md`, com pareceres por ID e resultado local. Aguarde o `DE ACORDO` antes de gravar os arquivos finais. Ajustes ou mudança na seleção de divergências invalidam o aceite e exigem novo passo 6.
+
+### Prévia com pendências quando a revisão estiver incompleta
+
+Preserve os rascunhos e execute a validação local da seção 5 como diagnóstico, registrando o resultado ou o motivo de indisponibilidade. Apresente na mesma mensagem, sob o título **Prévia do plano — revisão incompleta**, os seguintes itens.
+
+- Liste cada task com ID, objetivo, camada, dependências e situação do parecer. Identifique os IDs sem revisão.
+- Mostre as divergências CORE com os conflitos primeiro ou informe que nenhuma foi encontrada. Omita a solicitação de aprovação do modelo 11.1.
+- Informe o resultado da validação local, as pendências, o motivo concreto do bloqueio e o que falta para retomar. Se uma instrução superior exigir autorização explícita do usuário para delegar, identifique a origem dessa exigência e solicite apenas essa autorização junto da prévia. Se faltar ferramenta, registre a indisponibilidade.
+
+Não solicite nem registre `DE ACORDO` na prévia. Não emita parecer próprio, não publique nem exporte tasks. Uma solicitação para ver o plano ou uma concordância antecipada não dispensa a revisão. Na retomada, conclua a revisão independente e valide novamente a versão revisada antes de apresentar o checkpoint combinado.
 
 ### Checagem externa opcional
 
