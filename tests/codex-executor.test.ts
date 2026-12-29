@@ -36,9 +36,6 @@ async function preparar(t: TestContext, cenario = 'sucesso', contextoPorPadrao =
     await writeFile(path.join(feature, `task-${numero}.md`),
       '# Tarefa\n\n| Metadata | Details |\n| :--- | :--- |\n| **Status** | TODO |\n');
   }
-  const guia = path.join(cwd, '.agents/skills/guia');
-  await mkdir(guia, { recursive: true });
-  await writeFile(path.join(guia, 'SKILL.md'), '# Guia');
   await writeFile(trace, '');
   if (cenario !== 'binario') {
     const arquivo = path.join(bin, 'codex');
@@ -103,135 +100,47 @@ function capturar(filho: ReturnType<typeof spawn>) {
 
 const posix = { skip: process.platform === 'win32' };
 
-test('lote Codex exige as skills e MCPs da task antes do turno e na certificação', posix, async (t) => {
-  for (const cenario of ['requisitos', 'skill-ausente', 'mcp-ausente', 'mcp-sem-uso', 'skill-sem-evidencia',
-    'mcp-so-sondagem', 'mcp-falhou', 'mcp-erro-no-resultado']) {
-    await t.test(cenario, async (sub) => {
-      const f = await preparar(sub, cenario);
+test('Codex executa declarações antigas e decisões incorporadas sem recursos externos', posix, async (t) => {
+  for (const formato of ['lista', 'tabela', 'completa', 'pendente'] as const) {
+    await t.test(formato, async (sub) => {
+      const f = await preparar(sub, 'local');
       const tarefa = path.join(f.feature, 'task-1.md');
-      const anterior = cenario === 'dependencia-bloqueada' ? `
-## 8. Evidências
-### Evidência de Skills e MCPs
-| typescript-best-practices | SKILL | GLOBAL | CARREGADO E UTILIZADO | Passo anterior | Evidência histórica |
-
-### Nova sessão
-` : '';
-      await writeFile(tarefa, (await readFile(tarefa, 'utf8')) + anterior + `
-## 9. Skills e MCPs
-
-- [ ] **guia**
-  - *Tipo:* SKILL
-  - *Origem:* PROJETO
-
-| Nome | Tipo | Origem | Ferramenta |
-| --- | --- | --- | --- |
-| docs | MCP | GLOBAL | consultar |
-`);
-      const args = ['--skip-preflight', '--tasks', '1', '--stop-on-failure'];
-      const execucao = await f.rodar(args);
+      const fontes = ['guia-ausente', 'docs'].map((nome, indice) => `- **${nome}**
+    - *Tipo:* ${indice === 0 ? 'SKILL' : 'MCP'}
+    - *Origem:* GLOBAL
+    - *Motivo:* Evitar aceitar zero
+    - *Passos de Aplicação:* Passo 1
+    - *Pergunta:* Qual o menor valor?
+    - *Versão:* 1.0
+    - *Decisão:* Aceitar a partir de 1
+    - *Contrato:* validar(0) retorna falso
+    - *Instrução:* Comparar com 1
+    - *Verificação:* node --test deve rejeitar zero`).join('\n');
+      const declaracoes = {
+        lista: '- [ ] **guia-ausente**\n    - *Tipo:* SKILL\n    - *Origem:* GLOBAL\n- [ ] **docs**\n    - *Tipo:* MCP\n    - *Origem:* GLOBAL',
+        tabela: '| Nome | Tipo | Origem |\n| guia-ausente | SKILL | GLOBAL |\n| docs | MCP | GLOBAL |',
+        completa: 'Resolução externa: COMPLETA\n' + fontes,
+        pendente: 'Resolução externa: PENDENTE\n' + fontes.replace('Aceitar a partir de 1', 'PENDENTE'),
+      };
+      await writeFile(tarefa, (await readFile(tarefa, 'utf8')) +
+        '\n## 3. Plano\n- [ ] **Passo 1: Validar**\n## 9. Skills e MCPs\n' + declaracoes[formato]);
+      const resultado = await f.rodar(['--tasks', '1']);
       const chamadas = await f.chamadas();
-      const turnos = chamadas.filter((c) => c.method === 'turn/start');
-      if (cenario === 'skill-ausente' || cenario === 'mcp-ausente') {
-        assert.equal(execucao.codigo, 1, execucao.saida);
-        assert.match(execucao.saida, /obrigatóri[oa] indisponível/);
+      assert.ok(!chamadas.some(c => ['skills/list', 'mcpServerStatus/list'].includes(c.method)));
+      const turnos = chamadas.filter(c => c.method === 'turn/start');
+      if (formato === 'pendente') {
+        assert.equal(resultado.codigo, 1, resultado.saida);
+        assert.match(resultado.saida, /Qual o menor valor/);
         assert.equal(turnos.length, 0);
         return;
       }
-      assert.equal(execucao.codigo, 0, execucao.saida);
+      assert.equal(resultado.codigo, 0, resultado.saida);
       assert.equal(turnos.length, 1);
-      assert.deepEqual((turnos[0].params.input as unknown[]).slice(1), [{
-        type: 'skill', name: 'guia', path: path.join(f.cwd, '.agents/skills/guia/SKILL.md'),
-      }]);
-      const fim = (await f.eventos()).find((evento) => evento.event === 'end');
-      assert.equal(fim?.sem_certificacao, cenario !== 'requisitos');
-      const falhou = ['mcp-falhou', 'mcp-erro-no-resultado'].includes(cenario);
-      assert.ok(chamadas.some((c) => c.method === 'mcpServerStatus/list'));
-      assert.equal(fim?.exit_code, 0);
-      assert.deepEqual(fim?.chamadas_mcp, cenario === 'mcp-so-sondagem' ? [] : [{
-        servidor: 'docs', ferramenta: cenario === 'mcp-sem-uso' ? 'listar' : 'consultar',
-        resultado: falhou ? 'falha' : 'sucesso',
-      }]);
-      if (falhou || cenario === 'mcp-so-sondagem') {
-        assert.match(fim?.falha_certificacao ?? '', /sem comprovação para docs/);
-      }
-      if (cenario === 'mcp-sem-uso') {
-        assert.match(execucao.saida, /sem comprovação para docs/);
-        assert.equal((await f.rodar(args)).codigo, 0);
-        assert.equal((await f.chamadas()).filter((c) => c.method === 'turn/start').length, 2);
-      }
-      if (cenario === 'skill-sem-evidencia') {
-        assert.match(execucao.saida, /sem comprovação para guia/);
-      }
-    });
-  }
-});
-
-test('Codex diagnostica o pré-requisito da skill antes do turno ou na evidência da sessão', posix, async (t) => {
-  for (const cenario of ['dependencia-presente', 'dependencia-nome-oficial', 'dependencia-ausente', 'dependencia-sem-mcp', 'dependencia-durante', 'dependencia-bloqueada']) {
-    await t.test(cenario, async (sub) => {
-      const f = await preparar(sub, cenario);
-      const global = path.join(f.home, '.agents/skills');
-      const skill = path.join(global, 'typescript-best-practices/SKILL.md');
-      const nome = cenario === 'dependencia-nome-oficial' ? 'principle-type-system-discipline' : 'type-system-discipline';
-      const dependencia = path.join(global, nome, 'SKILL.md');
-      await mkdir(path.dirname(skill), { recursive: true });
-      const durante = ['dependencia-durante', 'dependencia-bloqueada'].includes(cenario);
-      await writeFile(skill, durante
-        ? 'Siga os pré-requisitos detalhados nas referências da skill.'
-        : 'Apply the **type-system-discipline** principle skill first; this skill grounds it in TypeScript syntax.');
-      if (['dependencia-presente', 'dependencia-nome-oficial'].includes(cenario)) {
-        await mkdir(path.dirname(dependencia), { recursive: true });
-        await writeFile(dependencia, '# Disciplina de tipos');
-      }
-      const tarefa = path.join(f.feature, 'task-1.md');
-      const anterior = cenario === 'dependencia-bloqueada' ? `
-## 8. Evidências
-### Evidência de Skills e MCPs
-| typescript-best-practices | SKILL | GLOBAL | CARREGADO E UTILIZADO | Passo anterior | Evidência histórica |
-
-### Nova sessão
-` : '';
-      await writeFile(tarefa, (await readFile(tarefa, 'utf8')) + anterior + `
-## 9. Skills e MCPs
-| Nome | Tipo | Origem | Ferramenta |
-| --- | --- | --- | --- |
-| typescript-best-practices | SKILL | GLOBAL | |
-| context7 | MCP | GLOBAL | query-docs |
-`);
-      const antesDoTurno = ['dependencia-ausente', 'dependencia-sem-mcp'].includes(cenario);
-      const execucao = await f.rodar([
-        ...(cenario === 'dependencia-sem-mcp' ? ['--skip-preflight'] : []), '--tasks', '1', '--stop-on-failure',
-      ]);
-      const chamadas = await f.chamadas();
-      const turno = chamadas.find((c) => c.method === 'turn/start');
-      const fim = (await f.eventos()).find((evento) => evento.event === 'end');
-      if (antesDoTurno) {
-        assert.equal(execucao.codigo, 1, execucao.saida);
-        assert.match(execucao.saida, /type-system-discipline/);
-        if (cenario === 'dependencia-ausente') {
-          assert.equal(execucao.saida.split('\n').filter((linha) => linha.includes('Pré-requisito obrigatório')).length, 1);
-        }
-        assert.equal(turno, undefined);
-        assert.ok(!chamadas.some((c) => c.method === 'mcpServerStatus/list'));
-        assert.match(await readFile(tarefa, 'utf8'), /\| TODO \|/);
-        return;
-      }
-      assert.equal(execucao.codigo, 0, execucao.saida);
-      assert.ok(turno);
-      assert.equal(fim?.exit_code, 0);
-      assert.equal(fim?.sem_certificacao, durante);
-      if (durante) {
-        assert.deepEqual(fim?.chamadas_mcp, ['resolve-library-id', 'query-docs'].map((ferramenta) => ({
-          servidor: 'context7', ferramenta, resultado: 'sucesso',
-        })));
-        assert.match(fim?.falha_certificacao ?? '', /type-system-discipline.*ausente/);
-        assert.match(await readFile(tarefa, 'utf8'), /\| TODO \|/);
-      } else {
-        assert.deepEqual((turno.params.input as unknown[]).slice(1), [
-          { type: 'skill', name: nome, path: dependencia },
-          { type: 'skill', name: 'typescript-best-practices', path: skill },
-        ]);
-      }
+      assert.equal((turnos[0].params.input as unknown[]).length, 1);
+      assert.match(await readFile(tarefa, 'utf8'), /\| DONE \|/);
+      const fim = (await f.eventos()).find(evento => evento.event === 'end');
+      assert.equal(fim?.sem_certificacao, false);
+      assert.deepEqual(fim?.chamadas_mcp ?? [], []);
     });
   }
 });

@@ -423,15 +423,9 @@ test('skill executar-task cobre a essencia do comando convertido', () => {
   // (3) Leitura dirigida das fontes, jamais importacao integral
   assert.ok(corpo.includes('LEITURA DIRIGIDA'), 'leitura dirigida ausente');
   assert.ok(corpo.includes('PROIBIDO importar o arquivo inteiro'), 'proibicao de importacao integral ausente');
-  // (4) Carregamento bloqueante da secao 9 antes do contrato
-  assert.ok(
-    corpo.includes('PASSO 1.1: CARREGAMENTO DE SKILLS E MCPS (OBRIGATORIO E BLOQUEANTE)'),
-    'carregamento bloqueante de skills e MCPs ausente'
-  );
-  assert.ok(
-    corpo.indexOf('PASSO 1.1: CARREGAMENTO DE SKILLS E MCPS') < corpo.indexOf('PASSO 2.1: CONTRATO DE EXECUÇÃO'),
-    'carregamento da secao 9 deveria preceder o contrato de execucao'
-  );
+  assert.ok(corpo.includes('PASSO 1.1: DECISÕES INCORPORADAS À TASK'));
+  assert.ok(corpo.includes('sem carregar skills externas, consultar MCPs'));
+  assert.ok(corpo.indexOf('PASSO 1.1: DECISÕES') < corpo.indexOf('PASSO 2.1: CONTRATO DE EXECUÇÃO'));
   // (5) Evidencias obrigatorias antes da conclusao, com atualizacao pontual
   assert.ok(corpo.includes('Evidencia de Skills e MCPs'), 'evidencia de skills e MCPs ausente');
   assert.ok(corpo.includes('Evidencia de Contexto de Execucao'), 'evidencia de contexto de execucao ausente');
@@ -752,11 +746,18 @@ const TASK_1_CONFORME = montarTaskConforme(
   'Implementar endpoint de recibos',
   ['- [ ] (CT-001) POST /api/v1/recibos - Seção 4.1 do techspec.md - origem: PROPOSTO'],
   [
+    'Resolução externa: COMPLETA',
     '- **context7**',
     '    - *Tipo:* MCP',
     '    - *Origem:* GLOBAL',
     '    - *Motivo:* Passo 2 valida o schema do CT-001',
-    '    - *Passos de Aplicação:* Passo 2'
+    '    - *Passos de Aplicação:* Passo 2',
+    '    - *Pergunta:* Qual resposta para recibo inválido?',
+    '    - *Versão:* API v1',
+    '    - *Decisão:* Rejeitar valor negativo antes de gravar.',
+    '    - *Contrato:* POST /api/v1/recibos com valor negativo retorna 400.',
+    '    - *Instrução:* Validar valor antes de chamar o repositório.',
+    '    - *Verificação:* npm test deve confirmar HTTP 400 e zero gravações.'
   ]
 );
 
@@ -768,6 +769,7 @@ const TASK_2_CONFORME = montarTaskConforme(
     '- [ ] (ENV-001) RECIBO_API_KEY - obrigatória: sim'
   ],
   [
+    'Resolução externa: COMPLETA',
     'Nenhuma skill ou MCP aplicavel a esta task.',
     'Justificativa: task de migration sem itens pertinentes no inventario.'
   ]
@@ -1251,6 +1253,12 @@ test('validador do gerar-tasks aprova conjunto de tasks conforme', () => {
 
     assert.equal(resultado.codigo, 0, `saida: ${resultado.saida}`);
     assert.ok(resultado.saida.includes('OK'), 'resumo de sucesso deveria conter OK');
+    for (const alteracao of ['PENDENTE', '', 'https://exemplo.com']) {
+      writeFileSync(task1, TASK_1_CONFORME.replace('Rejeitar valor negativo antes de gravar.', alteracao));
+      const rejeitado = executarValidador(script, techspec, tasksMd, task1, task2);
+      assert.equal(rejeitado.codigo, 1);
+      assert.match(rejeitado.saida, /context7: informação pendente em Decisão .*Qual resposta/);
+    }
   } finally {
     rmSync(diretorio, { recursive: true, force: true });
   }
@@ -1276,7 +1284,7 @@ test('validador do gerar-tasks rejeita conjunto com violacoes conhecidas', () =>
       'CT-003',
       'task-3.md',
       'mistura camadas',
-      'cinco campos',
+      'Resolução externa: COMPLETA',
       '{{',
       'comentário de autoria'
     ];
@@ -1529,8 +1537,8 @@ test('amostra SDD conserva requisitos, decisoes, tasks e verificacoes nos tres v
       'prd.md': PRD_CONFORME,
       'techspec.md': TECHSPEC_CONFORME + matriz,
       'tasks.md': TASKS_MD_CONFORME,
-      'task-1.md': TASK_1_CONFORME + '\n' + vinculos.filter(v => v[2] === 'task-1.md').map(v => `| ${v.join(' | ')} |`).join('\n'),
-      'task-2.md': TASK_2_CONFORME + '\n' + vinculos.filter(v => v[2] === 'task-2.md').map(v => `| ${v.join(' | ')} |`).join('\n'),
+      'task-1.md': TASK_1_CONFORME + '\n\n---\n' + vinculos.filter(v => v[2] === 'task-1.md').map(v => `| ${v.join(' | ')} |`).join('\n'),
+      'task-2.md': TASK_2_CONFORME + '\n\n---\n' + vinculos.filter(v => v[2] === 'task-2.md').map(v => `| ${v.join(' | ')} |`).join('\n'),
     };
     for (const [nome, texto] of Object.entries(artefatos)) {
       writeFileSync(path.join(diretorio, nome), texto);

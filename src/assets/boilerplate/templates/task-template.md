@@ -99,7 +99,7 @@
 ---
 
 ## 5. Contexto de Arquivos (File Context)
-<!-- Fonte AUTORITATIVA de escopo de arquivos. Leitura permitida SOMENTE aos arquivos de 5.1; escrita SOMENTE aos de 5.2. Exceção: arquivos das skills declaradas na §9 são autorizados para leitura. -->
+<!-- Fonte AUTORITATIVA de escopo de arquivos. Leitura permitida SOMENTE aos arquivos de 5.1; escrita SOMENTE aos de 5.2. -->
 ### 5.1 Arquivos de Leitura (Referência/Exemplos)
 - `./specs/features/[nome-da-funcionalidade]/prd.md`
 - `./specs/features/[nome-da-funcionalidade]/techspec.md`
@@ -123,7 +123,7 @@
 - [ ] Não há código comentado ou "TODOs" residuais.
 - [ ] A implementação respeita a arquitetura da `./specs/features/[nome-da-funcionalidade]/techspec.md`.
 - [ ] Todos os passos da §3 estão concluídos.
-- [ ] Evidência de Skills e MCPs registrada na §8 para todos os itens da §9.
+- [ ] Resultados locais das decisões da §9 registrados na §8.
 - [ ] Evidência de Contexto de Execução registrada na §8.
 - [ ] Esta task foi marcada como DONE em `./specs/features/[nome-da-funcionalidade]/tasks.md`.
 
@@ -141,10 +141,8 @@ Outros arquivos de referência (docs, ADRs) úteis à task que NÃO liberam escr
 [Decisões técnicas relevantes. Não repetir o já documentado.]
 
 ### Evidencia de Skills e MCPs
-<!-- Ao final da execução, uma linha por item da §9. `Situacao`: CARREGADO E UTILIZADO | CARREGADO E NAO UTILIZADO (exige Justificativa) | INDISPONIVEL. `Passos`: passos da §3 onde aplicado, ou N/A. Registro completo é critério de aceite bloqueante (sem ele não há DONE). Sem §9, registre a ausência aqui. Nunca registrar credenciais/tokens/chaves. -->
-
-| Item | Tipo | Origem | Situacao | Passos | Justificativa |
-|:---|:---|:---|:---|:---|:---|
+| Fonte | Passo | Verificação local | Resultado |
+|:---|:---|:---|:---|
 
 ### Evidencia de Contexto de Execucao
 <!-- Ao final: se contexto-execucao.md foi usado (SIM ou AUSENTE), fontes abertas mesmo assim e por que, e divergencias entre contexto e fonte. Registro obrigatorio antes de DONE. -->
@@ -154,23 +152,28 @@ Outros arquivos de referência (docs, ADRs) úteis à task que NÃO liberam escr
 ---
 
 ## 9. Skills e MCPs
-<!-- Declare nominalmente só as skills/MCPs pertinentes a ESTA task. Seção OBRIGATÓRIA: nunca omitir, deixar em branco ou com placeholder. Cinco campos por item: nome, Tipo (SKILL|MCP), Origem (PROJETO|GLOBAL), Motivo (cita passo/CT-XXX/RF-XXX desta task), Passos de Aplicação (passos da §3). Sem item pertinente -> use a variante de ausência. Nunca replicar o inventário integral nem registrar credenciais. -->
-<!-- MODELO (com itens):
-- [ ] **techspec-generator**
-    - *Tipo:* SKILL
-    - *Origem:* PROJETO
-    - *Motivo:* Passo 2 exige modelagem conforme CT-003 para evitar enums inválidos, verificada pelo teste de rejeição
-    - *Passos de Aplicacao:* Passo 2, Passo 3
-MODELO (ausência):
-Nenhuma skill ou MCP aplicavel a esta task.
+Resolução externa: PENDENTE
+
+- **[fonte]**
+    - *Tipo:* [SKILL ou MCP]
+    - *Origem:* [PROJETO ou GLOBAL]
+    - *Motivo:* [contrato e erro prevenido]
+    - *Passos de Aplicação:* Passo 2, Passo 3
+    - *Pergunta:* [informação necessária]
+    - *Versão:* [versão da API ou revisão da regra]
+    - *Decisão:* [resposta aplicada e motivo]
+    - *Contrato:* [assinatura, entrada, saída e erros]
+    - *Instrução:* [como implementar localmente]
+    - *Verificação:* [comando local e resultado esperado]
+
+<!-- Sem fontes, substitua a lista por estas duas linhas:
+Nenhuma skill ou MCP aplicável a esta task.
 Justificativa: [motivo]
 -->
 
-{{SKILLS_MCPS_CONTENT}}
-
 ---
 
-**Template Version:** 0.3.0
+**Template Version:** 0.4.0
 
 ## Rastreabilidade
 

@@ -1,3 +1,4 @@
+import { validarResolucao } from '../boilerplate/skills/gerar-tasks/scripts/resolucao-externa.mjs';
 import { prepararContexto } from './contexto-task.js';
 import { randomUUID } from 'node:crypto';
 import { dadosDaTentativa } from './attempt-accounting.js';
@@ -805,12 +806,18 @@ export class TaskRunner {
       );
       resultado = resultadoDryRun();
     } else {
-      resultado = await adapter.runTask(
-        entrada,
-        this.deps.cwd,
-        (chunk) => this.deps.logger.appendStderr(chunk),
-        this.cancelamento.signal
+      const lacunas = await fs.readFile(task.caminho, 'utf8').then(
+        texto => validarResolucao(texto),
+        () => [`Não foi possível ler ${task.arquivo} antes da execução.`]
       );
+      resultado = lacunas.length > 0
+        ? resultadoPreparacaoFalhada(lacunas.join(' | '))
+        : await adapter.runTask(
+            entrada,
+            this.deps.cwd,
+            (chunk) => this.deps.logger.appendStderr(chunk),
+            this.cancelamento.signal
+          );
     }
 
     if (resultado.numTurns > 0 && ferramenta !== 'codex' && (contexto?.instrucao || this.packConteudo)) {

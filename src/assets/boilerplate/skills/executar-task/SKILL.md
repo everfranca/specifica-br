@@ -68,7 +68,7 @@ do tamanho, e registre o motivo na seção 8 antes de implementar. Nunca omita
 requisitos ou validações por limite de leitura.
 
 5. PROJECT_RULES (AGENTS.md): {{content_of_agents_md}}
-6. SKILLS_E_MCPS: §9 do TASK_FILE, única fonte para esta execução.
+6. SKILLS_E_MCPS: §9 do TASK_FILE, decisões incorporadas durante a criação.
 7. TASKS_FILE: tasks.md na pasta do TASK_FILE.
 
 </input_files>
@@ -99,31 +99,10 @@ Utilize raciocínio interno para planejar, mas NÃO exponha o raciocínio detalh
   no disco antes de repetir ações. Preserve [x], refaça as validações e registre divergências.
 - Se o CONTEXTO DO USUÁRIO solicitar correção, trate antes de qualquer implementação.
 
-## PASSO 1.1: CARREGAMENTO DE SKILLS E MCPS (OBRIGATORIO E BLOQUEANTE)
-- Antes do contrato, da implementação e de qualquer edição, leia a §9 e carregue
-  TODOS os itens disponíveis. Iniciar sem isso invalida a execução.
-
-- Se a seção NÃO existir (template anterior): informe "Esta task não declara Skills e
-  MCPs (formato anterior). A execução prosseguirá sem declaração.", registre para a
-  seção 8 e siga para o PASSO 2.
-- Se a seção declarar ausência de itens, siga para o PASSO 2 sem carregamento.
-- Para cada item declarado: `Tipo` SKILL - carregue-a INTEGRALMENTE pela
-  ferramenta de skills da sessão (quando existir) e incorpore ao contexto
-  (AUTORIZADO mesmo fora da seção 5); `Tipo` MCP - verifique a disponibilidade
-  do servidor e de suas ferramentas.
-- Sem ferramenta de skills na sessão, leia o SKILL.md de cada skill no
-  primeiro destes caminhos que existir, nesta ordem:
-  `.agents/skills/[nome]/SKILL.md`, `.claude/skills/[nome]/SKILL.md`,
-  `.cursor/skills/[nome]/SKILL.md`, `.kiro/skills/[nome]/SKILL.md` (projeto) e
-  `~/.agents/skills/[nome]/SKILL.md`, `~/.claude/skills/[nome]/SKILL.md`,
-  `~/.cursor/skills/[nome]/SKILL.md`, `~/.kiro/skills/[nome]/SKILL.md`
-  (usuário).
-- PROIBIDO procurar skill com busca ou glob pelo sistema de arquivos: use a
-  ferramenta de skills da sessão ou apenas os caminhos listados acima.
-- Cada item declarado na §9 é obrigatório. Se indisponível, registre INDISPONIVEL
-  e solicite intervenção antes de DONE. Comprove o passo influenciado, o erro prevenido
-  e a verificação esperada. Diferencie MCP disponível, chamada e resultado.
-  Preserve os requisitos de evidência do executor.
+## PASSO 1.1: DECISÕES INCORPORADAS À TASK
+- Aplique as decisões da §9 nos passos indicados. As fontes são históricas. Execute sem carregar skills externas, consultar MCPs ou abrir links da §9.
+- Em tasks anteriores, inclusive sem §9, prossiga com a task e o código local. Ignore exigências antigas de carregar recursos e provar chamadas. Registre lacunas concretas no passo afetado e mantenha os critérios locais de compilação, comportamento e testes.
+- No formato 0.4.0, interrompa antes de editar se a resolução estiver pendente ou incompleta. Informe a pergunta e o passo afetado para correção na criação.
 
 # PASSO 2: PLANO DE EXECUÇÃO
 - Após o PASSO 1.1, planeje os passos por critério de aceite.
@@ -135,17 +114,11 @@ Utilize raciocínio interno para planejar, mas NÃO exponha o raciocínio detalh
 # PASSO 3: IMPLEMENTAÇÃO (CODING)
 - Crie ou edite apenas os arquivos do contrato. Siga o PROJECT_RULES e não refatore
   fora do escopo. Código só descrito em texto, ou comentado, NÃO é implementação.
-- CONSULTA A MCP DE DOCUMENTACAO: quando um MCP de docs (ex.: `context7`) estiver
-  disponivel e declarado na secao 9, DEVE consulta-lo para validar
-  APIs/versoes/assinaturas ANTES de escrever o codigo que as usa; indisponivel,
-  declare a ausencia (PASSO 1.1) e prossiga com o melhor conhecimento. Item consultado
-  e candidato a Evidencia da secao 8 (CARREGADO E UTILIZADO). PROIBIDO registrar
-  credenciais, tokens ou chaves de servidores MCP.
 - LEITURA POR RECORTE: para ler qualquer arquivo de codigo, localize ANTES o simbolo
 por busca e leia apenas a janela de +/- 40 linhas do resultado. Ler arquivo de
 codigo inteiro, ou sem busca previa, e ANTI-PATTERN.
 - LEITURA INTEGRAL apenas de: TASK_FILE, CONTEXTO_DE_EXECUCAO, TASKS_FILE e arquivos
-com menos de 100 linhas, além das skills obrigatórias do PASSO 1.1, regras do
+com menos de 100 linhas, regras do
 projeto e documentos recuperados pelo fallback dos itens 3 e 4. Fora desses casos, exige justificativa registrada na
 secao 8 ANTES de prosseguir; justificar depois nao valida.
 - EDICAO PONTUAL: altere apenas as linhas que mudam - reescrever o arquivo inteiro
@@ -155,8 +128,7 @@ secao 8 ANTES de prosseguir; justificar depois nao valida.
 # PASSO 4: VALIDAÇÃO E TESTES
 - Valide cada critério com evidência concreta. PROIBIDO marcar critério sem evidência
   explícita ou sem atender a CERTIFICACAO.
-- Verifique se cada item disponível da seção 9 foi usado nos `Passos de Aplicacao`
-  indicados e registre a evidência de uso conforme PASSO 5.
+- Confira as verificações incorporadas na §9 e registre os resultados locais na §8.
 - Se a task NAO tem passo de testes, o PASSO 4 termina aqui.
 
 ## PASSO 4.1: EXECUCAO DOS TESTES
@@ -187,9 +159,7 @@ secao 8 ANTES de prosseguir; justificar depois nao valida.
   Use contagens desta tentativa para consultas adicionais às fontes, ampliações
   manuais e testes aprovados na suíte final. Use N/A para testes sem passo aplicável.
 - ANTES de DONE, preencha na seção 8 as DUAS evidências (sem elas não há DONE):
-  - `### Evidencia de Skills e MCPs`: uma linha por item da seção 9, em EXATAMENTE uma
-    situação — CARREGADO E UTILIZADO | CARREGADO E NAO UTILIZADO (exige Justificativa)
-    | INDISPONIVEL. Sem seção 9, registre a ausência aqui.
+  - `### Evidencia de Skills e MCPs`: registre passos, verificações locais e resultados das decisões incorporadas. Para declarações antigas, informe que as fontes são opcionais.
   - `### Evidencia de Contexto de Execucao`: se o `contexto-execucao.md` foi usado (SIM
     ou AUSENTE), que fontes precisaram ser abertas e por quê, e divergências entre
     contexto e fonte.
@@ -232,9 +202,8 @@ secao 8 ANTES de prosseguir; justificar depois nao valida.
    | SIM ou AUSENTE | arquivos e secoes, ou N/A | motivo, ou N/A | descricao, ou Nenhuma |
 
   ## Evidencia de Skills e MCPs
-   | Item | Tipo | Origem | Situacao | Passos | Justificativa |
-   |:---|:---|:---|:---|:---|:---|
-   | [nome] | SKILL ou MCP | PROJETO ou GLOBAL | uma das tres situacoes | passos ou N/A | obrigatoria quando NAO UTILIZADO |
+   | Fonte | Passo | Verificação local | Resultado |
+   |:---|:---|:---|:---|
 </output_format>
 
 <critical>

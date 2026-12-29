@@ -9,7 +9,7 @@ metadata:
 
 ## Seleção de especializações
 
-Atualize o catálogo antes do checkpoint. Reavalie cada especialização da TechSpec para os passos de cada task. No Motivo da §9, registre também o erro prevenido e a verificação esperada. Todo item declarado continua obrigatório. Para authored, redija uma subseção `### Contexto específico` na §1 com o texto pertinente e suas fontes. Para selected e hybrid, vincule a task aos critérios, contratos e dependências na tabela de rastreabilidade. Use títulos com ID nas definições normativas. Preserve o procedimento da etapa e todas as exigências explícitas. Diferencie descoberta, leitura integral da skill selecionada e consulta às referências aplicáveis ou exigidas. Reutilize a cópia atual na mesma sessão. Registre o passo influenciado, o erro prevenido e a verificação esperada. Evite escolhas por afinidade de nome.
+Atualize o catálogo antes do checkpoint. Reavalie cada especialização da TechSpec para os passos de cada task. No Motivo da §9, registre também o erro prevenido e a verificação esperada. Resolva cada item durante a criação. Para authored, redija uma subseção `### Contexto específico` na §1 com o texto pertinente e suas fontes. Para selected e hybrid, vincule a task aos critérios, contratos e dependências na tabela de rastreabilidade. Use títulos com ID nas definições normativas. Preserve o procedimento da etapa e todas as exigências explícitas. Diferencie descoberta, leitura integral da skill selecionada e consulta às referências aplicáveis ou exigidas. Reutilize a cópia atual na mesma sessão. Registre o passo influenciado, o erro prevenido e a verificação esperada. Evite escolhas por afinidade de nome.
 
 ## Telemetria local da etapa
 
@@ -88,20 +88,14 @@ Atualize o catálogo antes do checkpoint. Reavalie cada especialização da Tech
    - **Independência:** execute-a de forma INDEPENDENTE. É PROIBIDO substituí-la pelo inventário da seção 9 da Tech Spec ou condicioná-la à existência desse registro. Tech Spec de versão anterior sem seção 9 -> prossiga silenciosamente. Skills instaladas após a Tech Spec DEVEM ser capturadas aqui.
    - **Destino:** o inventário alimenta a regra 9 (seleção por task).
 
-9. **SELEÇÃO E DECLARAÇÃO DE SKILLS E MCPS POR TASK** (Obrigatório):
-   Cada task declara nominalmente APENAS os itens pertinentes a ela (por camada, contratos `CT-XXX` e ações das sub-tarefas). Replicar o inventário integral em toda task é PROIBIDO.
+9. **RESOLUÇÃO DE SKILLS E MCPS POR TASK** (Obrigatório):
+   Falhas de descoberta da regra 8 permitem continuar o levantamento. Um inventário vazio exige conferir se há perguntas essenciais abertas. Para cada passo da §3, formule as perguntas indispensáveis. Aplique as skills pertinentes, inclusive pré-requisitos e referências exigidas. Consulte os MCPs pertinentes durante a criação e confronte as respostas com as versões locais. Verifique assinaturas antes de escrever a §4 e o exemplo da §5.1. Diferencie inventário, tentativa e resposta efetiva.
 
-   **Cinco campos obrigatórios por item declarado:** 1) nome; 2) `Tipo` (SKILL|MCP); 3) `Origem` (PROJETO|GLOBAL); 4) `Motivo` — cita ao menos um passo, contrato (`CT-XXX`) ou requisito (`RF-XXX`) daquela task; 5) `Passos de Aplicação` — referencia passos existentes na seção 3 daquela task.
+   Incorpore nos passos e contratos a decisão, versão da biblioteca ou revisão da regra, assinaturas, entradas, saídas, erros, instruções e comandos locais com resultados esperados. Registre na §9 apenas as fontes usadas nesta task com todos os campos do modelo 0.4.0, um campo por linha. Copie a estrutura da §9 de `{{SKILL_DIR}}/assets/task-template.md` e inclua a revisão do modelo até quando houver template local. Use o formato novo mesmo ao adaptar um template local anterior. Links servem apenas para rastreabilidade. Omita segredos, tokens e caminhos pessoais.
 
-   **Declaração de ausência (obrigatória quando não há item pertinente, ou inventário vazio):** preencha a seção 9 com "Nenhuma skill ou MCP aplicável a esta task." + "Justificativa: [motivo]". É PROIBIDO omitir a seção, deixá-la em branco ou manter placeholders.
+   Se faltar uma resposta indispensável, escreva Resolução externa: PENDENTE na §9 do rascunho, identifique fonte, pergunta e passo afetado e comunique o impedimento. Mantenha a task fora do índice de prontas e interrompa a aprovação do conjunto até resolver a pergunta. Nunca invente uma resposta ou declare ausência para contornar a lacuna.
 
-   **Validação bloqueante antes de gravar cada task:** todo item selecionado tem os cinco campos. Faltando algum, emita "Item [nome] está incompleto: campos obrigatórios ausentes." e NÃO grave a task até completar.
-
-   **Auto-validação:** seção 9 existe; todo item tem cinco campos sem placeholders; o motivo cita passo/contrato/requisito DESTA task; os passos de aplicação existem na seção 3 DESTA task; nenhum item não pertinente foi declarado; tasks de camadas diferentes com seleção idêntica têm justificativas próprias.
-
-   **Consulta ativa durante o research (amarração com a regra 8):** os itens disponíveis são USADOS no research de cada task, quando pertinentes. Havendo MCP de documentação disponível (ex.: `context7`), consulte-o para validar APIs/versões/assinaturas ANTES de escrever os schemas da §4 e o exemplo canônico do §5.1; indisponível, declare a ausência e prossiga com o melhor conhecimento. Todo item efetivamente consultado no research é candidato natural à declaração na §9 daquela task e à Evidência na §8 ao fim da execução.
-
-   **PROIBIDO:** registrar credenciais, tokens ou chaves de API de servidores MCP. Declare apenas nome e finalidade.
+   Antes de preencher Resolução externa: COMPLETA, confira cada passo sem abrir fontes externas. Verifique se a decisão responde à pergunta e se o teste distingue o comportamento esperado do erro prevenido. Sem fonte pertinente, use a ausência justificada do modelo. Execute o validador e corrija todas as violações antes de anunciar prontidão.
 
 **Regras 10 e 11 (invioláveis):** o cruzamento com os documentos CORE (regra 10) e a geração da task de sincronização (regra 11) vivem integralmente em `{{SKILL_DIR}}/references/cruzamento-core.md` — incluindo os quatro alvos CORE, as categorias de extração, as divergências `DIV-XXX`, as mensagens MSG-001 a MSG-009 e o formato do Checkpoint combinado. Execute-as ANTES do Checkpoint, estritamente de leitura.
 
@@ -129,9 +123,11 @@ Se o recurso falhar, use primeiro o diretório anunciado pelo carregador, depois
 
 1. **Análise e Contexto:** leia PRD e Tech Spec por seções completas conforme a regra 2. Localize os IDs e cabeçalhos; reutilize trechos inalterados já disponíveis. Se o recorte não cobrir objetivo, restrições ou rastreabilidade, amplie até o documento completo.
 2. **Quebra de Tarefas:** identifique dependências, quebre em passos lógicos e sequenciais. Pergunte-se: "um executor realizaria a task só lendo este arquivo?" Se não, detalhe mais.
-3. **Research por task:** valide arquivos similares, imports, config e APIs com a regra 9. Reuse evidências inalteradas da sessão, sem substituir a descoberta independente. Registre caminhos reais (§5) e um exemplo canônico curto (§4). Vincule cada RF/RNF a decisão, task e verificação, inclusive sem contrato. Mantenha o schema completo na Tech Spec §4. Na task, preencha todos os campos obrigatórios com exemplos mínimos fiéis, sem duplicar o contrato em outras seções.
+3. **Descoberta de Skills e MCPs:** execute a regra 8 (BLOCO-DESC) nos escopos PROJETO e GLOBAL.
+4. **Pesquisa por task:** valide arquivos similares, imports, config e APIs com a regra 9. Reuse evidências inalteradas da sessão, sem substituir a descoberta independente. Registre caminhos reais (§5) e um exemplo canônico curto (§4). Vincule cada RF/RNF a decisão, task e verificação, inclusive sem contrato. Mantenha o schema completo na Tech Spec §4. Na task, preencha todos os campos obrigatórios com exemplos mínimos fiéis, sem duplicar o contrato em outras seções.
 
-4. **Descoberta de Skills e MCPs:** execute a regra 8 (BLOCO-DESC) nos escopos PROJETO e GLOBAL e aplique a regra 9 por task. Conclua o inventário e o vínculo por task antes do Passo 6.
+Conclua a resolução por task antes do Passo 6.
+
 5. **Cruzamento com os CORE:** execute a regra 10 e prepare a task de sincronização conforme a regra 11 (`{{SKILL_DIR}}/references/cruzamento-core.md`). Conclua o levantamento das divergências antes do Passo 6, em modo somente leitura.
 6. **Checkpoint:** aplique a auto-validação da regra 7. Apresente na mesma mensagem a lista de tasks e as divergências `DIV-XXX`, conforme a regra 11.1 em `{{SKILL_DIR}}/references/cruzamento-core.md`. Aguarde o `DE ACORDO` antes de gravar. Se o usuário pedir ajustes, revise e reapresente o plano.
 7. **Geração:** após o `DE ACORDO`, leia os dois templates efetivos conforme a Seção 2. Preencha e grave `tasks.md` e cada `task-N.md`. Remova os comentários de autoria `<!-- ... -->` e mantenha o de metadata de status. Execute a validação da Seção 5 antes de anunciar a conclusão.
@@ -154,7 +150,7 @@ Após gravar `tasks.md` e cada `task-N.md`, execute o validador da skill, sempre
 node {{SKILL_DIR}}/scripts/validar-tasks.mjs specs/features/[nome-da-funcionalidade]/techspec.md specs/features/[nome-da-funcionalidade]/tasks.md specs/features/[nome-da-funcionalidade]/task-1.md [task-2.md ...]
 ```
 
-O validador confere deterministicamente, no plano materializado: todo `CT/ENV/SEC-XXX` da techspec mapeado em ao menos uma task, nenhuma task órfã (arquivo sem linha no índice ou linha sem arquivo), uma camada tecnológica por task (via interseção das camadas possíveis dos contratos declarados), seção 9 de cada task com os cinco campos ou variante de ausência e zero caminhos pessoais absolutos nos artefatos.
+O validador confere deterministicamente, no plano materializado: todo `CT/ENV/SEC-XXX` da techspec mapeado em ao menos uma task, nenhuma task órfã (arquivo sem linha no índice ou linha sem arquivo), uma camada tecnológica por task (via interseção das camadas possíveis dos contratos declarados), resolução externa completa na seção 9 ou ausência justificada e zero caminhos pessoais absolutos nos artefatos.
 
 - **Exit 0** (OK): artefatos conformes; a geração está concluída.
 - **Exit 1**: corrija CADA violação listada (com número de linha) e reexecute o validador. Repita o loop validar -> corrigir -> revalidar até obter exit 0. Somente então considere a execução concluída.

@@ -1430,6 +1430,28 @@ function resultadoOpenCode(over: Partial<TaskResult> = {}): TaskResult {
   });
 }
 
+for (const ferramenta of ['claudecode', 'opencode'] as const) {
+  test(`${ferramenta} aceita task antiga e impede pergunta pendente mesmo sem preflight`, async () => {
+    const tasks = await criarTasks([{ numero: 1, done: false }, { numero: 2, done: false }]);
+    await fs.appendFile(tasks[0].caminho, '\n## 9. Skills e MCPs\n- [ ] **docs**\n    - *Tipo:* MCP\n');
+    await fs.appendFile(tasks[1].caminho, '\n## 9. Skills e MCPs\nResolução externa: PENDENTE\n- **docs**\n    - *Pergunta:* Qual assinatura?\n');
+    const adapter = fakeAdapter({
+      async runTask(entrada) {
+        assert.equal((entrada as EntradaDeTask).taskPath, tasks[0].caminho);
+        return resultado();
+      },
+    });
+    const { runner, logger } = montar({
+      adapter, ferramenta,
+      opcoes: opcoes(ferramenta === 'opencode' ? OPCOES_OPENCODE : {}),
+    });
+    await runner.run(tasks);
+    assert.equal(adapter.chamadas.runTask, 1);
+    assert.deepEqual(eventos(logger, 'end').map(e => e.task), ['task-1.md', 'task-2.md']);
+    assert.equal(eventos(logger, 'end')[1].is_error, true);
+  });
+}
+
 test('execucao com OpenCode nao deixa a palavra da outra ferramenta na saida nem no registro', async () => {
   const acumulado: string[] = [];
 

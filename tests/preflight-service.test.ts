@@ -213,6 +213,17 @@ test('caminho feliz: todos os grupos OK, sem ERRO', async () => {
   assert.ok(resultado.itens.some((i) => i.grupo === 'F' && i.severidade === 'OK'));
 });
 
+test('preflight dispensa sondagem das fontes incorporadas e identifica resolução pendente', async () => {
+  await cenarioFeliz();
+  const adapter = fakeAdapter();
+  const arquivo = path.join(featureDir, 'task-1.md');
+  const conteudo = TASK_SECAO_9('Resolução externa: COMPLETA\n- [ ] **context7**\n    - *Tipo:* MCP');
+  await fs.writeFile(arquivo, conteudo);
+  const resultado = await servico(fakeRunner({ claude: '/c' }), adapter, fakeFileService()).run(contexto());
+  assert.equal(adapter.mcpChamadas, 0);
+  assert.ok(resultado.itens.some(i => i.severidade === 'ERRO' && i.mensagem.includes('context7: informação pendente')));
+});
+
 test('Grupo E extrai nome e tipo da secao 9 no formato de CT-014', async () => {
   await cenarioFeliz();
   const runner = fakeRunner({ claude: '/usr/bin/claude' });

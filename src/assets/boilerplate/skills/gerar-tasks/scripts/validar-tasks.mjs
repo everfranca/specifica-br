@@ -1,3 +1,4 @@
+import { validarResolucao } from './resolucao-externa.mjs';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
@@ -144,71 +145,6 @@ const camadasPorFronteira = fronteira => {
 
 const idsEncontrados = new Set(extrairIds(conteudoTasks));
 
-const validarSecaoNove = (nomeArquivo, linhas) => {
-  const indice = linhas.findIndex(linha => linha.trim().startsWith('## 9.'));
-  if (indice === -1) {
-    violacoes.push(`${nomeArquivo}: seção 9 (Skills e MCPs) ausente`);
-    return;
-  }
-  const fim = linhas.findIndex((linha, pos) => pos > indice && /^##\s/.test(linha));
-  const corpo = linhas.slice(indice + 1, fim === -1 ? linhas.length : fim);
-  const textoCorpo = corpo.join('\n').trim();
-  if (textoCorpo.length === 0) {
-    violacoes.push(`${nomeArquivo}: seção 9 vazia (declare itens com cinco campos ou a variante de ausência)`);
-    return;
-  }
-  if (/nenhuma skill ou mcp/i.test(textoCorpo)) {
-    if (!/justificativa/i.test(textoCorpo)) {
-      violacoes.push(`${nomeArquivo}: variante de ausência na seção 9 sem "Justificativa: [motivo]"`);
-    }
-    return;
-  }
-  let itemAtual = null;
-  let camposDoItem = null;
-  const finalizarItem = () => {
-    if (itemAtual === null) {
-      return;
-    }
-    for (const campo of camposDoItem) {
-      if (!campo) {
-        violacoes.push(`${nomeArquivo}: item "${itemAtual}" da seção 9 sem os cinco campos obrigatórios (nome, Tipo, Origem, Motivo, Passos de Aplicação)`);
-        return;
-      }
-    }
-  };
-  for (const linha of corpo) {
-    if (!/^\s*-/.test(linha)) {
-      continue;
-    }
-    const conteudo = linha.replace(/^\s*-\s*(?:\[[ xX]\]\s*)?/, '').replace(/\*{1,2}/g, '').trim();
-    if (conteudo.length > 0 && !conteudo.includes(':')) {
-      finalizarItem();
-      itemAtual = conteudo;
-      camposDoItem = [false, false, false, false];
-      continue;
-    }
-    if (itemAtual !== null) {
-      const nomeCampo = conteudo.split(':')[0].trim().toLowerCase();
-      if (nomeCampo === 'tipo') {
-        camposDoItem[0] = true;
-      }
-      if (nomeCampo === 'origem') {
-        camposDoItem[1] = true;
-      }
-      if (nomeCampo === 'motivo') {
-        camposDoItem[2] = true;
-      }
-      if (nomeCampo.startsWith('passos')) {
-        camposDoItem[3] = true;
-      }
-    }
-  }
-  finalizarItem();
-  if (!corpo.some(linha => /\btipo\s*:/i.test(linha)) && !corpo.some(linha => /passos?\s*:/i.test(linha))) {
-    violacoes.push(`${nomeArquivo}: seção 9 sem itens reconhecíveis (cinco campos por item) e sem variante de ausência`);
-  }
-};
-
 for (const caminhoTask of arquivosTasks) {
   const nomeArquivo = basename(caminhoTask);
   const conteudoTask = lerArquivo(caminhoTask);
@@ -243,7 +179,9 @@ for (const caminhoTask of arquivosTasks) {
     }
   }
 
-  validarSecaoNove(nomeArquivo, linhasTask);
+  for (const erro of validarResolucao(conteudoTask, true)) {
+    violacoes.push(`${nomeArquivo}: ${erro}`);
+  }
 
   let camadasAtuais = null;
   for (const id of extrairIds(conteudoTask)) {
@@ -274,7 +212,7 @@ for (const idTechspec of idsTechspec) {
 }
 
 if (violacoes.length === 0) {
-  console.log('OK: tasks válidas. Cobertura completa de CT/ENV/SEC-XXX, nenhuma task órfã, isolamento de camada preservado, seções 1 a 9 presentes, seção 9 de cada task com cinco campos ou ausência justificada e zero caminhos pessoais.');
+  console.log('OK: tasks válidas. Cobertura completa de CT/ENV/SEC-XXX, nenhuma task órfã, isolamento de camada preservado, seções 1 a 9 presentes, seção 9 de cada task com resolução completa ou ausência justificada e zero caminhos pessoais.');
   process.exit(0);
 }
 

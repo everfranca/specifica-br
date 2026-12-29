@@ -1,3 +1,4 @@
+import { formatoAtual, validarResolucao } from '../boilerplate/skills/gerar-tasks/scripts/resolucao-externa.mjs';
 import path from 'node:path';
 import process from 'node:process';
 import fs from 'fs-extra';
@@ -430,6 +431,10 @@ export class PreflightService {
         this.add('D', `task:${arquivo}`, 'ERRO', `arquivo de task selecionada nao e legivel: ${arquivo}`);
         continue;
       }
+      const conteudo = await fs.readFile(caminho, 'utf8');
+      for (const erro of validarResolucao(conteudo)) {
+        this.add('D', arquivo, 'ERRO', erro);
+      }
       if (!(await this.acessivel(caminho, fs.constants.W_OK))) {
         this.add(
           'D',
@@ -604,6 +609,9 @@ export class PreflightService {
       try {
         conteudo = await fs.readFile(caminho, 'utf-8');
       } catch {
+        continue;
+      }
+      if (formatoAtual(conteudo)) {
         continue;
       }
       capacidades.push(...this.parseSecao9(conteudo, path.basename(caminho)));

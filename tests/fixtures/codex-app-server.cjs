@@ -52,38 +52,6 @@ linha.on('line', (conteudo) => {
       });
       break;
     }
-    case 'skills/list': {
-      assert.deepEqual(params.cwds, [process.cwd()]);
-      const skills = cenario === 'skill-ausente' ? [] : [
-        { name: 'guia', path: path.join(process.cwd(), '.agents/skills/guia/SKILL.md'), scope: 'repo', enabled: true },
-      ];
-      if (cenario.startsWith('dependencia-')) {
-        const global = path.join(process.env.HOME, '.agents/skills');
-        skills.splice(0, skills.length, {
-          name: 'typescript-best-practices', path: path.join(global, 'typescript-best-practices/SKILL.md'),
-          scope: 'user', enabled: true,
-        });
-        if (['dependencia-presente', 'dependencia-nome-oficial'].includes(cenario)) {
-          const name = cenario === 'dependencia-nome-oficial' ? 'principle-type-system-discipline' : 'type-system-discipline';
-          skills.push({ name, path: path.join(global, name, 'SKILL.md'),
-            scope: 'user', enabled: true });
-        }
-      }
-      responder({ data: [{ cwd: process.cwd(), skills }] });
-      break;
-    }
-    case 'mcpServerStatus/list': {
-      const context7 = cenario.startsWith('dependencia-');
-      const servidor = context7 ? 'context7' : 'docs';
-      assert.equal(params.threadId, threadId);
-      assert.equal(params.serverName, servidor);
-      const tools = context7 ? { 'query-docs': {}, 'resolve-library-id': {} } : { consultar: {}, listar: {} };
-      responder({ data: [{
-        name: servidor, authStatus: 'unsupported', runtimeStatus: 'connected',
-        tools: ['mcp-ausente', 'dependencia-sem-mcp'].includes(cenario) ? {} : tools,
-      }] });
-      break;
-    }
     case 'turn/start': {
       assert.equal(params.threadId, threadId);
       if (cenario === 'contexto') {
@@ -128,39 +96,27 @@ linha.on('line', (conteudo) => {
       const inicial = { ...total, outputTokens: 20, totalTokens: 120 };
       evento('thread/tokenUsage/updated', { tokenUsage: { total: inicial, last: inicial } });
       evento('thread/tokenUsage/updated', { tokenUsage: { total, last: inicial } });
-      if (['requisitos', 'mcp-sem-uso', 'skill-sem-evidencia', 'mcp-so-sondagem', 'mcp-falhou', 'mcp-erro-no-resultado'].includes(cenario)) {
+      if (cenario === 'local') {
         const arquivo = path.join(process.env.SPECIFICA_CODEX_FEATURE, 'task-1.md');
-        const task = fs.readFileSync(arquivo, 'utf8').replace('| TODO |', '| DONE |');
-        const evidencia = [
-          ...(cenario === 'skill-sem-evidencia' ? [] : ['| guia | SKILL | PROJETO | CARREGADO E UTILIZADO | Passo 1 | |']),
-          '| docs | MCP | GLOBAL | CARREGADO E UTILIZADO | Passo 1 | |',
-        ].join('\n');
-        if (!task.includes('## 8.')) {
-          fs.writeFileSync(arquivo, task.replace('## 9.', '## 8. Evidências\n### Evidência de Skills e MCPs\n'+ evidencia +'\n\n## 9.'));
+        const task = fs.readFileSync(arquivo, 'utf8');
+        assert.match(params.input[0].text, /sem carregar skills externas/);
+        if (task.includes('Resolução externa:')) {
+          assert.match(task, /validar\(0\) retorna falso/);
+          assert.match(task, /node --test deve rejeitar zero/);
+          const diretorio = path.dirname(arquivo);
+          fs.writeFileSync(path.join(diretorio, 'validar.cjs'), 'module.exports = valor => valor >= 1;');
+          fs.writeFileSync(path.join(diretorio, 'validar.test.cjs'), [
+            "const validar = require('./validar.cjs');",
+            "const assert = require('node:assert/strict');",
+            "assert.equal(validar(0), false);",
+            "assert.equal(validar(1), true);",
+          ].join('\n'));
+          const teste = require('node:child_process').spawnSync(process.execPath, ['--test', 'validar.test.cjs'], {
+            cwd: diretorio, env: { ...process.env, NODE_TEST_CONTEXT: undefined }, encoding: 'utf8',
+          });
+          assert.equal(teste.status, 0, teste.stdout + teste.stderr);
         }
-        if (cenario !== 'mcp-so-sondagem') {
-          evento('item/completed', { item: {
-            type: 'mcpToolCall', server: 'docs', tool: cenario === 'mcp-sem-uso' ? 'listar' : 'consultar',
-            status: cenario === 'mcp-falhou' ? 'failed' : 'completed',
-            error: cenario === 'mcp-falhou' ? { message: 'Falha da fixture' } : null,
-            result: cenario === 'mcp-erro-no-resultado' ? { isError: true } : null,
-          } });
-        }
-      }
-      if (cenario.startsWith('dependencia-')) {
-        const arquivo = path.join(process.env.SPECIFICA_CODEX_FEATURE, 'task-1.md');
-        const concluida = ['dependencia-presente', 'dependencia-nome-oficial'].includes(cenario);
-        const task = fs.readFileSync(arquivo, 'utf8').replace('| TODO |', concluida ? '| DONE |' : '| TODO |');
-        const situacao = cenario === 'dependencia-bloqueada' ? 'INDISPONIVEL' : 'CARREGADO E NAO UTILIZADO';
-        const evidencia = concluida ? 'CARREGADO E UTILIZADO | Passo 1 | Disciplina de tipos aplicada'
-          : situacao + ' | Passo 1 pendente | A aplicação depende de `type-system-discipline`, ausente nos caminhos autorizados.';
-        const secao = task.includes('## 8.') ? '' : '## 8. Evidências\n';
-        fs.writeFileSync(arquivo, task.replace('## 9.', secao + '### Evidência de Skills e MCPs\n' +
-          '| typescript-best-practices | SKILL | GLOBAL | ' + evidencia + ' |\n' +
-          '| context7 | MCP | GLOBAL | CARREGADO E UTILIZADO | Passo 1 | Consulta concluída |\n\n## 9.'));
-        for (const tool of ['resolve-library-id', 'query-docs']) {
-          evento('item/completed', { item: { type: 'mcpToolCall', status: 'completed', server: 'context7', tool } });
-        }
+        fs.writeFileSync(arquivo, task.replace('| TODO |', '| DONE |'));
       }
       evento('turn/completed', { turn: { id: turnId, status: 'completed' } });
       if (cenario === 'timeout') {
