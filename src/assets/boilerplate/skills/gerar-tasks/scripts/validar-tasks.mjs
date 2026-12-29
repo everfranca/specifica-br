@@ -1,3 +1,4 @@
+import { validarExecucao } from './execucao-sem-interacao.mjs';
 import { validarResolucao } from './resolucao-externa.mjs';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -144,10 +145,12 @@ const camadasPorFronteira = fronteira => {
 };
 
 const idsEncontrados = new Set(extrairIds(conteudoTasks));
+const documentos = new Map();
 
 for (const caminhoTask of arquivosTasks) {
   const nomeArquivo = basename(caminhoTask);
   const conteudoTask = lerArquivo(caminhoTask);
+  documentos.set(nomeArquivo, conteudoTask);
   const linhasTask = conteudoTask.split(/\r?\n/);
 
   for (const id of extrairIds(conteudoTask)) {
@@ -204,6 +207,8 @@ for (const caminhoTask of arquivosTasks) {
     camadasAtuais = new Set(comum);
   }
 }
+
+violacoes.push(...validarExecucao(techspec, [...tasksListadas], documentos));
 
 for (const idTechspec of idsTechspec) {
   if (!idsEncontrados.has(idTechspec)) {

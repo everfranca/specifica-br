@@ -96,6 +96,12 @@
     - `{{ENV_VAR_B}}` - {{descricao}}
 * **Restricoes:** não alterar assinaturas públicas; não introduzir parâmetros opcionais não documentados; schemas DEVEM conferir com a techspec.md §4.
 
+### Execução sem interação
+
+- Regra local: `{{RULE_FILE}}` {{RULE_ID_AND_OBLIGATION}} -> `{{REQUIRED_TARGET}}`
+- Entrega para task-{{CONSUMER_ID}}.md: `{{INTERFACE_FILE}}` `{{SIGNATURE_AND_GUARANTEE}}`
+- Consome de task-{{PRODUCER_ID}}.md: `{{INTERFACE_FILE}}` `{{SIGNATURE_AND_GUARANTEE}}`
+
 ---
 
 ## 5. Contexto de Arquivos (File Context)

@@ -675,7 +675,7 @@ Antes da entrevista técnica, a skill levanta o inventário de skills e MCPs dis
 skill gerar-tasks [caminho do prd] [caminho do tech spec]
 ```
 
-Decompõe o plano técnico em tarefas executáveis.
+Decompõe o plano técnico em tarefas executáveis. Antes da publicação, a skill verifica as regras locais aplicáveis e simula a execução na ordem do índice. A seção 4 registra os arquivos exigidos pelas regras e as interfaces compartilhadas entre tasks. O validador compara essas declarações com os passos, as permissões e as entregas das outras tasks. Também verifica as seções citadas da Tech Spec. A revisão independente procura omissões e confirma se as interfaces permitem cumprir as garantias exigidas. Decisões pendentes ficam no rascunho até serem resolvidas durante o planejamento.
 
 A skill executa sua própria varredura de skills e MCPs, independente da Tech Spec, e seleciona por relevância os itens pertinentes a cada task. Cada arquivo de task gerado contém a seção `9. Skills e MCPs`, com os itens rastreáveis por checkbox e cinco campos obrigatórios por item: nome, tipo (SKILL ou MCP), origem (PROJETO ou GLOBAL), motivo da seleção e passos do plano de execução em que o item deve ser aplicado. Quando nenhum item é aplicável à task, a seção registra a ausência com justificativa.
 

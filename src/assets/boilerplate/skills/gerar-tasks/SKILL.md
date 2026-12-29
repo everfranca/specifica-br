@@ -2,7 +2,7 @@
 name: gerar-tasks
 description: Gera a lista de tasks de implementação a partir do PRD e da Tech Spec, com atomicidade (uma camada tecnológica por task), rastreabilidade total de contratos CT/ENV/SEC-XXX, cruzamento com documentos CORE, task de sincronização de divergências DIV-XXX e checkpoint com DE ACORDO. Use esta skill SEMPRE que o usuário pedir "/gerar-tasks", "gerar tasks", "quebrar em tarefas", "lista de tarefas de implementação", "task breakdown" ou for transformar um PRD e uma Tech Spec aprovados em arquivos task-N.md executáveis, mesmo sem mencionar a palavra task.
 metadata:
-  version: 0.11.1
+  version: 0.12.0
 ---
 
 # Skill: gerar-tasks
@@ -126,7 +126,20 @@ Se o recurso falhar, use primeiro o diretório anunciado pelo carregador, depois
 3. **Descoberta de Skills e MCPs:** execute a regra 8 (BLOCO-DESC) nos escopos PROJETO e GLOBAL.
 4. **Pesquisa por task:** valide arquivos similares, imports, config e APIs com a regra 9. Reuse evidências inalteradas da sessão, sem substituir a descoberta independente. Registre caminhos reais (§5) e um exemplo canônico curto (§4). Vincule cada RF/RNF a decisão, task e verificação, inclusive sem contrato. Mantenha o schema completo na Tech Spec §4. Na task, preencha todos os campos obrigatórios com exemplos mínimos fiéis, sem duplicar o contrato em outras seções.
 
+### Verificação de execução sem interação (obrigatória no passo 4)
+
+Simule o lote na ordem do índice antes de fechar os alvos. O executor não terá interlocutor. Resolva o que as fontes determinam durante a geração. Qualquer escolha ainda aberta bloqueia a publicação pelo passo 6.
+
+1. Leia os guias de agentes da raiz e dos diretórios afetados, inclusive índices de regras sob demanda e arquivos referenciados em `.regras/`. Selecione por caminho, tecnologia, símbolo e papel da operação, inclusive para arquivos ainda inexistentes. Confira escopo, exclusões e exceções na fonte. Repita a descoberta quando surgirem novos alvos. Registre no relatório fontes, gatilhos, regras aplicáveis e motivos de exclusão. Fonte obrigatória inacessível bloqueia a revisão.
+2. Para cada regra derive os arquivos necessários, inclusive recursos, configuração de distribuição e testes. Inclua cada escrita no passo da §3 e na §5.2, e as fontes e interfaces de leitura na §5.1. Use caminhos relativos à raiz do projeto nessas listas, um caminho por par de crases, separados por vírgula nos passos. Confira também as referências numéricas contra títulos reais da Tech Spec, inclusive listas. Cite como `Tech Spec §4.2`. Não invente subseções para itens de uma lista.
+3. Parta dos invariantes de cada consumidor e retroceda até a task que define a interface. Confira assinaturas, tipos, erros, atomicidade, ciclo de vida e cancelamento contra a Tech Spec e o código real. Fixe a mesma operação e garantia nos dois lados e teste a garantia na §6. Corrija primeiro a produtora e seus consumidores. Para entrega já concluída incompatível, planeje correção explícita anterior ao consumo, preservando o histórico. Nunca suponha permissão para alterar outra camada.
+4. Na §4 de toda task, inclusive CORE e template local antigo, inclua o bloco de execução do template da skill. Repita uma linha por regra e por artefato exigido, usando `sem escrita` sem crases para regra comportamental. Repita uma linha por entrega e consumo entre tasks, com arquivo e texto idêntico de assinatura e garantia. Use o nome do arquivo da outra task. Quando ausente, substitua as respectivas linhas por `- Regras locais ausentes: motivo concreto` ou `- Sem interfaces entre tasks: motivo concreto`. Interfaces preexistentes sem produtora no lote exigem leitura do código em §5.1 e evidência de compatibilidade no parecer.
+
+Exemplo de revisão bloqueante. Se R01 exige SQL operacional separado, enumere cada arquivo de Commands e Queries e a configuração do recurso no projeto. Teste o recurso publicado. Se página e total exigem a mesma conexão, uma porta com chamadas independentes sem sessão compartilhada é insuficiente. Especifique uma operação que devolva ambos na mesma conexão, inclusive para página vazia, sem sucesso parcial em falha. Exija essa garantia na porta, no caso de uso e no adaptador.
+
 Leve lacunas abertas para o relatório do passo 6.
+
+### Continuação do fluxo
 
 5. **Cruzamento com os CORE:** execute a regra 10 e prepare a task de sincronização conforme a regra 11 (`{{SKILL_DIR}}/references/cruzamento-core.md`). Conclua o levantamento das divergências antes do Passo 6, em modo somente leitura.
 6. **Preparação e checkpoint:** aplique a auto-validação da regra 7. Com os templates efetivos, escreva o índice e todas as tasks completas, inclusive a candidata de sincronização, em `.rascunho-tasks/` dentro da feature. Use os nomes finais nessa subpasta e referências relativas ao destino final. Remova comentários de autoria e preserve metadata de status. Execute integralmente o protocolo abaixo antes de solicitar aprovação.
@@ -136,6 +149,7 @@ Leve lacunas abertas para o relatório do passo 6.
 
 1. Mantenha o conjunto inteiro em rascunho, inclusive tasks independentes. Nunca exponha candidatos na raiz da feature, nem como TODO ou por exportação. Preserve publicações anteriores. Em `.rascunho-tasks/revisao.md`, registre por rodada a versão dos arquivos e fontes (hash ou cópia identificada), IDs esperados do índice e arquivos, autor e estado. Na retomada, leia esse relatório antes de sobrescrever qualquer rascunho.
 2. Delegue a um agente distinto do autor, em modo somente leitura, a revisão independente de cada task. Envie os caminhos dos rascunhos e das fontes, inclusive respostas registradas. Exija leitura integral de cada task, índice, PRD, TechSpec e dependências transitivas. Peça que simule a execução sem alterar código, conferindo pré-condições, entradas, entregas anteriores, caminhos e assinaturas, erros, decisões conflitantes e critérios observáveis. Para a mesma entrada, procure duas interpretações com resultados distintos e confronte ambas com as fontes aprovadas.
+   O revisor deve redescobrir as regras locais e reconstruir os alvos e as interfaces sem confiar nas listas do autor. Para cada regra e dependência, registre fonte, obrigação, arquivo, passo, produtora, consumidora e teste pertinente. Bloqueie omissões, referências inexistentes, permissões insuficientes e garantias inviáveis mesmo quando os textos coincidirem.
 3. Grave no relatório um parecer por ID com identificação do revisor, fonte e seção ou trecho efetivamente consultado, cenário, resultado esperado verificável e conclusão APTO ou BLOQUEADO. Registre por bloqueio ID estável, trecho, impacto, dependentes e pergunta objetiva. Consolide perguntas equivalentes preservando todos os IDs de perguntas e tasks, inclusive dependentes. Corrija o que as fontes determinam citando a evidência. Apresente ao usuário somente decisões ainda abertas e registre as respostas por ID sem dados privados.
 4. Sem delegação, em erro ou silêncio do agente, registre REVISÃO INCOMPLETA, motivo e IDs sem parecer. Parecer do autor, genérico, desatualizado ou sem evidência não conta. Sem resposta, mantenha perguntas abertas recuperáveis por ID. Em qualquer desses casos interrompa o aceite e informe o impedimento. Na retomada recupere pendências e tente novamente a delegação. Após resposta, correção, ajuste ou mudança de fontes, atualize os rascunhos e repita a revisão independente do conjunto inteiro em nova rodada.
 5. Exija correspondência exata entre índice, arquivos e pareceres atuais, todos APTOS e nenhuma decisão aberta. Execute a seção 5 sobre a versão revisada e registre comando relativo e código no relatório. Somente código 0 permite solicitar aceite. Falha, indisponibilidade ou resultado ausente bloqueia o checkpoint. Após correção volte à revisão.
@@ -164,6 +178,8 @@ Use a TechSpec da feature e liste explicitamente o índice e todas as tasks da r
 ```
 node {{SKILL_DIR}}/scripts/validar-tasks.mjs specs/features/[nome-da-funcionalidade]/techspec.md specs/features/[nome-da-funcionalidade]/.rascunho-tasks/tasks.md specs/features/[nome-da-funcionalidade]/.rascunho-tasks/task-1.md [demais caminhos completos]
 ```
+
+O validador compara alvos e permissões, artefatos declarados por regra, entregas e consumos na ordem do índice e referências numéricas explícitas à Tech Spec. A descoberta de omissões e a análise semântica cabem à revisão independente.
 
 O validador confere deterministicamente, no plano materializado: todo `CT/ENV/SEC-XXX` da techspec mapeado em ao menos uma task, nenhuma task órfã (arquivo sem linha no índice ou linha sem arquivo), uma camada tecnológica por task (via interseção das camadas possíveis dos contratos declarados), resolução externa completa na seção 9 ou ausência justificada e zero caminhos pessoais absolutos nos artefatos.
 

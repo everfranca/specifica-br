@@ -564,6 +564,9 @@ const TECHSPEC_CONFORME = [
   '|:---|:---|',
   '| **Como Obtido** | PROPOSTO |',
   '',
+  '### 4.2 Contrato Backend-Database',
+  'CT-002 insere o recibo.',
+  '',
   '### 4.8 Contrato Application-Environment [Obrigatorio]',
   'Variável RECIBO_API_KEY obrigatória.',
   '',
@@ -645,6 +648,8 @@ const TECHSPEC_PARA_TASKS = [
   '| CT-002 | Backend-Database | INSERT recibos | SQL | DESCOBERTO (schema.sql:12) | 4.2 |',
   '| ENV-001 | Application-Environment | RECIBO_API_KEY | env | SOLICITADO | 4.8 |',
   '',
+  '### 4.1 Contrato Client-Backend',
+  '### 4.2 Contrato Backend-Database',
   '## 7. Segurança & Compliance [Se aplicável]',
   'Requisito SEC-001 exige sanitização de entrada.'
 ].join('\n');
@@ -718,14 +723,24 @@ function montarTaskConforme(id: string, titulo: string, corpoContratos: string[]
     '',
     '## 3. Plano de Execução (Sub-tarefas)',
     '- [ ] **Passo 1: Estruturas de Dados e Contratos**',
+    '    - *Arquivos Alvo:* `src/porta.ts`',
     '- [ ] **Passo 2: Implementação da Lógica de Negócio**',
+    '    - *Arquivos Alvo:* `src/porta.ts`',
     '',
     '## 4. Detalhes de Implementacao & Contratos',
+    '',
     'Schemas conforme techspec.md seção 4.',
+    '',
+    '### Execução sem interação',
+    '- Regras locais ausentes: projeto sem guia local.',
+    '- Sem interfaces entre tasks: alteração isolada.',
     '',
     '## 5. Contexto de Arquivos (File Context)',
     '### 5.1 Arquivos de Leitura',
     '- `./specs/features/recibo-digital/prd.md`',
+    '',
+    '### 5.2 Arquivos Permitidos para Escrita',
+    '- `src/porta.ts`',
     '',
     '## 6. Criterios de Aceite (Definition of Done)',
     '- [ ] O código compila sem erros.',
@@ -1267,10 +1282,59 @@ test('rascunho ambíguo passa na estrutura e fica fora da descoberta do executor
 test('gerar-tasks exige revisão completa e validação antes do aceite', () => {
   const skill = readFileSync(path.join(DIRETORIO_SKILLS, 'gerar-tasks', 'SKILL.md'), 'utf8');
   assert.match(skill, /agente distinto do autor.*revisão independente de cada task/);
+  assert.match(skill, /redescobrir as regras locais/);
+  assert.match(skill, /invariantes de cada consumidor/);
   assert.match(skill, /REVISÃO INCOMPLETA.*IDs sem parecer/);
   assert.match(skill, /repita a revisão independente do conjunto inteiro/);
   assert.match(skill, /todos APTOS.*Somente código 0 permite solicitar aceite/);
   assert.match(skill, /Ausência ou erro externo não impede o aceite/);
+});
+
+test('gerar-tasks bloqueia alvos incompletos, referências inexistentes e interfaces incompatíveis', () => {
+  const pasta = mkdtempSync(path.join(tmpdir(), 'tarefas-catalogo-'));
+  try {
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-tasks', 'scripts', 'validar-tasks.mjs');
+    const spec = path.join(pasta, 'techspec.md');
+    const indice = path.join(pasta, 'tasks.md');
+    const primeira = path.join(pasta, 'task-1.md');
+    const segunda = path.join(pasta, 'task-2.md');
+    writeFileSync(spec, TECHSPEC_PARA_TASKS);
+    writeFileSync(indice, TASKS_MD_CONFORME);
+    const interfaceAusente = '- Sem interfaces entre tasks: alteração isolada.';
+    const contrato = '`src/porta.ts` `listar(offset, limite) retorna itens e total na mesma conexão`';
+    const produtora = TASK_1_CONFORME.replace(interfaceAusente, '- Entrega para task-2.md: ' + contrato);
+    const consumidora = TASK_2_CONFORME
+      .split('src/porta.ts').join('src/repositorio.ts')
+      .replace(interfaceAusente, '- Consome de task-1.md: ' + contrato)
+      .replace('- Regras locais ausentes: projeto sem guia local.', '- Regra local: `.regras/sql-commands.md` R01 separar SQL -> `Queries/List.sql`')
+      .replace('### 5.1 Arquivos de Leitura', '### 5.1 Arquivos de Leitura\n- `.regras/sql-commands.md`\n- `src/porta.ts`')
+      .replace('### 5.2 Arquivos Permitidos para Escrita', '### 5.2 Arquivos Permitidos para Escrita\n- `Queries/List.sql`')
+      .replace('Alvo:* `src/repositorio.ts`', 'Alvo:* `src/repositorio.ts`, `Queries/List.sql`');
+    writeFileSync(primeira, produtora);
+    writeFileSync(segunda, consumidora);
+    const validar = () => executarValidador(script, spec, indice, segunda, primeira);
+    const valido = validar();
+    assert.equal(valido.codigo, 0, valido.saida);
+    writeFileSync(primeira, produtora.replace('listar(offset, limite) retorna itens e total na mesma conexão', 'listar() e contar() independentes'));
+    writeFileSync(segunda, consumidora
+      .replace('- `Queries/List.sql`', '')
+      .replace('- `.regras/sql-commands.md`', '')
+      .replace('Schemas conforme techspec.md seção 4.', 'Ver seções 4, 4.2 e 8.4 da techspec.md.'));
+    const invalido = validar();
+    assert.equal(invalido.codigo, 1);
+    assert.match(invalido.saida, /R01 separar SQL exige Queries\/List.sql na §5.2/);
+    assert.match(invalido.saida, /sem permissão de escrita/);
+    assert.match(invalido.saida, /sql-commands.md ausente na §5.1/);
+    assert.match(invalido.saida, /Interface sem entrega e consumo idênticos/);
+    assert.match(invalido.saida, /seção 8.4 inexistente/);
+    writeFileSync(primeira, produtora);
+    writeFileSync(segunda, consumidora.replace(', `Queries/List.sql`', ''));
+    assert.match(validar().saida, /autorizado na §5.2 sem passo/);
+    writeFileSync(indice, TASKS_MD_CONFORME.replace('task-1.md', 'task-X.md').replace('task-2.md', 'task-1.md').replace('task-X.md', 'task-2.md'));
+    assert.match(validar().saida, /fora de ordem/);
+  } finally {
+    rmSync(pasta, { recursive: true, force: true });
+  }
 });
 
 test('validador do gerar-tasks aprova conjunto de tasks conforme', () => {
