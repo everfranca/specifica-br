@@ -32,8 +32,8 @@ specifica-br init
 
 > **Versão 2.0 (breaking change):** a camada de comandos customizados foi removida; o
 > fluxo SDD é distribuído exclusivamente pelas 9 skills. Vindo da série 1.x, rode
-> `specifica-br init` global e aceite a limpeza dos comandos legados oferecida na
-> primeira execução.
+> `specifica-br init` para atualizar as skills globais. Os comandos legados são preservados.
+> A CLI pede autorização antes de sobrescrever skills com `--local` ou templates do projeto com `--templates`.
 
 ## Quick start
 

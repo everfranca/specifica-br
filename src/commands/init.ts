@@ -11,89 +11,14 @@ import {
   displayPath
 } from '../utils/message-formatter.js';
 import { updateNotifierMiddleware } from '../utils/update-notifier-middleware.js';
-import { GlobalConfigService, globalConfigService } from '../utils/global-config-service.js';
 
 interface InitOptions {
   local?: boolean;
   templates?: boolean;
 }
 
-const PERGUNTA_LIMPEZA =
-  'Remover os comandos legados do specifica-br dos diretórios globais?';
-
-const AVISO_MARCADOR =
-  'Aviso: não foi possível gravar o marcador de limpeza; a pergunta poderá ser repetida no próximo init.';
-
-const MENSAGEM_CANCELAMENTO = 'Operação cancelada pelo usuário.';
-
-export interface LimpezaLegadosEntrada {
-  fileService: FileService;
-  configService: GlobalConfigService;
-  confirmar: (mensagem: string) => Promise<boolean | undefined>;
-}
-
-export async function executarLimpezaDeLegadosGlobais(
-  entrada: LimpezaLegadosEntrada
-): Promise<void> {
-  const { fileService, configService, confirmar } = entrada;
-  let avisoEmitido = false;
-
-  const emitirAviso = (): void => {
-    if (!avisoEmitido) {
-      avisoEmitido = true;
-      showInfoMessage(AVISO_MARCADOR);
-    }
-  };
-
-  let jaRespondida = false;
-
-  try {
-    jaRespondida = await configService.getLimpezaComandosLegadosRespondida();
-  } catch {
-    emitirAviso();
-  }
-
-  if (jaRespondida) {
-    return;
-  }
-
-  const legados = await fileService.scanGlobalLegacyCommands();
-
-  if (legados.length === 0) {
-    return;
-  }
-
-  console.log('');
-  showInfoMessage('Comandos legados do specifica-br encontrados nos diretórios globais:');
-
-  for (const legado of legados) {
-    console.log(`  ${displayPath(legado.dir)} (${legado.arquivos.length} arquivo(s))`);
-
-    for (const arquivo of legado.arquivos) {
-      console.log(`    ${arquivo}`);
-    }
-  }
-
-  console.log('');
-
-  const resposta = await confirmar(PERGUNTA_LIMPEZA);
-
-  if (resposta === undefined) {
-    throw new Error(MENSAGEM_CANCELAMENTO);
-  }
-
-  if (resposta) {
-    await fileService.removeGlobalLegacyCommands(legados);
-  }
-
-  try {
-    await configService.setLimpezaComandosLegadosRespondida();
-  } catch {
-    emitirAviso();
-  }
-}
-
-export async function runInitCommand(options: InitOptions = {}): Promise<void> {  const scope: InstallScope = options.local ? 'local' : 'global';
+export async function runInitCommand(options: InitOptions = {}): Promise<void> {
+  const scope: InstallScope = options.local ? 'local' : 'global';
 
   console.log('');
   console.log('Inicializando estrutura Spec Driven Development...');
@@ -172,55 +97,33 @@ export async function runInitCommand(options: InitOptions = {}): Promise<void> {
       process.exit(1);
     }
 
-    if (scope === 'global') {
-      await executarLimpezaDeLegadosGlobais({
-        fileService,
-        configService: globalConfigService,
-        confirmar: async (mensagem: string) => {
-          const resposta = await prompts({
-            type: 'confirm',
-            name: 'confirm',
-            message: mensagem,
-            initial: true
-          });
-
-          return resposta.confirm as boolean | undefined;
+    const projectTargets = targets.filter(target => scope === 'local' || target.kind === 'templates');
+    if (projectTargets.length > 0) {
+      const conflicts = await fileService.findExistingFiles(projectTargets);
+      if (conflicts.length > 0) {
+        showInfoMessage('Arquivos do projeto que serão sobrescritos:');
+        for (const file of conflicts) {
+          console.log(`  ${displayPath(file)}`);
         }
-      });
+
+        const response = await prompts({
+          type: 'confirm',
+          name: 'overwrite',
+          message: 'Sobrescrever os arquivos do projeto?',
+          initial: false
+        });
+
+        if (!response.overwrite) {
+          showInfoMessage('Instalação cancelada. Nenhum arquivo foi alterado.');
+          return;
+        }
+      }
     }
 
     console.log('');
     showInfoMessage('Criando estrutura de diretórios...');
 
     const copyResult = await fileService.createStructure(selectedTools, scope, Boolean(options.templates));
-
-    // Com a instalacao global, copias antigas dentro do projeto viram duplicatas.
-    // Varremos os diretorios de todas as ferramentas e removemos so o que e nosso.
-    if (scope === 'global') {
-      const artifacts = await fileService.scanProjectArtifacts(toolsMapping);
-
-      if (artifacts.length > 0) {
-        console.log('');
-        showInfoMessage('Instalação antiga do specifica-br encontrada neste projeto:');
-        artifacts.forEach(artifact => {
-          console.log(`  ${displayPath(artifact.dir)} (${artifact.entries.length} item(ns))`);
-        });
-        console.log('');
-
-        const cleanupResponse = await prompts({
-          type: 'confirm',
-          name: 'confirm',
-          message: 'Remover a instalação antiga do projeto?',
-          initial: true
-        });
-
-        if (cleanupResponse.confirm) {
-          const cleanup = await fileService.cleanProjectArtifacts(artifacts);
-          copyResult.projectCleanup.removed.push(...cleanup.removed);
-          copyResult.projectCleanup.keptDirs.push(...cleanup.keptDirs);
-        }
-      }
-    }
 
     showSuccessMessage(copyResult);
 

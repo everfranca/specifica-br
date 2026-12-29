@@ -1,264 +1,97 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs-extra';
 import os from 'node:os';
 import path from 'node:path';
+import prompts from 'prompts';
+import { runInitCommand } from '../dist/commands/init.js';
 
-import { executarLimpezaDeLegadosGlobais } from '../dist/commands/init.js';
-import { FileService } from '../dist/utils/file-service.js';
-import { GlobalConfigService } from '../dist/utils/global-config-service.js';
-
-const PERGUNTA =
-  'Remover os comandos legados do specifica-br dos diretórios globais?';
-const MENSAGEM_CANCELAMENTO = 'Operação cancelada pelo usuário.';
-const MENSAGEM_PERMISSAO = 'Erro: Sem permissão para remover os comandos legados.';
-const TRECHO_AVISO = 'Aviso: não foi possível gravar o marcador';
-
-const ehRoot = typeof process.getuid === 'function' && process.getuid() === 0;
-
-let homeOriginal: string | undefined;
-let xdgOriginal: string | undefined;
-let tmpHome: string;
+const FERRAMENTAS = ['ClaudeCode', 'OpenCode', 'Codex'];
+const SKILL = '.claude/skills/gerar-prd/SKILL.md';
+const TEMPLATE = 'specs/templates/prd-template.md';
+const ORIGINAL = process.cwd();
+let home: string;
 let logs: string[];
-let logOriginal: (...args: unknown[]) => void;
-let erroOriginal: (...args: unknown[]) => void;
 
 beforeEach(async () => {
-  homeOriginal = process.env.HOME;
-  xdgOriginal = process.env.XDG_CONFIG_HOME;
-  tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'init-limpeza-'));
-  process.env.HOME = tmpHome;
-  process.env.XDG_CONFIG_HOME = path.join(tmpHome, '.config');
-
+  home = await fs.mkdtemp(path.join(os.tmpdir(), 'init-escopo-'));
+  process.chdir(home);
+  mock.method(os, 'homedir', () => home);
   logs = [];
-  logOriginal = console.log;
-  erroOriginal = console.error;
-  console.log = (...args: unknown[]) => {
-    logs.push(args.map(String).join(' '));
-  };
-  console.error = (...args: unknown[]) => {
-    logs.push(args.map(String).join(' '));
-  };
+  mock.method(console, 'log', (...args: unknown[]) => {
+    logs.push(args.join(' '));
+  });
 });
 
 afterEach(async () => {
-  console.log = logOriginal;
-  console.error = erroOriginal;
-
-  if (homeOriginal === undefined) {
-    delete process.env.HOME;
-  } else {
-    process.env.HOME = homeOriginal;
-  }
-
-  if (xdgOriginal === undefined) {
-    delete process.env.XDG_CONFIG_HOME;
-  } else {
-    process.env.XDG_CONFIG_HOME = xdgOriginal;
-  }
-
-  await fs.remove(tmpHome);
+  mock.restoreAll();
+  process.chdir(ORIGINAL);
+  await fs.remove(home);
 });
 
-function dirClaude(): string {
-  return path.join(tmpHome, '.claude', 'commands');
-}
-
-function dirConfig(): string {
-  return path.join(tmpHome, '.specifica-br');
-}
-
-async function criarLegados(nomes: string[]): Promise<void> {
-  await fs.ensureDir(dirClaude());
-
-  for (const nome of nomes) {
-    await fs.writeFile(path.join(dirClaude(), nome), 'conteudo antigo', 'utf-8');
-  }
-}
-
-function criarConfirmar(resposta: boolean | undefined): {
-  mensagens: string[];
-  confirmar: (mensagem: string) => Promise<boolean | undefined>;
-} {
-  const mensagens: string[] = [];
-
-  return {
-    mensagens,
-    confirmar: async (mensagem: string) => {
-      mensagens.push(mensagem);
-      return resposta;
+test('init em HOME instala e atualiza os dois destinos sem oferecer limpeza', async () => {
+  const legado = '.claude/commands/gerar-prd.md';
+  await fs.outputFile(legado, 'legado');
+  for (let rodada = 0; rodada < 2; rodada++) {
+    prompts.inject([FERRAMENTAS, true]);
+    await runInitCommand();
+    for (const dir of ['.claude/skills', '.agents/skills']) {
+      assert.equal((await fs.readdir(dir)).length, 9);
+      const arquivo = path.join(dir, 'gerar-prd/SKILL.md');
+      assert.match(await fs.readFile(arquivo, 'utf8'), /gerar-prd/);
+      await fs.writeFile(arquivo, 'anterior');
     }
-  };
-}
-
-function ocorrenciasAviso(): number {
-  return logs.filter(linha => linha.includes(TRECHO_AVISO)).length;
-}
-
-test('com legados e marcador ausente faz exatamente 1 pergunta e remove ao confirmar', async () => {
-  await criarLegados(['gerar-prd.md', 'executar-task.md']);
-
-  const entrada = {
-    fileService: new FileService(),
-    configService: new GlobalConfigService()
-  };
-  const confirmacao = criarConfirmar(true);
-
-  await executarLimpezaDeLegadosGlobais({ ...entrada, confirmar: confirmacao.confirmar });
-
-  assert.strictEqual(confirmacao.mensagens.length, 1);
-  assert.strictEqual(confirmacao.mensagens[0], PERGUNTA);
-
-  const texto = logs.join('\n');
-  assert.ok(texto.includes('~/.claude/commands'));
-  assert.ok(texto.includes('(2 arquivo(s))'));
-  assert.ok(texto.includes('gerar-prd.md'));
-  assert.ok(texto.includes('executar-task.md'));
-
-  assert.strictEqual(await fs.pathExists(path.join(dirClaude(), 'gerar-prd.md')), false);
-  assert.strictEqual(await fs.pathExists(path.join(dirClaude(), 'executar-task.md')), false);
-  assert.strictEqual(await fs.pathExists(dirClaude()), false);
-
-  assert.strictEqual(await entrada.configService.getLimpezaComandosLegadosRespondida(), true);
-});
-
-test('resposta negativa nao remove nada, grava o marcador e nao emite mensagem adicional', async () => {
-  await criarLegados(['gerar-prd.md']);
-
-  const configService = new GlobalConfigService();
-  const confirmacao = criarConfirmar(false);
-
-  await executarLimpezaDeLegadosGlobais({
-    fileService: new FileService(),
-    configService,
-    confirmar: confirmacao.confirmar
-  });
-
-  assert.strictEqual(confirmacao.mensagens.length, 1);
-  assert.strictEqual(await fs.pathExists(path.join(dirClaude(), 'gerar-prd.md')), true);
-  assert.ok(!logs.some(linha => linha.includes('Removido:')));
-  assert.strictEqual(await configService.getLimpezaComandosLegadosRespondida(), true);
-});
-
-test('cancelamento lanca a mensagem nominal sem remover e sem gravar o marcador', async () => {
-  await criarLegados(['gerar-prd.md']);
-
-  const configService = new GlobalConfigService();
-  const confirmacao = criarConfirmar(undefined);
-
-  await assert.rejects(
-    executarLimpezaDeLegadosGlobais({
-      fileService: new FileService(),
-      configService,
-      confirmar: confirmacao.confirmar
-    }),
-    { message: MENSAGEM_CANCELAMENTO }
-  );
-
-  assert.strictEqual(confirmacao.mensagens.length, 1);
-  assert.strictEqual(await fs.pathExists(path.join(dirClaude(), 'gerar-prd.md')), true);
-  assert.strictEqual(await fs.pathExists(path.join(dirConfig(), 'config.json')), false);
-});
-
-test('marcador true nao varre os diretorios globais nem faz a pergunta', async () => {
-  const configService = new GlobalConfigService();
-  await configService.setLimpezaComandosLegadosRespondida();
-
-  await fs.ensureDir(path.join(tmpHome, '.claude'));
-  await fs.writeFile(dirClaude(), 'arquivo regular no lugar do diretorio', 'utf-8');
-
-  const confirmacao = criarConfirmar(true);
-
-  await executarLimpezaDeLegadosGlobais({
-    fileService: new FileService(),
-    configService,
-    confirmar: confirmacao.confirmar
-  });
-
-  assert.strictEqual(confirmacao.mensagens.length, 0);
-  assert.strictEqual(await configService.getLimpezaComandosLegadosRespondida(), true);
-});
-
-test('sem legados nao pergunta e nao grava o marcador', async () => {
-  await criarLegados([]);
-
-  const configService = new GlobalConfigService();
-  const confirmacao = criarConfirmar(true);
-
-  await executarLimpezaDeLegadosGlobais({
-    fileService: new FileService(),
-    configService,
-    confirmar: confirmacao.confirmar
-  });
-
-  assert.strictEqual(confirmacao.mensagens.length, 0);
-  assert.strictEqual(await fs.pathExists(path.join(dirConfig(), 'config.json')), false);
-});
-
-test('falha de gravacao do marcador emite o aviso unico e conclui', { skip: ehRoot }, async () => {
-  await criarLegados(['gerar-prd.md']);
-
-  const configService = new GlobalConfigService();
-  await fs.ensureDir(dirConfig());
-  await fs.chmod(dirConfig(), 0o500);
-
-  try {
-    const confirmacao = criarConfirmar(true);
-
-    await executarLimpezaDeLegadosGlobais({
-      fileService: new FileService(),
-      configService,
-      confirmar: confirmacao.confirmar
-    });
-
-    assert.strictEqual(confirmacao.mensagens.length, 1);
-    assert.strictEqual(await fs.pathExists(path.join(dirClaude(), 'gerar-prd.md')), false);
-    assert.strictEqual(ocorrenciasAviso(), 1);
-  } finally {
-    await fs.chmod(dirConfig(), 0o700);
   }
+  assert.equal(await fs.readFile(legado, 'utf8'), 'legado');
+  assert.doesNotMatch(logs.join('\n'), /instalação antiga|comandos legados|serão sobrescritos/i);
 });
 
-test('falha de leitura do marcador e tratada como nao respondido com aviso unico', async () => {
-  await criarLegados(['gerar-prd.md']);
+test('init global preserva a instalação local e os arquivos extras no destino', async () => {
+  const extra = path.join(home, '.claude/skills/gerar-prd/pessoal.md');
+  await fs.outputFile(extra, '{{SKILL_DIR}}');
+  await fs.ensureDir('projeto');
+  process.chdir('projeto');
+  await fs.outputFile(SKILL, 'local');
+  prompts.inject([FERRAMENTAS, true]);
+  await runInitCommand();
+  assert.equal(await fs.readFile(SKILL, 'utf8'), 'local');
+  assert.equal(await fs.readFile(extra, 'utf8'), '{{SKILL_DIR}}');
+  assert.doesNotMatch(logs.join('\n'), /instalação antiga/i);
+});
 
-  const configService = new GlobalConfigService();
-  await fs.ensureDir(dirConfig());
-  await fs.writeFile(path.join(dirConfig(), 'config.json'), '{ json invalido', 'utf-8');
+test('init local ignora arquivos de terceiros e ferramentas não selecionadas', async () => {
+  const terceiro = '.claude/skills/externa/SKILL.md';
+  await fs.outputFile(terceiro, '{{SKILL_DIR}}');
+  await fs.outputFile('.agents/skills/gerar-prd/SKILL.md', 'outro');
+  prompts.inject([['ClaudeCode'], true]);
+  await runInitCommand({ local: true });
+  assert.equal(await fs.pathExists(SKILL), true);
+  assert.equal(await fs.readFile(terceiro, 'utf8'), '{{SKILL_DIR}}');
+  assert.doesNotMatch(logs.join('\n'), /serão sobrescritos/);
+});
 
-  const confirmacao = criarConfirmar(true);
+test('init local identifica conflitos aninhados e só copia após autorização', async () => {
+  const arquivo = '.claude/skills/gerar-prd/assets/prd-template.md';
+  await fs.outputFile(arquivo, 'personalizado');
+  prompts.inject([FERRAMENTAS, true, false]);
+  await runInitCommand({ local: true });
+  assert.ok(logs.some(line => line.includes(path.normalize(arquivo))));
+  assert.equal(await fs.readFile(arquivo, 'utf8'), 'personalizado');
+  assert.equal(await fs.pathExists(SKILL), false);
+  assert.equal(await fs.pathExists('.agents'), false);
 
-  await executarLimpezaDeLegadosGlobais({
-    fileService: new FileService(),
-    configService,
-    confirmar: confirmacao.confirmar
+  prompts.inject([FERRAMENTAS, true, true]);
+  await runInitCommand({ local: true });
+  assert.notEqual(await fs.readFile(arquivo, 'utf8'), 'personalizado');
+  assert.equal(await fs.pathExists(SKILL), true);
+});
+
+for (const local of [true, false]) {
+  test(`init ${local ? 'local' : 'global'} protege templates do projeto antes de copiar`, async () => {
+    await fs.outputFile(TEMPLATE, 'personalizado');
+    prompts.inject([FERRAMENTAS, true, false]);
+    await runInitCommand({ local, templates: true });
+    assert.equal(await fs.readFile(TEMPLATE, 'utf8'), 'personalizado');
+    assert.equal(await fs.pathExists(SKILL), false);
   });
-
-  assert.strictEqual(confirmacao.mensagens.length, 1);
-  assert.strictEqual(await fs.pathExists(path.join(dirClaude(), 'gerar-prd.md')), false);
-  assert.strictEqual(ocorrenciasAviso(), 1);
-});
-
-test('erro de permissao na remocao propaga a mensagem nominal sem gravar o marcador', { skip: ehRoot }, async () => {
-  await criarLegados(['gerar-prd.md']);
-  await fs.chmod(dirClaude(), 0o500);
-
-  try {
-    const configService = new GlobalConfigService();
-    const confirmacao = criarConfirmar(true);
-
-    await assert.rejects(
-      executarLimpezaDeLegadosGlobais({
-        fileService: new FileService(),
-        configService,
-        confirmar: confirmacao.confirmar
-      }),
-      { message: MENSAGEM_PERMISSAO }
-    );
-
-    assert.strictEqual(await fs.pathExists(path.join(dirClaude(), 'gerar-prd.md')), true);
-    assert.strictEqual(await fs.pathExists(path.join(dirConfig(), 'config.json')), false);
-  } finally {
-    await fs.chmod(dirClaude(), 0o700);
-  }
-});
+}

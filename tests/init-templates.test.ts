@@ -147,21 +147,3 @@ test('install do Codex instala apenas skills, sem diretorio de comandos', async 
   assert.deepEqual(targets.map((t) => t.kind), ['skills']);
   assert.equal(targets[0].dir, path.join(dirTemp, '.agents/skills/'));
 });
-
-test('varredura de artefatos do projeto considera apenas skills', async () => {
-  const mappings = await fileService.loadToolsMapping();
-
-  await fs.ensureDir(path.join(dirTemp, '.claude', 'skills', 'gerar-prd'));
-  await fs.ensureDir(path.join(dirTemp, '.claude', 'commands'));
-  await fs.writeFile(
-    path.join(dirTemp, '.claude', 'commands', 'gerar-prd.md'),
-    '# comando legado',
-    'utf-8'
-  );
-
-  const artefatos = await fileService.scanProjectArtifacts(mappings);
-
-  assert.equal(artefatos.length, 1);
-  assert.equal(path.resolve(artefatos[0].dir), path.resolve(dirTemp, '.claude', 'skills'));
-  assert.deepEqual(artefatos[0].entries, ['gerar-prd']);
-});

@@ -7,7 +7,6 @@ import type {
   CopyTarget,
   GlobalPath,
   InstallScope,
-  ProjectCleanup,
   TargetKind
 } from '../types/init.js';
 import { resolveGlobalPath, shortenPath } from './path-resolver.js';
@@ -212,10 +211,7 @@ export class FileService {
       target.files.push(...files);
     }
 
-    // A instalacao distribui exclusivamente skills; nao ha artefatos legados a limpar.
-    const projectCleanup: ProjectCleanup = { removed: [], keptDirs: [] };
-
-    return { scope, targets, projectCleanup };
+    return { scope, targets };
   }
 
   /**
@@ -232,110 +228,37 @@ export class FileService {
     return new Set(await fs.readdir(sourceDir));
   }
 
-  /**
-   * Procura instalacoes do specifica-br dentro do projeto atual, varrendo os diretorios
-   * de TODAS as ferramentas -- nao apenas as selecionadas -- para que a migracao para o
-   * escopo global limpe tambem restos de ferramentas usadas no passado.
-   * Templates (specs/) e .specifica-br/ ficam de fora por serem artefatos do projeto.
-   * Apenas diretorios de skills sao varridos: o produto nao distribui comandos.
-   */
-  async scanProjectArtifacts(
-    toolsMapping: ToolMapping[]
-  ): Promise<Array<{ dir: string; entries: string[] }>> {
-    const ownedSkills = await this.ownedEntries('skills');
-
-    const candidates = new Map<string, Set<string>>();
-
-    for (const tool of toolsMapping) {
-      if (tool.skills) {
-        candidates.set(path.join(process.cwd(), tool.skills), ownedSkills);
+  private async listSourceFiles(sourceDir: string, recursive: boolean): Promise<string[]> {
+    const files: string[] = [];
+    for (const entry of await fs.readdir(sourceDir, { withFileTypes: true })) {
+      if (entry.isFile()) {
+        files.push(entry.name);
+      } else if (recursive && entry.isDirectory()) {
+        const children = await this.listSourceFiles(path.join(sourceDir, entry.name), true);
+        files.push(...children.map(child => path.join(entry.name, child)));
       }
     }
-
-    const found: Array<{ dir: string; entries: string[] }> = [];
-
-    for (const [dir, owned] of candidates) {
-      if (!(await fs.pathExists(dir))) {
-        continue;
-      }
-
-      let existing: string[];
-      try {
-        existing = await fs.readdir(dir);
-      } catch (error) {
-        if (error instanceof Error && 'code' in error && error.code === 'EACCES') {
-          continue;
-        }
-        throw error;
-      }
-
-      const entries = existing.filter(entry => owned.has(entry));
-
-      if (entries.length > 0) {
-        found.push({ dir, entries });
-      }
-    }
-
-    return found;
+    return files;
   }
 
-  async cleanProjectArtifacts(
-    artifacts: Array<{ dir: string; entries: string[] }>
-  ): Promise<ProjectCleanup> {
-    const cleanup: ProjectCleanup = { removed: [], keptDirs: [] };
-
-    for (const artifact of artifacts) {
-      const result = await this.removeOwnedEntries(artifact.dir, new Set(artifact.entries));
-
-      cleanup.removed.push(...result.removed.map(entry => path.join(artifact.dir, entry)));
-
-      if (result.kept) {
-        cleanup.keptDirs.push(artifact.dir);
-      }
-    }
-
-    return cleanup;
-  }
-
-  /**
-   * Apaga de `dir` apenas as entradas presentes em `owned` -- diretorios de skill.
-   * Se sobrar qualquer coisa de terceiros o diretorio e preservado
-   * e devolvemos `kept: true` para que o usuario decida o que fazer.
-   */
-  async removeOwnedEntries(dir: string, owned: Set<string>): Promise<{ removed: string[]; kept: boolean }> {
-    const removed: string[] = [];
-
-    if (!(await fs.pathExists(dir))) {
-      return { removed, kept: false };
-    }
-
-    try {
-      const existing = await fs.readdir(dir);
-
-      for (const entry of existing) {
-        if (!owned.has(entry)) {
-          continue;
+  async findExistingFiles(targets: CopyTarget[]): Promise<string[]> {
+    const existing: string[] = [];
+    for (const target of targets) {
+      const source = path.join(this.boilerplateRoot, target.kind);
+      const files = await this.listSourceFiles(source, target.kind === 'skills');
+      for (const file of files) {
+        const destination = path.join(target.dir, file);
+        try {
+          await fs.lstat(destination);
+          existing.push(destination);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+            throw error;
+          }
         }
-
-        await fs.remove(path.join(dir, entry));
-        removed.push(entry);
-        console.log(`✓ Removido do projeto: ${path.join(dir, entry)}`);
       }
-
-      const remaining = await fs.readdir(dir);
-
-      if (remaining.length === 0) {
-        await fs.remove(dir);
-        return { removed, kept: false };
-      }
-
-      return { removed, kept: true };
-    } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'EACCES') {
-        throw new Error('Erro: Sem permissão para remover a instalação antiga de comandos.');
-      }
-      throw error;
     }
+    return existing;
   }
 
   /**
@@ -472,87 +395,34 @@ export class FileService {
   }
 
   async copySkillsRecursively(sourceDir: string, destDir: string): Promise<string[]> {
-    const copiedFiles: string[] = [];
-
     try {
+      const files = await this.listSourceFiles(sourceDir, true);
       await fs.copy(sourceDir, destDir, { overwrite: true });
-      await this.carimbarCaminhoAbsolutoSkills(destDir);
-
-      // Enumeramos a ORIGEM, nao o destino: diretorios globais compartilhados
-      // (ex.: ~/.agents/skills/) costumam ter skills de terceiros que nao foram copiadas.
-      const collectFiles = async (dir: string, baseDir: string): Promise<void> => {
-        const items = await fs.readdir(dir);
-
-        for (const item of items) {
-          const itemPath = path.join(dir, item);
-          const stat = await fs.stat(itemPath);
-          const relativePath = path.relative(baseDir, itemPath);
-
-          if (stat.isFile()) {
-            copiedFiles.push(relativePath);
-            console.log(`✓ Arquivo copiado: ${relativePath}`);
-          } else if (stat.isDirectory()) {
-            await collectFiles(itemPath, baseDir);
-          }
+      for (const file of files) {
+        if (file.endsWith('.md')) {
+          const skillDir = path.join(destDir, file.split(path.sep)[0]);
+          await this.substituirTokenSkillDir(path.join(destDir, file), skillDir);
         }
-      };
-
-      await collectFiles(sourceDir, sourceDir);
+        console.log(`✓ Arquivo copiado: ${file}`);
+      }
+      return files;
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'EACCES') {
         throw new Error('Erro: Sem permissão para copiar arquivos.');
       }
       throw error;
     }
-
-    return copiedFiles;
   }
 
-  /**
-   * Substitui o token {{SKILL_DIR}} pelos caminhos absolutos de instalacao em
-   * todos os arquivos Markdown de cada skill copiada. Modelos de qualquer
-   * capacidade resolvem um caminho absoluto literal; o token so existe na
-   * fonte commitada, nunca no artefato instalado.
-   */
-  private async carimbarCaminhoAbsolutoSkills(destDir: string): Promise<void> {
-    const entries = await fs.readdir(destDir);
-
-    for (const entry of entries) {
-      const destSkillDir = path.join(destDir, entry);
-      const stat = await fs.stat(destSkillDir);
-
-      if (stat.isDirectory()) {
-        await this.substituirTokenSkillDir(destSkillDir, destSkillDir);
-      }
+  private async substituirTokenSkillDir(arquivo: string, diretorioSkill: string): Promise<void> {
+    const conteudo = await fs.readFile(arquivo, 'utf-8');
+    if (!conteudo.includes(TOKEN_SKILL_DIR)) {
+      return;
     }
-  }
 
-  private async substituirTokenSkillDir(diretorio: string, diretorioSkill: string): Promise<void> {
-    const items = await fs.readdir(diretorio);
-
-    for (const item of items) {
-      const itemPath = path.join(diretorio, item);
-      const stat = await fs.stat(itemPath);
-
-      if (stat.isDirectory()) {
-        await this.substituirTokenSkillDir(itemPath, diretorioSkill);
-        continue;
-      }
-
-      if (!item.endsWith('.md')) {
-        continue;
-      }
-
-      const conteudo = await fs.readFile(itemPath, 'utf-8');
-
-      if (!conteudo.includes(TOKEN_SKILL_DIR)) {
-        continue;
-      }
-
-      const caminhoAbsoluto = diretorioSkill.split(path.sep).join('/');
-      await fs.writeFile(itemPath, conteudo.split(TOKEN_SKILL_DIR).join(caminhoAbsoluto), 'utf-8');
-      console.log(`✓ Caminho absoluto carimbado: ${path.relative(diretorioSkill, itemPath)}`);
-    }
+    const caminhoAbsoluto = diretorioSkill.split(path.sep).join('/');
+    await fs.writeFile(arquivo, conteudo.split(TOKEN_SKILL_DIR).join(caminhoAbsoluto), 'utf-8');
+    console.log(`✓ Caminho absoluto carimbado: ${path.relative(diretorioSkill, arquivo)}`);
   }
 
   /**

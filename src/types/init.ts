@@ -35,13 +35,7 @@ export interface CopyTarget {
   files: string[];
 }
 
-export interface ProjectCleanup {
-  removed: string[];
-  keptDirs: string[];
-}
-
 export interface CopyResult {
   scope: InstallScope;
   targets: CopyTarget[];
-  projectCleanup: ProjectCleanup;
 }

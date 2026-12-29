@@ -44,8 +44,7 @@ specifica-br init
 
 > **Breaking change da versão 2.0:** a camada de comandos customizados foi removida; a
 > distribuição do fluxo SDD é exclusiva por skills. Migração da série 1.x: atualize o
-> pacote, execute `specifica-br init` global e aceite a limpeza dos comandos legados
-> oferecida na primeira execução (ver `specifica-br init` abaixo).
+> pacote e execute `specifica-br init`. O comando preserva os comandos legados.
 
 ## Comandos Básicos
 
@@ -63,8 +62,9 @@ specifica-br init --local --templates # além disso, copia os templates para spe
 - Permite selecionar **uma ou mais** ferramentas de IA (OpenCode, ClaudeCode, Cursor, Gemini CLI, Kiro, Codex)
 - Instala **exclusivamente as 9 skills** no diretório de skills de cada ferramenta — basta rodar uma vez por máquina, e elas ficam disponíveis em todos os projetos
 - Os templates vivem dentro das skills; com `--templates`, os 7 templates também são copiados para `specs/templates/` **no projeto** (customização e versionamento por override)
-- Na primeira execução global, detecta os **comandos legados da série 1.x** nos diretórios globais e oferece removê-los com uma única pergunta; a resposta vale para a máquina inteira e a pergunta não é repetida
-- Detecta instalações antigas de skills do specifica-br dentro do projeto (`.agents/skills/`, `.claude/skills/`, etc.) e oferece removê-las, evitando duplicatas
+- Após a confirmação da instalação, atualiza as skills globais sem procurar ou remover instalações anteriores
+- Com `--local`, lista os arquivos que seriam sobrescritos e pede autorização antes de copiar. Se você recusar, a instalação é cancelada sem alterar arquivos
+- Com `--templates`, a mesma proteção vale para os templates do projeto, mesmo quando as skills são globais
 - Exibe informações sobre o workflow SDD
 
 **Opções:**
@@ -97,34 +97,11 @@ Selecione as ferramentas de IA (espaço para marcar, enter para confirmar):
 
 [?] Deseja continuar? Yes
 
-ℹ Comandos legados do specifica-br encontrados nos diretórios globais:
-
-  ~/.claude/commands (7 arquivo(s))
-    gerar-prd.md
-    gerar-techspec.md
-    gerar-tasks.md
-    executar-task.md
-    gerar-contexto.md
-    gerar-visao.md
-    realizar-codereview.md
-
-[?] Remover os comandos legados do specifica-br dos diretórios globais? Yes
-
-ℹ Instalação antiga do specifica-br encontrada neste projeto:
-
-  .agents/skills (9 item(ns))
-
-[?] Remover a instalação antiga do projeto? Yes
-
 ✓ Estrutura SDD criada com sucesso!
 ```
 
 > Ao marcar Gemini CLI, OpenCode e/ou Codex juntos, as skills são gravadas uma única vez:
 > as ferramentas compartilham `~/.agents/skills/`.
-
-> A pergunta de limpeza dos comandos legados só ocorre na primeira execução global em que
-> exista ao menos um comando legado: respondida (sim ou não), a pergunta não é repetida
-> na máquina. O modo `--local` nunca pergunta e nunca acessa diretórios globais.
 
 ### `specifica-br help`
 

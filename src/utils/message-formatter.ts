@@ -72,20 +72,6 @@ export function showSuccessMessage(copyResult: CopyResult): void {
     }
   }
 
-  if (copyResult.projectCleanup.removed.length > 0) {
-    console.log(chalk.gray('Instalação antiga removida do projeto:'));
-    copyResult.projectCleanup.removed.forEach(entry => {
-      console.log(chalk.gray(`  • ${displayPath(entry)}`));
-    });
-    console.log('');
-  }
-
-  copyResult.projectCleanup.keptDirs.forEach(dir => {
-    console.log(chalk.yellow(`Atenção: ${displayPath(dir)} ainda contém arquivos que não são do specifica-br`));
-    console.log(chalk.yellow('e por isso foi mantido. Revise o conteúdo restante manualmente.'));
-    console.log('');
-  });
-
   if (copyResult.scope === 'global') {
     console.log(chalk.gray('As skills já estão disponíveis em qualquer projeto —'));
     console.log(chalk.gray('não é preciso rodar o init novamente a cada repositório.'));
