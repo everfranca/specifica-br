@@ -95,7 +95,7 @@ Atualize o catálogo antes do checkpoint. Reavalie cada especialização da Tech
 
    Se faltar uma resposta indispensável, escreva Resolução externa: PENDENTE na §9 do rascunho, identifique fonte, pergunta e passo afetado e comunique o impedimento. Mantenha a task fora do índice de prontas e interrompa a aprovação do conjunto até resolver a pergunta. Nunca invente uma resposta ou declare ausência para contornar a lacuna.
 
-   Antes de preencher Resolução externa: COMPLETA, confira cada passo sem abrir fontes externas. Verifique se a decisão responde à pergunta e se o teste distingue o comportamento esperado do erro prevenido. Sem fonte pertinente, use a ausência justificada do modelo. Execute o validador e corrija todas as violações antes de anunciar prontidão.
+   Antes de preencher Resolução externa: COMPLETA, confira cada passo sem abrir fontes externas. Verifique se a decisão responde à pergunta e se o teste distingue o comportamento esperado do erro prevenido. Sem fonte pertinente, use a ausência justificada do modelo. Siga a revisão e a validação do passo 6 antes de anunciar prontidão.
 
 **Regras 10 e 11 (invioláveis):** o cruzamento com os documentos CORE (regra 10) e a geração da task de sincronização (regra 11) vivem integralmente em `{{SKILL_DIR}}/references/cruzamento-core.md` — incluindo os quatro alvos CORE, as categorias de extração, as divergências `DIV-XXX`, as mensagens MSG-001 a MSG-009 e o formato do Checkpoint combinado. Execute-as ANTES do Checkpoint, estritamente de leitura.
 
@@ -126,36 +126,53 @@ Se o recurso falhar, use primeiro o diretório anunciado pelo carregador, depois
 3. **Descoberta de Skills e MCPs:** execute a regra 8 (BLOCO-DESC) nos escopos PROJETO e GLOBAL.
 4. **Pesquisa por task:** valide arquivos similares, imports, config e APIs com a regra 9. Reuse evidências inalteradas da sessão, sem substituir a descoberta independente. Registre caminhos reais (§5) e um exemplo canônico curto (§4). Vincule cada RF/RNF a decisão, task e verificação, inclusive sem contrato. Mantenha o schema completo na Tech Spec §4. Na task, preencha todos os campos obrigatórios com exemplos mínimos fiéis, sem duplicar o contrato em outras seções.
 
-Conclua a resolução por task antes do Passo 6.
+Leve lacunas abertas para o relatório do passo 6.
 
 5. **Cruzamento com os CORE:** execute a regra 10 e prepare a task de sincronização conforme a regra 11 (`{{SKILL_DIR}}/references/cruzamento-core.md`). Conclua o levantamento das divergências antes do Passo 6, em modo somente leitura.
-6. **Checkpoint:** aplique a auto-validação da regra 7. Apresente na mesma mensagem a lista de tasks e as divergências `DIV-XXX`, conforme a regra 11.1 em `{{SKILL_DIR}}/references/cruzamento-core.md`. Aguarde o `DE ACORDO` antes de gravar. Se o usuário pedir ajustes, revise e reapresente o plano.
-7. **Geração:** após o `DE ACORDO`, leia os dois templates efetivos conforme a Seção 2. Preencha e grave `tasks.md` e cada `task-N.md`. Remova os comentários de autoria `<!-- ... -->` e mantenha o de metadata de status. Execute a validação da Seção 5 antes de anunciar a conclusão.
+6. **Preparação e checkpoint:** aplique a auto-validação da regra 7. Com os templates efetivos, escreva o índice e todas as tasks completas, inclusive a candidata de sincronização, em `.rascunho-tasks/` dentro da feature. Use os nomes finais nessa subpasta e referências relativas ao destino final. Remova comentários de autoria e preserve metadata de status. Execute integralmente o protocolo abaixo antes de solicitar aprovação.
+7. **Publicação:** somente após o `DE ACORDO` para a versão revisada, confira que fontes e arquivos continuam idênticos aos avaliados. Publique cópias exatas das tasks na raiz da feature e o índice por último. Repita a validação da seção 5 na raiz. Se falhar, restaure a versão anterior e retome o passo 6.
+
+### Protocolo obrigatório do passo 6
+
+1. Mantenha o conjunto inteiro em rascunho, inclusive tasks independentes. Nunca exponha candidatos na raiz da feature, nem como TODO ou por exportação. Preserve publicações anteriores. Em `.rascunho-tasks/revisao.md`, registre por rodada a versão dos arquivos e fontes (hash ou cópia identificada), IDs esperados do índice e arquivos, autor e estado. Na retomada, leia esse relatório antes de sobrescrever qualquer rascunho.
+2. Delegue a um agente distinto do autor, em modo somente leitura, a revisão independente de cada task. Envie os caminhos dos rascunhos e das fontes, inclusive respostas registradas. Exija leitura integral de cada task, índice, PRD, TechSpec e dependências transitivas. Peça que simule a execução sem alterar código, conferindo pré-condições, entradas, entregas anteriores, caminhos e assinaturas, erros, decisões conflitantes e critérios observáveis. Para a mesma entrada, procure duas interpretações com resultados distintos e confronte ambas com as fontes aprovadas.
+3. Grave no relatório um parecer por ID com identificação do revisor, fonte e seção ou trecho efetivamente consultado, cenário, resultado esperado verificável e conclusão APTO ou BLOQUEADO. Registre por bloqueio ID estável, trecho, impacto, dependentes e pergunta objetiva. Consolide perguntas equivalentes preservando todos os IDs de perguntas e tasks, inclusive dependentes. Corrija o que as fontes determinam citando a evidência. Apresente ao usuário somente decisões ainda abertas e registre as respostas por ID sem dados privados.
+4. Sem delegação, em erro ou silêncio do agente, registre REVISÃO INCOMPLETA, motivo e IDs sem parecer. Parecer do autor, genérico, desatualizado ou sem evidência não conta. Sem resposta, mantenha perguntas abertas recuperáveis por ID. Em qualquer desses casos interrompa o aceite e informe o impedimento. Na retomada recupere pendências e tente novamente a delegação. Após resposta, correção, ajuste ou mudança de fontes, atualize os rascunhos e repita a revisão independente do conjunto inteiro em nova rodada.
+5. Exija correspondência exata entre índice, arquivos e pareceres atuais, todos APTOS e nenhuma decisão aberta. Execute a seção 5 sobre a versão revisada e registre comando relativo e código no relatório. Somente código 0 permite solicitar aceite. Falha, indisponibilidade ou resultado ausente bloqueia o checkpoint. Após correção volte à revisão.
+6. Apresente na mesma mensagem a lista de tasks e as divergências `DIV-XXX`, conforme a regra 11.1 em `{{SKILL_DIR}}/references/cruzamento-core.md`, com pareceres por ID e resultado local. Aguarde o `DE ACORDO` antes de gravar os arquivos finais. Ajustes ou mudança na seleção de divergências invalidam o aceite e exigem novo passo 6.
+
+### Checagem externa opcional
+
+Descoberta de catálogo, pedido de revisão de ambiguidades e validação local não autorizam acionar `validate-tasks`. Somente por pedido explícito de checagem externa, registre em revisao.md o comando solicitado e o resultado sanitizado. Consulte `command -v taskmd` antes de executar `taskmd validate` sobre os rascunhos. Se indisponível, registre “não executada” e o motivo. Não instale nem altere PATH. Ausência ou erro externo não impede o aceite por si só. Trate achados concretos pelo protocolo obrigatório.
 
 ## 4. Formato de Saída
+
+Sem persistência para revisão e validação, informe o impedimento e interrompa antes do aceite.
 
 Após aprovação e validação, com gravação disponível, entregue apenas os caminhos
 persistidos, a quantidade de tasks, a cobertura CT/ENV/SEC e o resultado do validador.
 Não reimprima arquivos gravados. Mantenha o checkpoint e todas as validações.
 
 Quando não houver gravação disponível ou o usuário solicitar exportação textual,
-preserve o protocolo de salvamento: um bloco `FILE_PATH: caminho` seguido do
+somente após o mesmo aceite, preserve o protocolo de salvamento: um bloco `FILE_PATH: caminho` seguido do
 conteúdo Markdown integral para `tasks.md` e para cada `task-N.md`.
 
-## 5. Validação Determinística Pós-Geração (BLOQUEANTE)
+## 5. Validação determinística antes do aceite e após publicação (BLOQUEANTE)
 
-Após gravar `tasks.md` e cada `task-N.md`, execute o validador da skill, sempre via `node`:
+Use a TechSpec da feature e liste explicitamente o índice e todas as tasks da rodada. Após publicação retire o segmento `.rascunho-tasks/` dos argumentos. Execute sempre via `node`:
 
 ```
-node {{SKILL_DIR}}/scripts/validar-tasks.mjs specs/features/[nome-da-funcionalidade]/techspec.md specs/features/[nome-da-funcionalidade]/tasks.md specs/features/[nome-da-funcionalidade]/task-1.md [task-2.md ...]
+node {{SKILL_DIR}}/scripts/validar-tasks.mjs specs/features/[nome-da-funcionalidade]/techspec.md specs/features/[nome-da-funcionalidade]/.rascunho-tasks/tasks.md specs/features/[nome-da-funcionalidade]/.rascunho-tasks/task-1.md [demais caminhos completos]
 ```
 
 O validador confere deterministicamente, no plano materializado: todo `CT/ENV/SEC-XXX` da techspec mapeado em ao menos uma task, nenhuma task órfã (arquivo sem linha no índice ou linha sem arquivo), uma camada tecnológica por task (via interseção das camadas possíveis dos contratos declarados), resolução externa completa na seção 9 ou ausência justificada e zero caminhos pessoais absolutos nos artefatos.
 
-- **Exit 0** (OK): artefatos conformes; a geração está concluída.
-- **Exit 1**: corrija CADA violação listada (com número de linha) e reexecute o validador. Repita o loop validar -> corrigir -> revalidar até obter exit 0. Somente então considere a execução concluída.
+- **Exit 0** (OK): estrutura conforme. O parecer independente continua obrigatório.
+- **Exit 1**: corrija CADA violação listada (com número de linha) e reexecute o validador. Repita o passo 6 antes de publicar qualquer correção.
 
 ## 6. Orçamento de Contexto (meta por fase)
+
+A leitura integral pelo revisor é obrigatória independentemente do orçamento.
 
 - **Análise (passos 1-2):** leitura dirigida — da techspec, priorize a seção 4 (contratos) e a seção 8 (plano de implementação); consulte as demais seções somente quando o passo exigir.
 - **Research (passo 3):** por task, apenas os arquivos similares e configs que fundamentam caminhos e o exemplo canônico.

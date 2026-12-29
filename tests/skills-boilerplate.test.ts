@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1233,6 +1233,44 @@ test('validador do gerar-techspec rejeita techspec com violacoes conhecidas', ()
   } finally {
     rmSync(diretorio, { recursive: true, force: true });
   }
+});
+
+test('rascunho ambíguo passa na estrutura e fica fora da descoberta do executor', async () => {
+  const { TaskDiscoveryService } = await import('../dist/utils/task-discovery.js');
+  const feature = mkdtempSync(path.join(tmpdir(), 'recibos-'));
+  try {
+    const pasta = path.join(feature, '.rascunho-tasks');
+    mkdirSync(pasta);
+    const spec = path.join(feature, 'techspec.md');
+    const indice = path.join(pasta, 'tasks.md');
+    const primeira = path.join(pasta, 'task-1.md');
+    const segunda = path.join(pasta, 'task-2.md');
+    writeFileSync(spec, TECHSPEC_PARA_TASKS);
+    writeFileSync(indice, TASKS_MD_CONFORME);
+    writeFileSync(segunda, TASK_2_CONFORME);
+    const script = path.join(DIRETORIO_SKILLS, 'gerar-tasks', 'scripts', 'validar-tasks.mjs');
+    const executor = new TaskDiscoveryService();
+    writeFileSync(primeira, TASK_1_CONFORME.replace('O código compila sem erros.', 'Para zero, aplicar a política de emissão.'));
+    assert.equal(executarValidador(script, spec, indice, primeira, segunda).codigo, 0);
+    writeFileSync(path.join(pasta, 'revisao.md'), 'Q1 task-1: zero gera recibo ou erro?');
+    assert.deepEqual(await executor.discover(feature), []);
+    assert.equal((await executor.isTasksMdWritable(feature)).existe, false);
+    assert.equal(executarValidador(script, spec, indice, primeira).codigo, 1);
+    writeFileSync(primeira, TASK_1_CONFORME.replace('O código compila sem erros.', 'Zero retorna 400 sem gravação.'));
+    assert.equal(executarValidador(script, spec, indice, primeira, segunda).codigo, 0);
+    assert.deepEqual(await executor.discover(feature), []);
+  } finally {
+    rmSync(feature, { recursive: true, force: true });
+  }
+});
+
+test('gerar-tasks exige revisão completa e validação antes do aceite', () => {
+  const skill = readFileSync(path.join(DIRETORIO_SKILLS, 'gerar-tasks', 'SKILL.md'), 'utf8');
+  assert.match(skill, /agente distinto do autor.*revisão independente de cada task/);
+  assert.match(skill, /REVISÃO INCOMPLETA.*IDs sem parecer/);
+  assert.match(skill, /repita a revisão independente do conjunto inteiro/);
+  assert.match(skill, /todos APTOS.*Somente código 0 permite solicitar aceite/);
+  assert.match(skill, /Ausência ou erro externo não impede o aceite/);
 });
 
 test('validador do gerar-tasks aprova conjunto de tasks conforme', () => {
