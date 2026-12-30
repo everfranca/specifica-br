@@ -2,7 +2,7 @@
 name: gerar-prd
 description: Gera o PRD (Product Requirements Document) de uma funcionalidade em português brasileiro, transformando desejos vagos em requisitos funcionais mensuráveis e testáveis, com discovery, entrevista de clarificação, playback e quality gate em 3 camadas. Use esta skill SEMPRE que o usuário pedir "/gerar-prd", "PRD", "documento de requisitos", "requisitos de funcionalidade", "especificação de produto" ou descrever uma funcionalidade que precise virar requisitos funcionais antes da implementação, mesmo sem mencionar a palavra PRD.
 metadata:
-  version: 0.3.2
+  version: 0.4.0
 ---
 
 # Skill: gerar-prd
@@ -89,6 +89,8 @@ Se o recurso falhar, use primeiro o diretório anunciado pelo carregador, depois
 
 Siga o fluxo abaixo. Reserve a primeira interação para descobrir, esclarecer ou confirmar o entendimento.
 
+Execute primeiro `planejar` na raiz com `node "{{SKILL_DIR}}/scripts/consistencia-core.mjs" <operação> <diretório-da-feature> prd [JSON]`. Para análise ou tratamento de divergências, consulte `{{SKILL_DIR}}/references/consistencia-core.md` sob demanda. Sob as mesmas condições da telemetria local, registre cada plano, leitura e gravação uma vez com `specifica-br telemetria registrar <tentativa> consistencia-core --core '<JSON de metricas>'`. Priorize visão, escopo, personas, regras e invariantes relacionados, inclusive conflitos internos e entre CORE. Pode resolver inconsistências técnicas preexistentes com aprovação, mantendo a definição da solução na Tech Spec.
+
 1. **Discovery / Research (just-in-time)**: ANTES de perguntar, descubra o que já se sabe.
    * SE `specs/core/product_vision.md` existir: leia-o para captar visão global, personas, métricas de sucesso e escopo definido; valide consistência da nova feature (se conflitar, pergunte como resolver).
    * Em `specs/features/`, localize documentos relacionados por títulos, IDs e termos do domínio. Leia seções completas de regras, personas e restrições. Amplie até o documento integral se faltar contexto ou houver conflito. Reutilize apenas trechos inalterados na sessão.
@@ -96,7 +98,7 @@ Siga o fluxo abaixo. Reserve a primeira interação para descobrir, esclarecer o
 2. **Refinamento Crítico**: Analise a entrada do usuário. Identifique o que falta para um desenvolvedor implementar sem perguntas adicionais.
 3. **Loop de Clarificação**: SE houver ambiguidades, liste perguntas numeradas (ver Seção 5). NÃO gere o PRD ainda; aguarde as respostas. Repita até ter clareza total.
 4. **Playback (Confirmação de Entendimento)**: Com as respostas em mãos, ANTES de gerar, resuma o entendimento estruturado por seção do template: *"Entendi o seguinte: [resumo por seção]. Confirma antes de eu gerar o PRD?"* e aguarde confirmação. Captura mal-entendidos antes do custo da geração.
-5. **Geração e validação**: Após confirmar o entendimento, leia o template efetivo conforme a Seção 2, preencha-o e aplique o gate da Seção 6 ao conteúdo antes de salvar. Após salvar, execute o validador da Seção 7.
+5. **Geração e validação**: Após confirmar o entendimento, leia o template efetivo conforme a Seção 2, preencha-o e aplique o gate da Seção 6 ao conteúdo antes de salvar. Após salvar, execute o validador da Seção 7. Repita o plano e confronte as decisões novas ou alteradas antes da aprovação.
 6. **Aprovação final**: Após o validador passar, siga a Seção 8.
 
 

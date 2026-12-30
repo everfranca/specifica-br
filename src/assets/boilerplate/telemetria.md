@@ -78,3 +78,13 @@ specifica-br telemetria excluir --todos
 ```
 
 A exclusão exige seleção explícita. Quando várias fontes comprovam o mesmo consumo, excluir uma fonte preserva as demais referências e a parcela correspondente. Remove eventos e consumo atribuído sem ambiguidade daquela seleção; fontes ainda sem vínculo ou pendentes permanecem disponíveis para revisão. Não apaga sessões originais, registros antigos do executor, configurações ou artefatos do projeto. Os dois filtros juntos selecionam sua interseção. Para limpar fontes sem atribuição, use `--fonte`; `--todos` remove somente toda a telemetria da cópia atual, inclusive fontes pendentes, e não aceita outros filtros.
+
+## Consistência CORE
+
+Para cada operação de planejamento, leitura seletiva e registro das skills, use o objeto metricas retornado uma única vez, conforme as regras da tentativa. Exemplo de leitura local
+
+```bash
+specifica-br telemetria registrar <tentativa> consistencia-core --core '{"bytes":320,"secoes":2}'
+```
+
+O relatório JSON separa os eventos em consistenciaCore por tentativa. bytes e secoes medem trechos recuperados. reutilizadas e invalidadas são contagens por plano, sem deduplicação entre planos. detectadas e reapresentadas contam novos IDs e reaberturas. Esses dados não comprovam envio ao modelo e não alteram os totais de tokens ou o cache do provedor.

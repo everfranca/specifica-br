@@ -20,7 +20,11 @@ export interface IdentidadeTelemetria {
   raiz: string;
   nome: string;
 }
+export const CONTADORES_CORE = ['bytes', 'secoes', 'reutilizadas', 'invalidadas', 'detectadas', 'reapresentadas'] as const;
+export type ContadoresCore = Partial<Record<typeof CONTADORES_CORE[number], number>>;
+
 export interface RegistroTelemetria {
+  core?: ContadoresCore;
   versao: 1;
   id: string;
   tipo: 'inicio' | 'fim' | 'vinculo' | 'consumo' | 'marco' | 'aviso' | 'reconciliacao';

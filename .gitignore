@@ -38,3 +38,5 @@ coverage
 
 # Tarballs gerados por npm pack
 *.tgz
+
+/specs/features/*/.cache/consistencia-core.json

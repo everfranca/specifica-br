@@ -143,6 +143,7 @@ export function gerarRelatorio(registros: RegistroTelemetria[], feature?: string
       'Consultas e marcos internos sem exposição pela fonte têm granularidade indisponível.'],
     tentativas, parcelas: selecionadas, pendentes, vinculosPendentes, marcos, avisos: [...new Set(avisos)],
     espera: marcos.filter((r) => r.marco === 'run_end').map((r) => ({ origem: r.origem, metrica: r.metricas.esperaMs, escopo: 'execucao-completa', incluidaNoTotal: totaisDeEspera.some((t) => t.id === r.id) })),
+    consistenciaCore: marcos.filter(r => r.marco === 'consistencia-core'),
     consultas: marcos.filter((r) => r.marco?.startsWith('consulta-')),
     contexto: marcos.filter((r) => r.marco?.startsWith('contexto-') || r.marco?.startsWith('pack_')),
     certificacao: marcos.filter((r) => r.marco?.startsWith('certificacao-')),
@@ -169,6 +170,9 @@ export function formatarRelatorio(relatorio: ReturnType<typeof gerarRelatorio>):
     linhas.push(`${tentativa.feature} | ${tentativa.etapa} | ${tentativa.task ?? '-'} | ${tentativa.id} | ${tentativa.desfecho} | retomada: ${tentativa.anterior ?? '-'} | tokens observados: ${valor(tentativa.tokensObservados)} | custo USD: ${valor(tentativa.metricas.custoUsd.valor)}`);
   }
   for (const marco of relatorio.marcos) {
+    if (marco.core) {
+      linhas.push('Contadores documentais CORE ' + JSON.stringify(marco.core));
+    }
     const custoAgregado = marco.tipo === 'reconciliacao' && marco.harness !== 'executor' ? `; custo agregado da sessão não atribuído em USD: ${valor(marco.metricas.custoUsd.valor)}` : '';
     linhas.push(`Marco: ${marco.marco}${custoAgregado}; tentativa: ${marco.tentativa ?? '-'}${marco.incluidoNaTentativa ? '; consumo incluído na tentativa; parcela isolada indisponível' : ''}`);
   }

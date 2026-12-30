@@ -2,7 +2,7 @@
 name: gerar-tasks
 description: Gera a lista de tasks de implementação a partir do PRD e da Tech Spec, com atomicidade (uma camada tecnológica por task), rastreabilidade total de contratos CT/ENV/SEC-XXX, cruzamento com documentos CORE, task de sincronização de divergências DIV-XXX e checkpoint com DE ACORDO. Use esta skill SEMPRE que o usuário pedir "/gerar-tasks", "gerar tasks", "quebrar em tarefas", "lista de tarefas de implementação", "task breakdown" ou for transformar um PRD e uma Tech Spec aprovados em arquivos task-N.md executáveis, mesmo sem mencionar a palavra task.
 metadata:
-  version: 0.12.1
+  version: 0.13.0
 ---
 
 # Skill: gerar-tasks
@@ -103,7 +103,7 @@ Atualize o catálogo antes do checkpoint. Reavalie cada especialização da Tech
 
    Antes de preencher Resolução externa: COMPLETA, confira cada passo sem abrir fontes externas. Verifique se a decisão responde à pergunta e se o teste distingue o comportamento esperado do erro prevenido. Sem fonte pertinente, use a ausência justificada do modelo. Siga a revisão e a validação do passo 6 antes de anunciar prontidão.
 
-**Regras 10 e 11 (invioláveis):** o cruzamento com os documentos CORE (regra 10) e a geração da task de sincronização (regra 11) vivem integralmente em `{{SKILL_DIR}}/references/cruzamento-core.md` — incluindo os quatro alvos CORE, as categorias de extração, as divergências `DIV-XXX`, as mensagens MSG-001 a MSG-009 e o formato do Checkpoint combinado. Execute-as ANTES do Checkpoint, estritamente de leitura.
+**Regras 10 e 11 (invioláveis):** o cruzamento com os documentos CORE (regra 10) e a geração da task de sincronização (regra 11) vivem integralmente em `{{SKILL_DIR}}/references/cruzamento-core.md` — incluindo os quatro alvos CORE, as categorias de extração, as divergências `DIV-XXX`, as mensagens MSG-001 a MSG-009 e o formato do Checkpoint combinado. Execute-as ANTES do Checkpoint.
 
 </critical>
 
@@ -127,6 +127,8 @@ Se o recurso falhar, use primeiro o diretório anunciado pelo carregador, depois
 
 ## 3. Fluxo de Execução (7 passos)
 
+Execute primeiro `planejar` na raiz com `node "{{SKILL_DIR}}/scripts/consistencia-core.mjs" <operação> <diretório-da-feature> tasks [JSON]`. Para análise ou tratamento de divergências, consulte `{{SKILL_DIR}}/references/consistencia-core.md` sob demanda. Sob as mesmas condições da telemetria local, registre cada plano, leitura e gravação uma vez com `specifica-br telemetria registrar <tentativa> consistencia-core --core '<JSON de metricas>'`.
+
 1. **Análise e Contexto:** leia PRD e Tech Spec por seções completas conforme a regra 2. Localize os IDs e cabeçalhos; reutilize trechos inalterados já disponíveis. Se o recorte não cobrir objetivo, restrições ou rastreabilidade, amplie até o documento completo.
 2. **Quebra de Tarefas:** identifique dependências, quebre em passos lógicos e sequenciais. Pergunte-se: "um executor realizaria a task só lendo este arquivo?" Se não, detalhe mais.
 3. **Descoberta de Skills e MCPs:** execute a regra 8 (BLOCO-DESC) nos escopos PROJETO e GLOBAL.
@@ -147,9 +149,9 @@ Leve lacunas abertas para o relatório do passo 6.
 
 ### Continuação do fluxo
 
-5. **Cruzamento com os CORE:** execute a regra 10 e prepare a task de sincronização conforme a regra 11 (`{{SKILL_DIR}}/references/cruzamento-core.md`). Conclua o levantamento das divergências antes do Passo 6, em modo somente leitura.
+5. **Cruzamento com os CORE:** execute a regra 10 e prepare a task de sincronização conforme a regra 11 (`{{SKILL_DIR}}/references/cruzamento-core.md`). Conclua o levantamento das divergências antes do Passo 6.
 6. **Preparação e checkpoint:** aplique a auto-validação da regra 7. Com os templates efetivos, escreva o índice e todas as tasks completas, inclusive a candidata de sincronização, em `.rascunho-tasks/` dentro da feature. Use os nomes finais nessa subpasta e referências relativas ao destino final. Remova comentários de autoria e preserve metadata de status. Execute integralmente o protocolo abaixo antes de solicitar aprovação.
-7. **Publicação:** somente após o `DE ACORDO` para a versão revisada, confira que fontes e arquivos continuam idênticos aos avaliados. Publique cópias exatas das tasks na raiz da feature e o índice por último. Repita a validação da seção 5 na raiz. Se falhar, restaure a versão anterior e retome o passo 6.
+7. **Publicação:** somente após o `DE ACORDO` para a versão revisada, confira que fontes e arquivos continuam idênticos aos avaliados. Publique cópias exatas das tasks na raiz da feature e o índice por último. Repita a validação da seção 5 na raiz. Se falhar, restaure a versão anterior e retome o passo 6. Após publicação validada, registre como PLANEJADA cada DIV postergada aprovada, com o nome da task final.
 
 ### Protocolo obrigatório do passo 6
 
@@ -215,7 +217,7 @@ Regressão de custo em qualquer fase é sinal de leitura não dirigida: reduza o
 **Nota de sincronização:** o arquivo `{{SKILL_DIR}}/references/descoberta-skills-mcps.md` é compartilhado, byte a byte, com a skill `gerar-techspec` (BLOCO-DESC, CT-006). Qualquer alteração neste arquivo DEVE ser replicada no equivalente da skill irmã.
 
 <critical>
-Antes de gerar, releia o bloco `<critical>` do topo. Reforço: uma camada por task · todo `CT/ENV/SEC-XXX` mapeado · §9 de cada task com os cinco campos ou ausência justificada (nunca vazia) · metadata com todas as colunas · comentários `<!-- ... -->` removidos dos artefatos · nada de alterar documentos CORE aqui — só a task de sincronização, a partir de divergências aprovadas · checkpoint com "DE ACORDO" · validador `{{SKILL_DIR}}/scripts/validar-tasks.mjs` com exit 0.
+Antes de gerar, releia o bloco `<critical>` do topo. Reforço: uma camada por task · todo `CT/ENV/SEC-XXX` mapeado · §9 de cada task com os cinco campos ou ausência justificada (nunca vazia) · metadata com todas as colunas · comentários `<!-- ... -->` removidos dos artefatos · edição de CORE somente com aprovação explícita por DIV · checkpoint com "DE ACORDO" · validador `{{SKILL_DIR}}/scripts/validar-tasks.mjs` com exit 0.
 </critical>
 
 ## Rastreabilidade semântica

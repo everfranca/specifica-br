@@ -1,13 +1,27 @@
 import fs from 'fs-extra';
 import { Armazenamento } from './armazenamento.js';
 import path from 'node:path';
-import { ETAPAS, type Etapa, type Harness, type RegistroTelemetria, type IdentidadeTelemetria } from '../../types/telemetria.js';
+import { CONTADORES_CORE, type ContadoresCore, ETAPAS, type Etapa, type Harness, type RegistroTelemetria, type IdentidadeTelemetria } from '../../types/telemetria.js';
 import { GlobalConfigService } from '../global-config-service.js';
 import { assinatura, base, identificador } from './comum.js';
 import { caminhoPermitido, featureRelativa, identidade, revisao } from './identidade.js';
 import { lerFonte } from './importacao.js';
 import { observarExecutor } from './observador.js';
 import { gerarRelatorio, atribuir } from './relatorio.js';
+
+function lerContadoresCore(entrada: string): ContadoresCore {
+  try {
+    const dados = JSON.parse(entrada);
+    const chaves = Object.keys(dados);
+    if (chaves.length && chaves.every(chave => CONTADORES_CORE.some(c => c === chave) &&
+        Number.isSafeInteger(dados[chave]) && dados[chave] >= 0)) {
+      return dados;
+    }
+  } catch {
+    throw new Error('JSON inválido para os contadores CORE.');
+  }
+  throw new Error('Contadores CORE inválidos.');
+}
 
 export class TelemetriaService {
   private readonly armazenamento: Armazenamento;
@@ -114,17 +128,18 @@ export class TelemetriaService {
     return { importados, formato: leitura.formato, avisos: leitura.avisos };
   }
 
-  public async registrar(id: string, marco: string, opcoes: { referencia?: string; secao?: string; volume?: number; entrega?: RegistroTelemetria['entrega'] } = {}): Promise<void> {
-    const permitidos = ['descoberta-inicio', 'descoberta-fim', 'consulta-arquivo', 'consulta-mcp', 'consulta-skill', 'consulta-web',
+  public async registrar(id: string, marco: string, opcoes: { core?: string; referencia?: string; secao?: string; volume?: number; entrega?: RegistroTelemetria['entrega'] } = {}): Promise<void> {
+    const permitidos = ['consistencia-core', 'descoberta-inicio', 'descoberta-fim', 'consulta-arquivo', 'consulta-mcp', 'consulta-skill', 'consulta-web',
       'validacao-inicio', 'validacao-aprovada', 'validacao-falha', 'aprovacao-solicitada', 'aprovacao-concedida',
       'contexto-preparado', 'contexto-enviado', 'contexto-recuperado', 'certificacao-inicio', 'certificacao-aprovada', 'certificacao-falha'];
-    if (!permitidos.includes(marco) || (opcoes.volume !== undefined && (!Number.isSafeInteger(opcoes.volume) || opcoes.volume < 0)) ||
+    if ((marco === 'consistencia-core') !== (opcoes.core !== undefined) || !permitidos.includes(marco) || (opcoes.volume !== undefined && (!Number.isSafeInteger(opcoes.volume) || opcoes.volume < 0)) ||
       (opcoes.entrega && !['preparado', 'enviado', 'recuperado', 'leitura-local'].includes(opcoes.entrega))) {
       throw new Error('Marco, volume ou condição de entrega inválidos.');
     }
     const tentativa = await this.tentativa(id);
     const evento = { ...base('marco', 'cli-local'), tentativa: id, feature: tentativa.feature, etapa: tentativa.etapa,
-      task: tentativa.task, marco, referencia: opcoes.referencia ? assinatura(opcoes.referencia) : null,
+      task: tentativa.task, marco, core: opcoes.core === undefined ? undefined : lerContadoresCore(opcoes.core),
+      referencia: opcoes.referencia ? assinatura(opcoes.referencia) : null,
       secao: opcoes.secao ? this.idValido(opcoes.secao) : null, volume: opcoes.volume ?? null, entrega: opcoes.entrega,
       incluidoNaTentativa: marco.startsWith('certificacao-') };
     await this.gravar([evento]);

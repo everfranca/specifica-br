@@ -20,6 +20,7 @@ interface OpcoesTelemetria {
   referencia?: string;
   secao?: string;
   volume?: string;
+  core?: string;
   entrega?: RegistroTelemetria['entrega'];
   feature?: string;
   compararContextos?: boolean;
@@ -80,6 +81,7 @@ export function criarTelemetriaCommand(): Command {
     .description('Registra descoberta, consulta, validação, aprovação, contexto ou certificação')
     .option('--referencia <fonte>', 'Referência que será armazenada somente como assinatura')
     .option('--secao <id>', 'Identificador da seção')
+    .option('--core <json>', 'Contadores documentais da consistência CORE')
     .option('--volume <numero>', 'Volume observado em bytes')
     .option('--entrega <condicao>', 'preparado, enviado, recuperado ou leitura-local')
     .action(executar(async (id: string, marco: string, opcoes: OpcoesTelemetria) => {

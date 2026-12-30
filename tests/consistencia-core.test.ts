@@ -1,0 +1,180 @@
+import { afterEach, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const executar = promisify(execFile);
+const FEATURE = 'specs/features/cadastro-de-livros';
+const ARQUITETURA = 'specs/core/architecture.md';
+const CACHE = FEATURE + '/.cache/consistencia-core.json';
+const HISTORICO = FEATURE + '/divergencias-core.md';
+const ORIGINAL = '# Camadas\nContratos em Domain\n## Contratos de repositório\nContratos em Application\n## Outros\nSQL\n';
+let raiz: string;
+
+async function gravar(nome: string, conteudo: string): Promise<void> {
+  await writeFile(join(raiz, nome), conteudo);
+}
+
+async function chamar(operacao: string, entrada: unknown = {}, etapa = 'prd') {
+  const skill = etapa === 'execucao' ? 'executar-task' : 'gerar-' + etapa;
+  const script = resolve('dist/boilerplate/skills', skill, 'scripts/consistencia-core.mjs');
+  const { stdout } = await executar(process.execPath, [script, operacao, FEATURE, etapa, JSON.stringify(entrada)], { cwd: raiz });
+  return JSON.parse(stdout);
+}
+
+beforeEach(async () => {
+  raiz = await mkdtemp(join(tmpdir(), 'consistencia-core-'));
+  await mkdir(join(raiz, 'specs/core'), { recursive: true });
+  await gravar(ARQUITETURA, ORIGINAL);
+});
+
+afterEach(async () => {
+  await rm(raiz, { recursive: true, force: true });
+});
+
+test('inventário distingue ausência, falha e precedência e preserva hierarquia e blocos', async () => {
+  await gravar('CLAUDE.md', 'legado');
+  await mkdir(join(raiz, 'README.md'));
+  await gravar(ARQUITETURA, 'Antes\n# Pai\n**Filha**\n~~~js\n# Código\n~~~\n**Filha**\n```\n## Falso\n```\n');
+  const { indice, estados } = await chamar('inventariar');
+  assert.equal(estados['CLAUDE.md'], 'ENCONTRADO');
+  assert.equal(estados['README.md'], 'NAO_INSPECIONADO');
+  assert.equal(estados['specs/core/product_vision.md'], 'AUSENTE');
+  assert.deepEqual(indice.slice(0, 4).map((s: string[]) => s[2]), ['(início)', 'Pai', 'Pai / Filha', 'Pai / Filha']);
+  assert.notEqual(indice[2][0], indice[3][0]);
+  assert.equal(indice.length, 5);
+  const leitura = await chamar('ler', [indice[2][0]]);
+  assert.equal(leitura.metricas.bytes, Buffer.byteLength(leitura.trechos[0][3]));
+  assert.match(leitura.trechos[0][3], /# Código/);
+  assert.doesNotMatch(JSON.stringify(indice), /Código|Falso/);
+  await gravar('AGENTS.md', 'principal');
+  const plano = await chamar('planejar');
+  assert.equal(plano.estados['AGENTS.md'], 'ENCONTRADO');
+  assert.equal(plano.estados['CLAUDE.md'], undefined);
+  await chamar('registrar', { revisao: plano.revisao, analises: [{ alvos: plano.pendentes, concluida: true }] });
+  assert.equal((await chamar('validar')).completo, false);
+  await assert.rejects(chamar('ler', ['../../arquivo']));
+  await assert.rejects(readFile(join(raiz, HISTORICO)));
+});
+
+test('a alteração invalida apenas dependentes e a nova decisão técnica independe do hash dos CORE', async () => {
+  const { revisao, pendentes: [a, b, c] } = await chamar('planejar');
+  await assert.rejects(chamar('registrar', { revisao, analises: [{ alvos: [a] }] }));
+  await chamar('registrar', { revisao, analises: [
+    { alvos: [a], dependencias: [b], decisoes: ['RF-001'], concluida: true },
+    { alvos: [b, c], concluida: true }
+  ] });
+  const anterior = await chamar('planejar');
+  assert.equal(anterior.completo, true);
+  assert.equal(anterior.metricas.reutilizadas, 3);
+  await gravar(ARQUITETURA, ORIGINAL.replace('Application', 'Domain'));
+  await assert.rejects(chamar('registrar', { revisao: anterior.revisao, analises: [{ alvos: [b], concluida: true }] }));
+  const novo = await chamar('planejar');
+  assert.deepEqual(novo.pendentes, [a, b]);
+  assert.deepEqual(novo.alteradas, [b]);
+  assert.deepEqual(novo.revisar[0].decisoes, ['RF-001']);
+  await gravar(ARQUITETURA, ORIGINAL);
+  await gravar(FEATURE + '/techspec.md', '# CT-002\nPersistência');
+  assert.equal((await chamar('planejar', {}, 'techspec')).pendentes.length, 1);
+  await gravar(ARQUITETURA, ORIGINAL.replace('## Contratos', '# Contratos'));
+  const alteracao = await chamar('planejar');
+  assert.ok(alteracao.removidas.some(([id]: string[]) => id === b));
+  assert.ok(alteracao.pendentes.includes(a));
+  await rm(join(raiz, ARQUITETURA));
+  assert.equal((await chamar('planejar')).metricas.invalidadas, 3);
+});
+
+async function registrarConflito(estado = 'POSTERGADA'): Promise<void> {
+  const { revisao, pendentes: [a, b] } = await chamar('planejar');
+  const evento = { id: 'DIV-001', categoria: 'TECNICO', tipo: 'CONFLITO', estado,
+    evidencias: [{ ref: a, trecho: 'Contratos em Domain' }, { ref: b, trecho: 'Contratos em Application' }],
+    impacto: 'Local de ICatalogRepository', destino: ARQUITETURA, resolucao: 'Manter em Domain' };
+  await chamar('registrar', { revisao, eventos: [evento] });
+}
+
+test('a postergação sobrevive a sessões, protocolo incompatível e cache perdido ou corrompido', async () => {
+  await registrarConflito();
+  const original = await readFile(join(raiz, HISTORICO), 'utf8');
+  assert.equal(await readFile(join(raiz, ARQUITETURA), 'utf8'), ORIGINAL);
+  const cache = JSON.parse(await readFile(join(raiz, CACHE), 'utf8'));
+  assert.doesNotMatch(JSON.stringify(cache), /Manter em Domain|Contratos em Application/);
+  await gravar(CACHE, JSON.stringify({ ...cache, protocolo: 0 }));
+  assert.equal((await chamar('planejar')).cache, 'INCOMPATIVEL');
+  await gravar(CACHE, '{');
+  const plano = await chamar('resumir', {}, 'techspec');
+  assert.equal(plano.cache, 'CORROMPIDO');
+  assert.equal(plano.decisoes[0].resolucao, 'Manter em Domain');
+  assert.equal(plano.proximo, 'DIV-002');
+  await chamar('registrar', { revisao: plano.revisao, analises: [{ alvos: plano.pendentes, concluida: true, divergencias: ['DIV-001'] }] }, 'techspec');
+  assert.equal((await chamar('validar')).completo, true);
+  await rm(join(raiz, CACHE));
+  assert.equal((await chamar('resumir')).decisoes[0].estado, 'POSTERGADA');
+  assert.equal(await readFile(join(raiz, HISTORICO), 'utf8'), original);
+});
+
+test('sincronização filtra a task e reconfirma a base após correção', async () => {
+  await registrarConflito();
+  const { revisao } = await chamar('planejar', {}, 'tasks');
+  const task = 'task-4.md';
+  await chamar('registrar', { revisao, eventos: [{ id: 'DIV-001', estado: 'PLANEJADA', task }] }, 'tasks');
+  assert.deepEqual((await chamar('resumir', { task: 'task-2.md' }, 'execucao')).decisoes, []);
+  assert.equal((await chamar('resumir', { task }, 'execucao')).decisoes[0].evidencias.length, 2);
+  await gravar(ARQUITETURA, ORIGINAL.replace('Application', 'Domain'));
+  const plano = await chamar('resumir', { task }, 'execucao');
+  assert.deepEqual(plano.conferir, ['DIV-001']);
+  await chamar('registrar', { task, revisao: plano.revisao, eventos: [{ id: 'DIV-001', estado: 'CORRIGIDA' }] }, 'execucao');
+  const final = await chamar('resumir');
+  assert.deepEqual(final.conferir, []);
+  assert.equal(final.decisoes[0].estado, 'CORRIGIDA');
+  await gravar(ARQUITETURA, ORIGINAL);
+  assert.deepEqual((await chamar('planejar')).conferir, ['DIV-001']);
+});
+
+test('descarte só permite reabertura após alteração da evidência', async () => {
+  await registrarConflito('DESCARTADA');
+  const plano = await chamar('planejar');
+  assert.deepEqual(plano.decisoes, []);
+  const eventos = [{ id: 'DIV-001', estado: 'REABERTA' }];
+  await assert.rejects(chamar('registrar', { revisao: plano.revisao, eventos }));
+  await gravar(ARQUITETURA, ORIGINAL.replace('Application', 'API'));
+  const atual = await chamar('planejar');
+  await chamar('registrar', { revisao: atual.revisao, eventos });
+  assert.equal((await chamar('resumir')).decisoes[0].estado, 'REABERTA');
+});
+
+test('várias postergações exigem uma única task e preservam IDs omitidos', async () => {
+  await registrarConflito();
+  const plano = await chamar('planejar', {}, 'tasks');
+  assert.deepEqual(plano.candidatas, ['DIV-001']);
+  await gravar('AGENTS.md', 'Contratos em Domain');
+  const { indice } = await chamar('inventariar');
+  const evidencias = [
+    { ref: indice[1][0], trecho: 'Contratos em Application' },
+    { ref: indice[3][0], trecho: 'Contratos em Domain' }
+  ];
+  const revisao = (await chamar('planejar', {}, 'tasks')).revisao;
+  const evento = { id: 'DIV-002', estado: 'POSTERGADA', categoria: 'TECNICO', tipo: 'CONFLITO',
+    impacto: 'Regras do guia', destino: ARQUITETURA, resolucao: 'Manter em Domain', evidencias };
+  await chamar('registrar', { revisao, eventos: [evento] }, 'tasks');
+  const atual = await chamar('planejar', {}, 'tasks');
+  assert.deepEqual(atual.candidatas, ['DIV-001', 'DIV-002']);
+  const eventos = atual.candidatas.map((id: string, i: number) => ({ id, estado: 'PLANEJADA', task: 'task-' + (i + 1) + '.md' }));
+  await assert.rejects(chamar('registrar', { revisao: atual.revisao, eventos }, 'tasks'));
+  await chamar('registrar', { revisao: atual.revisao, eventos: [eventos[0]] }, 'tasks');
+  assert.deepEqual((await chamar('planejar', {}, 'tasks')).candidatas, ['DIV-002']);
+});
+
+test('o pacote npm inclui script e referência nas quatro skills', async () => {
+  const npm = process.env.npm_execpath;
+  const args = ['pack', '--dry-run', '--json', '--ignore-scripts'];
+  const { stdout } = npm ? await executar(process.execPath, [npm, ...args]) : await executar('npm', args);
+  const arquivos = new Set(JSON.parse(stdout)[0].files.map((arquivo: { path: string }) => arquivo.path));
+  for (const skill of ['gerar-prd', 'gerar-techspec', 'gerar-tasks', 'executar-task']) {
+    for (const recurso of ['references/consistencia-core.md', 'scripts/consistencia-core.mjs']) {
+      assert.ok(arquivos.has('dist/boilerplate/skills/' + skill + '/' + recurso));
+    }
+  }
+});

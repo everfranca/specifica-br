@@ -40,5 +40,5 @@ export async function lerCorpoDeExecucao(pacotePath?: string): Promise<string> {
     throw new Error(MENSAGEM_CORPO_INDISPONIVEL);
   }
 
-  return corpo;
+  return corpo.split('{{SKILL_DIR}}').join(path.resolve(path.dirname(caminho)).split(path.sep).join('/'));
 }

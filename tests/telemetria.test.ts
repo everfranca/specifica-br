@@ -563,3 +563,15 @@ test('duas instâncias não encerram a mesma tentativa com desfechos conflitante
   assert.equal(resultados.filter((resultado) => resultado.status === 'fulfilled').length, 1);
   assert.equal((await outra.ler()).filter((r) => r.tipo === 'fim').length, 1);
 });
+
+test('contadores CORE aceitam apenas medidas documentais e mantêm os tokens indisponíveis', async () => {
+  const id = await servico.iniciar(feature, 'prd');
+  const core = { bytes: 24, secoes: 1, reutilizadas: 3, invalidadas: 2, detectadas: 1, reapresentadas: 0 };
+  await servico.registrar(id, 'consistencia-core', { core: JSON.stringify(core) });
+  for (const entrada of ['{}', '{"bytes":-1}', '{"conteudo":"trecho"}', 'null', '{']) {
+    await assert.rejects(servico.registrar(id, 'consistencia-core', { core: entrada }), /CORE/);
+  }
+  const relatorio = await servico.relatorio(feature);
+  assert.deepEqual(relatorio.consistenciaCore.map(m => m.core), [core]);
+  assert.equal(relatorio.consistenciaCore[0].metricas.entrada.valor, null);
+});

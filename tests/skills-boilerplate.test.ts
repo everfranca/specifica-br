@@ -368,8 +368,8 @@ test('skill executar-task tem frontmatter com name, description e metadata.versi
   );
   assert.match(
     conteudo,
-    /^metadata:\n {2}version: 1\.2\.1$/m,
-    'skill executar-task: metadata.version ausente ou diferente de 1.2.1'
+    /^metadata:\n {2}version: 1\.3\.0$/m,
+    'skill executar-task: metadata.version ausente ou diferente de 1.3.0'
   );
 
   const corpo = conteudo.replace(/^---\n[\s\S]*?\n---\n/, '');
@@ -394,15 +394,15 @@ test('skill executar-task preserva os cinco marcadores do corpo literalmente', (
   }
 });
 
-test('skill executar-task nao possui subdiretorios nem token de diretorio da skill', () => {
-  const diretorio = path.join(DIRETORIO_SKILLS, 'executar-task');
-  const subdiretorios = readdirSync(diretorio, { withFileTypes: true })
-    .filter((entrada) => entrada.isDirectory());
-
-  assert.equal(subdiretorios.length, 0, 'skill executar-task nao deveria ter subdiretorios');
-
-  const conteudo = readFileSync(path.join(diretorio, 'SKILL.md'), 'utf-8');
-  assert.ok(!conteudo.includes('{{SKILL_DIR}}'), 'skill executar-task: sem recursos internos, o token de diretorio e proibido');
+test('as quatro skills distribuem recursos CORE idênticos e usam o diretório instalado', () => {
+  for (const recurso of ['references/consistencia-core.md', 'scripts/consistencia-core.mjs']) {
+    const esperado = readFileSync(path.join(DIRETORIO_SKILLS, 'gerar-prd', recurso));
+    for (const skill of ['gerar-prd', 'gerar-techspec', 'gerar-tasks', 'executar-task']) {
+      const diretorio = path.join(DIRETORIO_SKILLS, skill);
+      assert.deepEqual(readFileSync(path.join(diretorio, recurso)), esperado);
+      assert.ok(readFileSync(path.join(diretorio, 'SKILL.md'), 'utf8').includes('{{SKILL_DIR}}/' + recurso));
+    }
+  }
 });
 
 test('skill executar-task cobre a essencia do comando convertido', () => {

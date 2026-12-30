@@ -2,7 +2,7 @@
 name: gerar-techspec
 description: Gera a Especificação Técnica (Tech Spec) de uma funcionalidade a partir do PRD e do código existente, com varredura de 8 fronteiras de contratos, rastreabilidade DESCOBERTO/SOLICITADO/PROPOSTO, gate de qualidade único e validador determinístico pós-geração. Use esta skill SEMPRE que o usuário pedir "/gerar-techspec", "tech spec", "especificação técnica", "spec técnica" ou for transformar um PRD aprovado em decisões técnicas de implementação, mesmo sem mencionar o termo Tech Spec.
 metadata:
-  version: 0.8.1
+  version: 0.9.0
 ---
 
 # Skill: gerar-techspec
@@ -93,16 +93,18 @@ Se o recurso falhar, use primeiro o diretório anunciado pelo carregador, depois
 
 Siga a ordem abaixo e use a saída de cada análise como entrada da próxima etapa. Aguarde as decisões do usuário sempre que o fluxo exigir clarificação.
 
-### PASSO 0: Verificação de Arquitetura Global (Opcional)
+Execute primeiro `planejar` na raiz com `node "{{SKILL_DIR}}/scripts/consistencia-core.mjs" <operação> <diretório-da-feature> techspec [JSON]`. Para análise ou tratamento de divergências, consulte `{{SKILL_DIR}}/references/consistencia-core.md` sob demanda. Sob as mesmas condições da telemetria local, registre cada plano, leitura e gravação uma vez com `specifica-br telemetria registrar <tentativa> consistencia-core --core '<JSON de metricas>'`. Recupere orientações do PRD e aprofunde arquitetura, stack, contratos, padrões e dependências ainda não confrontados.
 
-Se `specs/core/architecture.md` existir: localizar cabeçalhos e ler as seções completas de invariantes (paradigma, stack com versões, padrões, estrutura, contratos). Reutilizar seções inalteradas já disponíveis; contexto insuficiente exige ampliar a leitura até o documento completo. Validar que a feature os respeita. Em caso de inconsistência (ex.: arquitetura define PostgreSQL, feature propõe MongoDB), listar o conflito e perguntar ao usuário (seguir global / propor mudança na global / justificar exceção). Se o arquivo não existir, prosseguir.
+### PASSO 0: Verificação de Arquitetura Global
+
+Se `specs/core/architecture.md` existir: localizar cabeçalhos e ler as seções completas de invariantes (paradigma, stack com versões, padrões, estrutura, contratos). Reutilizar seções inalteradas já disponíveis; contexto insuficiente exige ampliar a leitura até o documento completo. Validar que a feature os respeita. Em caso de inconsistência (ex.: arquitetura define PostgreSQL, feature propõe MongoDB), aplicar o protocolo de consistência CORE. Se o arquivo não existir, prosseguir.
 
 ### PASSO 1: Análise de Contexto e Padrões
 
 Extrair invariantes do projeto ANTES de olhar o PRD:
 
 1. `README.md` → stack exata (versões), frameworks obrigatórios, build/test/deploy.
-2. `AGENTS.md` → nomenclatura, convenções de código, princípios arquiteturais, libs padrão (logging, validação, DB).
+2. `AGENTS.md` (ou `CLAUDE.md` na ausência) → nomenclatura, convenções de código, princípios arquiteturais, libs padrão (logging, validação, DB).
 3. Montar internamente a **Tabela de Invariantes**:
 
 | Categoria | Invariante | Fonte | Observação |
@@ -210,7 +212,7 @@ O validador confere deterministicamente: zero placeholders residuais, seções o
 ## 5. Regras para Atualização de Status
 
 1. Inicie em `DRAFT`. Use `IN_PROGRESS` na primeira clarificação ou, sem perguntas, ao salvar para revisão após validação completa (gate sem problemas ALTO/MÉDIO e validador com exit 0).
-2. Informe caminho e status. Em uma linha, indique cobertura RF/RNF, totais de contratos por origem e resultado do validador. Resuma em até 5 tópicos e 120 palavras o escopo, arquitetura e persistência, contratos por finalidade, propostas e riscos relevantes. Omita tópicos vazios e dados repetidos. Reutilize decisões, tabela de contratos e validação em contexto. Consulte apenas trechos faltantes.
+2. Antes de cada pedido de aprovação, repita `planejar`, confronte somente decisões técnicas novas ou modificadas, mudanças nos CORE e dependências afetadas. Registre e valide sem reler integralmente os CORE por padrão. Informe caminho e status. Em uma linha, indique cobertura RF/RNF, totais de contratos por origem e resultado do validador. Resuma em até 5 tópicos e 120 palavras o escopo, arquitetura e persistência, contratos por finalidade, propostas e riscos relevantes. Omita tópicos vazios e dados repetidos. Reutilize decisões, tabela de contratos e validação em contexto. Consulte apenas trechos faltantes.
 3. Registre `aprovacao-solicitada`, pergunte **“Você aprova esta versão da TechSpec?”** e encerre o turno em `IN_PROGRESS`.
 4. Somente após aprovação explícita do usuário para a versão apresentada, marque `APPROVED` e registre `aprovacao-concedida`. Validação, clarificações, silêncio ou resposta ambígua não autorizam aprovação. Se houver ajustes, mantenha `IN_PROGRESS`, revise, revalide e repita a solicitação com resumo das mudanças.
 

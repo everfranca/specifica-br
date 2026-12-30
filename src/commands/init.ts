@@ -126,6 +126,7 @@ export async function runInitCommand(options: InitOptions = {}): Promise<void> {
     const copyResult = await fileService.createStructure(selectedTools, scope, Boolean(options.templates));
 
     showSuccessMessage(copyResult);
+    showInfoMessage('No .gitignore do projeto, acrescente /specs/features/*/.cache/consistencia-core.json e mantenha divergencias-core.md versionado.');
 
     showMissionMessage();
   } catch (error) {

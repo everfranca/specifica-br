@@ -7,9 +7,9 @@
 
 ## 1. Regra 10: Cruzamento com os documentos CORE
 
-### 10.1 Restrição de leitura
+### 10.1 Cobertura incremental
 
-Antes do Checkpoint, cruze as decisões do `prd.md` e do `techspec.md` da feature contra os documentos CORE do repositório. Esta etapa é **estritamente de leitura**: nenhum CORE é alterado durante a geração de tasks. A alteração ocorre só na execução da task de sincronização gerada a partir de divergências aprovadas.
+Retome o plano inicial, as orientações e as mudanças posteriores à Tech Spec. Complete as comparações pendentes, inclusive internas e entre CORE. Revalide cada POSTERGADA nas seções indicadas. Trate novas divergências e resoluções invalidadas pelo protocolo compartilhado antes de montar os rascunhos. Só edite imediatamente com aprovação explícita por ID. Replaneje após cada correção. Use `candidatas` do plano como filtro inicial. Inclua na task candidata somente postergações ainda existentes com resolução definida. Em regenerações, reconfirme as PLANEJADA ainda abertas e retorne-as a POSTERGADA antes de substituir a task anterior com autorização. Sem candidatas, omita a task.
 
 ### 10.2 Alvos (exatamente quatro, na raiz do repositório)
 
@@ -20,7 +20,7 @@ Antes do Checkpoint, cruze as decisões do `prd.md` e do `techspec.md` da featur
 | `readme` | `README.md` | Caminho único, raiz |
 | `guia_agentes` | `AGENTS.md` ou `CLAUDE.md` | Alvo único. Precedência para `AGENTS.md`; `CLAUDE.md` só quando `AGENTS.md` ausente |
 
-Cubra todas as seções de cada alvo existente. Reutilize seções integrais já lidas e inalteradas nesta execução; busque cabeçalhos para ler as demais uma vez. Se faltar contexto para comparar qualquer decisão, recupere o documento completo. Não descarte categorias ou divergências por limite de leitura. Alvo inexistente -> estado `AUSENTE`, ignorado **sem erro, sem aviso bloqueante e sem pergunta**. Alvo existente e ilegível -> `NAO_INSPECIONADO`.
+Cubra todas as seções de cada alvo existente. Reutilize comparações válidas do cache e seções inalteradas já disponíveis; busque cabeçalhos para ler as demais uma vez. Se faltar contexto para comparar qualquer decisão, recupere o documento completo. Não descarte categorias ou divergências por limite de leitura. Alvo inexistente -> estado `AUSENTE`, ignorado **sem erro, sem aviso bloqueante e sem pergunta**. Alvo existente e ilegível -> `NAO_INSPECIONADO`.
 
 Formato de apresentação do inventário:
 
@@ -56,11 +56,11 @@ Compare cada decisão ao CORE correspondente (tabela 10.4). Classificação **bi
 
 | Condição no CORE | Tipo |
 |:---|:---|
-| Decisão não consta (omissão), sem afirmação contrária | `EVOLUCAO` |
+| Decisão aprovada exige complemento ausente, sem afirmação contrária | `EVOLUCAO` |
 | CORE afirma algo incompatível com a decisão | `CONFLITO` |
 | Decisão já consta de forma equivalente | Nenhuma divergência |
 
-Cada divergência recebe `DIV-XXX` sequencial (três dígitos, a partir de `DIV-001`) e **6 campos obrigatórios:** 1) `id`; 2) `documento_alvo` (CORE a alterar, estado `ENCONTRADO`); 3) `secao_alvo`; 4) `evidencia` (`arquivo_origem` + `secao_origem` + `trecho` literal); 5) `categoria` (uma das quatro); 6) `tipo` (`EVOLUCAO`|`CONFLITO`). Divergência com qualquer campo ausente ou com placeholder é **descartada antes da apresentação** (MSG-005) e não pode ser aprovada nem virar sub-tarefa.
+Cada divergência inédita recebe do plano `DIV-XXX` estável e sequencial (três dígitos, a partir de `DIV-001`) e **6 campos obrigatórios:** 1) `id`; 2) `documento_alvo` (CORE a alterar, estado `ENCONTRADO`); 3) `secao_alvo`; 4) `evidencia` (`arquivo_origem` + `secao_origem` + `trecho` literal); 5) `categoria` (uma das quatro); 6) `tipo` (`EVOLUCAO`|`CONFLITO`). Divergência com qualquer campo ausente ou com placeholder é **descartada antes da apresentação** (MSG-005) e não pode ser aprovada nem virar sub-tarefa.
 
 ### 10.6 Mensagens (todas NÃO bloqueantes)
 
@@ -71,7 +71,7 @@ Cada divergência recebe `DIV-XXX` sequencial (três dígitos, a partir de `DIV-
 | MSG-003 | Feature sem `techspec.md` | Média | `Tech Spec não encontrada. O cruzamento cobriu apenas as decisões de produto do PRD.` |
 | MSG-004 | Feature sem `prd.md` | Alta | `PRD não encontrado. Cruzamento com os documentos CORE não executado.` |
 | MSG-005 | Divergência sem evidência completa | Média | `Divergência descartada por evidência incompleta.` |
-| MSG-006 | CORE existe e nenhuma divergência identificada | Baixa | `Documentos CORE alinhados às decisões desta feature.` |
+| MSG-006 | CORE existe, cobertura completa e nenhuma divergência identificada | Baixa | `Documentos CORE alinhados às decisões desta feature.` |
 
 MSG-001 -> cruzamento pulado, geração prossegue. MSG-004 -> cruzamento não executado, geração prossegue sem task de sincronização. MSG-006 -> nenhuma lista de divergências e nenhuma task de sincronização.
 
@@ -104,7 +104,7 @@ Responda com o DE ACORDO do plano e os IDs que aprova.
 
 ### 11.2 Aprovação item a item
 
-Nenhuma divergência é aprovada por padrão, inferência ou silêncio. A entrada é o "DE ACORDO" do plano com os IDs `DIV-XXX` aprovados. Divergência não citada é **DESCARTADA** e não aparece em nenhum artefato.
+Nenhuma divergência é aprovada por padrão, inferência ou silêncio. A entrada é o "DE ACORDO" do plano com os IDs `DIV-XXX` aprovados. ID omitido fica fora da task e conserva seu estado no histórico. Somente descarte explícito gera DESCARTADA. Se a seleção mudar, refaça os rascunhos, a revisão e o checkpoint. Sem IDs aprovados, não gere sincronização.
 
 ### 11.3 Unicidade e posição
 
@@ -121,10 +121,10 @@ A task de sincronização obedece ao template vigente; o `task-template.md` **n�
 | 2.1 Funcionais | Um item por divergência: `- [ ] (DIV-XXX) [descrição da alteração]` |
 | 2.3 Contratos | `Não aplicável: esta task edita documentação, não implementa contratos da seção 4 do techspec.md` |
 | 3. Plano de Execução | **Uma sub-tarefa (Passo) por documento CORE impactado** |
-| 5.1 Arquivos de Leitura | `prd.md`, `techspec.md` e cada CORE impactado |
-| 5.2 Arquivos para Escrita | **Exclusivamente** os CORE impactados; nenhum outro |
+| 5.1 Arquivos de Leitura | `prd.md`, `techspec.md` e cada CORE impactado e DIV atribuídas no histórico |
+| 5.2 Arquivos para Escrita | Somente CORE impactados, `divergencias-core.md` e `.cache/consistencia-core.json` da feature |
 | 6. Critérios de Aceite | Critérios do template + os específicos de 11.6 |
-| 7. Arquivos Relevantes | Documentos CORE impactados |
+| 7. Arquivos Relevantes | Documentos CORE impactados e histórico da feature |
 | 9. Skills e MCPs | Conforme regras 8 e 9, ou declaração de ausência com justificativa |
 
 ### 11.5 Schema de cada sub-tarefa da seção 3 da task gerada
@@ -142,6 +142,8 @@ A task de sincronização obedece ao template vigente; o `task-template.md` **n�
 ```
 
 **Validações bloqueantes na geração:** número de sub-tarefas **exatamente igual** ao de documentos CORE distintos referenciados pelas divergências aprovadas; toda sub-tarefa referencia ao menos um `DIV-XXX`; metadata com todas as colunas; seção 9 preenchida ou com ausência declarada.
+
+Transcreva também a conferência das evidências antes da edição, a exigência de nova decisão se invalidadas, a revalidação, o registro CORRIGIDA por ID e a invalidação do cache via script.
 
 ### 11.6 Regras de edição transcritas na própria task gerada (para o executor não reabrir PRD/Tech Spec)
 

@@ -1,4 +1,4 @@
-import { test, beforeEach, afterEach } from 'node:test';
+import { test, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs-extra';
 import os from 'node:os';
@@ -1064,19 +1064,18 @@ const PACOTE_TEMPLATE = path.join(
   'SKILL.md'
 );
 
-/** Executa com o Corpo de Execucao Empacotado temporariamente oculto, para simular ausencia. */
 async function semPacote<T>(fn: () => Promise<T>): Promise<T> {
-  const backup = `${PACOTE_TEMPLATE}.bak-test`;
-  const existia = await fs.pathExists(PACOTE_TEMPLATE);
-  if (existia) {
-    await fs.move(PACOTE_TEMPLATE, backup, { overwrite: true });
-  }
+  const leitura = fs.readFile;
+  const simulacao = mock.method(fs, 'readFile', (arquivo: unknown, ...args: unknown[]) => {
+    if (arquivo === PACOTE_TEMPLATE) {
+      return Promise.reject(Object.assign(new Error('Arquivo ausente'), { code: 'ENOENT' }));
+    }
+    return Reflect.apply(leitura, fs, [arquivo, ...args]);
+  });
   try {
     return await fn();
   } finally {
-    if (existia) {
-      await fs.move(backup, PACOTE_TEMPLATE, { overwrite: true });
-    }
+    simulacao.mock.restore();
   }
 }
 

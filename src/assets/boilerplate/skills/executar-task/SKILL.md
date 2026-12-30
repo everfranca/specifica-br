@@ -2,7 +2,7 @@
 name: executar-task
 description: Executa os itens pendentes de um task-N.md seguindo o contrato de execução declarado antes da implementação, com certificação de conclusão e registro de evidências. Use esta skill SEMPRE que o usuário pedir "executar task", "rodar a task", "implementar a tarefa <caminho do task-N.md>" ou apontar um arquivo de task pendente para implementar.
 metadata:
-  version: 1.2.1
+  version: 1.3.0
 ---
 
 # Skill: executar-task
@@ -50,6 +50,8 @@ Execute a task indicada pelo usuário ou pelo executor do lote.
   incompleto, TODOs ou placeholders; d) quando a task tem passo de testes, a suite
   completa passa (PASSO 4.1).
 </definicao_importante>
+
+Somente para sincronização CORE com histórico, execute primeiro `resumir` com `{"task":"task-N.md"}` na raiz com `node "{{SKILL_DIR}}/scripts/consistencia-core.mjs" <operação> <diretório-da-feature> execucao [JSON]`. Para análise ou tratamento de divergências, consulte `{{SKILL_DIR}}/references/consistencia-core.md` sob demanda. Sob as mesmas condições da telemetria local, registre cada plano, leitura e gravação uma vez com `specifica-br telemetria registrar <tentativa> consistencia-core --core '<JSON de metricas>'`. Confira exclusivamente os IDs da task, estado PLANEJADA, orientação, seções e trechos atuais antes de editar. Mudança concorrente que invalide a resolução exige nova decisão. Aplique apenas as alterações aprovadas. Repita o resumo, revalide as seções afetadas e registre CORRIGIDA com a revisão atual para cada item verificado. Isso atualiza o histórico e invalida comparações afetadas. Preserve pendências e as regras de certificação. Para task legada sem histórico, confira evidências e autorização na própria task.
 
 <input_files>
 0. Somente no modo compartilhado, CONTEXTO_DE_EXECUCAO opcional: contexto-execucao.md na pasta da task.
