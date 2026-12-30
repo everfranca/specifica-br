@@ -242,6 +242,8 @@ test('a segunda selecao, a de cabecalho, tambem e carrossel e abre apos a de lay
 
 test('com cor ativa todo title de cartao abre desligando o sublinhado do prompts', async () => {
   const forcaAnterior = process.env.FORCE_COLOR;
+  const semCorAnterior = process.env.NO_COLOR;
+  delete process.env.NO_COLOR;
   process.env.FORCE_COLOR = '3';
   try {
     const { deps, state } = fazerDeps({
@@ -261,6 +263,9 @@ test('com cor ativa todo title de cartao abre desligando o sublinhado do prompts
       assert.ok(title.startsWith(SEM_SUBLINHADO), 'title sem o prefixo que desliga o sublinhado');
     }
   } finally {
+    if (semCorAnterior !== undefined) {
+      process.env.NO_COLOR = semCorAnterior;
+    }
     if (forcaAnterior === undefined) {
       delete process.env.FORCE_COLOR;
     } else {

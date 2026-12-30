@@ -48,7 +48,7 @@ Selecione especializações que alterem uma decisão técnica. Registre a fonte 
 **Ordem de precedência operacional (sempre nesta sequência):**
 1. **EXPLORAR** — config (`package.json`, `*.csproj`, `go.mod`, `requirements.txt`, `docker-compose.yml`, `.env*`) + código (imports, migrations, schema) ANTES de qualquer decisão. Passos 1 e 2 são obrigatórios.
 2. **PROPOR** — decidir com base em PRD + padrões do projeto, rotulando a decisão como `PROPOSTO` e justificando-a.
-3. **PERGUNTAR** — só quando a lacuna for bloqueante (ALTO impacto) ou houver conflito PRD × Padrões.
+3. **CLARIFICAR** — só quando a lacuna for bloqueante (ALTO impacto) ou houver conflito PRD × Padrões.
 
 **Regras invioláveis:**
 - **ZERO ASSUNÇÕES SILENCIOSAS:** propor é permitido; assumir sem rótulo, não. Toda decisão não extraída diretamente do PRD/código/padrões DEVE ser rotulada `PROPOSTO` e justificada.
@@ -205,11 +205,14 @@ node {{SKILL_DIR}}/scripts/validar-techspec.mjs specs/features/[nome-da-funciona
 O validador confere deterministicamente: zero placeholders residuais, seções obrigatórias 1 a 9 presentes, zero comentários de autoria (exceto a metadata de status), origem preenchida (DESCOBERTO/SOLICITADO/PROPOSTO) em toda linha da Tabela Resumo de Contratos e em todo campo `Como Obtido`, seção 9 preenchida (itens ou variante de ausência) e zero caminhos pessoais absolutos no artefato.
 
 - **Exit 0** (OK): artefato conforme; prossiga para a Seção 5.
-- **Exit 1**: corrija CADA violação listada (com número de linha) e reexecute o validador. Repita o loop validar -> corrigir -> revalidar até obter exit 0. Somente então marque o arquivo como pronto.
+- **Exit 1**: corrija CADA violação listada (com número de linha) e reexecute o validador. Repita o loop validar -> corrigir -> revalidar até obter exit 0. Depois siga a Seção 5.
 
 ## 5. Regras para Atualização de Status
 
-Fluxo: `DRAFT → IN_PROGRESS → APPROVED`. `DRAFT` ao iniciar o Passo 1; `IN_PROGRESS` na primeira pergunta (Passo 4); `APPROVED` só após geração completa com o Gate de Qualidade sem problemas ALTO/MÉDIO. **NUNCA** marque `APPROVED` sem validação completa.
+1. Inicie em `DRAFT`. Use `IN_PROGRESS` na primeira clarificação ou, sem perguntas, ao salvar para revisão após validação completa (gate sem problemas ALTO/MÉDIO e validador com exit 0).
+2. Informe caminho e status. Em uma linha, indique cobertura RF/RNF, totais de contratos por origem e resultado do validador. Resuma em até 5 tópicos e 120 palavras o escopo, arquitetura e persistência, contratos por finalidade, propostas e riscos relevantes. Omita tópicos vazios e dados repetidos. Reutilize decisões, tabela de contratos e validação em contexto. Consulte apenas trechos faltantes.
+3. Registre `aprovacao-solicitada`, pergunte **“Você aprova esta versão da TechSpec?”** e encerre o turno em `IN_PROGRESS`.
+4. Somente após aprovação explícita do usuário para a versão apresentada, marque `APPROVED` e registre `aprovacao-concedida`. Validação, clarificações, silêncio ou resposta ambígua não autorizam aprovação. Se houver ajustes, mantenha `IN_PROGRESS`, revise, revalide e repita a solicitação com resumo das mudanças.
 
 ## 6. Orçamento de Contexto (meta por fase)
 
@@ -217,10 +220,10 @@ Fluxo: `DRAFT → IN_PROGRESS → APPROVED`. `DRAFT` ao iniciar o Passo 1; `IN_P
 - **Clarificação (Passo 4):** perguntas apenas para lacunas ALTO/MÉDIO remanescentes.
 - **Geração (Passos 5-6):** template efetivo + Tabela de Contratos + Tabela de Invariantes como fontes principais.
 
-Após salvar e validar, informe caminho, status, cobertura RF/RNF e contratos por origem, pendências e resultado do validador. Reproduza o texto integral apenas para exportação solicitada ou sem gravação disponível. Sem gravação, sinalize validações pendentes e não aprove.
+Reproduza o texto integral apenas para exportação solicitada ou sem gravação disponível. Sem gravação, sinalize validações pendentes e não aprove.
 
 <critical>
-Antes de gerar, confira o bloco `<critical>` inicial. Fechadas as lacunas ALTO/MÉDIO, conclua os Passos 5 e 6, validação com exit 0 e status no mesmo turno.
+Antes de gerar, confira o bloco `<critical>` inicial. Fechadas as lacunas ALTO/MÉDIO, conclua os Passos 5 e 6, valide e siga a Seção 5.
 </critical>
 
 ## Rastreabilidade semântica

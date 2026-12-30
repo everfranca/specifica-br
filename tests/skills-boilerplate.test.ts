@@ -1132,6 +1132,16 @@ const PRODUCT_VISION_CONTEXTO_COM_VIOLACOES = [
   '| **Operação** | Menos retrabalho |'
 ].join('\n');
 
+test('gerar-techspec aguarda aprovação explícita após resumir a versão validada', () => {
+  const conteudo = readFileSync(path.join(DIRETORIO_SKILLS, 'gerar-techspec', 'SKILL.md'), 'utf-8');
+  const regras = conteudo.slice(conteudo.indexOf('## 5. Regras'), conteudo.indexOf('## 6. Orçamento'));
+
+  assert.match(regras, /até 5 tópicos e 120 palavras/);
+  assert.match(regras, /Você aprova esta versão da TechSpec\?.*encerre o turno em `IN_PROGRESS`/);
+  assert.match(regras, /Somente após aprovação explícita do usuário para a versão apresentada, marque `APPROVED`/);
+  assert.doesNotMatch(conteudo, /status no mesmo turno/i);
+});
+
 test('bloco de descoberta (BLOCO-DESC CT-006) identico byte a byte entre gerar-techspec e gerar-tasks', () => {
   const caminhoTechspec = path.join(DIRETORIO_SKILLS, 'gerar-techspec', 'references', 'descoberta-skills-mcps.md');
   const caminhoTasks = path.join(DIRETORIO_SKILLS, 'gerar-tasks', 'references', 'descoberta-skills-mcps.md');
