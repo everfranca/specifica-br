@@ -1041,3 +1041,29 @@ test('OpenCode e Claude Code entregam recorte parcial sem afirmar injeção inte
     assert.ok(!args.includes('--append-system-prompt-file'));
   }
 });
+
+test('OpenCode desabilita --title apenas no lote incompatível', async () => {
+  const runner = fakeRunner([
+    { exitCode: 1, stdout: 'DESCRIPTION\n  Run OpenCode\nUSAGE\n  opencode run [flags]',
+      stderr: 'ERROR\n  Unrecognized flag: --title in command opencode run' },
+    { stdout: NDJSON_UM_PASSO },
+    { stdout: NDJSON_UM_PASSO },
+  ]);
+  const { adapter } = await adapterComTemplate({ runner });
+  const task = entradaDeTask({ sessionTitle: 'Task-1 Cadastro de "Livros"' });
+  const resultado = await adapter.runTask(task, '/projeto');
+  assert.equal(resultado.isError, false);
+  await adapter.runTask(task, '/projeto');
+  assert.equal(runner.calls.length, 3);
+  const args = runner.calls[0].args;
+  assert.equal(args[args.indexOf('--title') + 1], task.sessionTitle);
+  assert.deepEqual(runner.calls[1].args, adapter.buildTaskArgs(entradaDeTask()));
+  assert.deepEqual(runner.calls[2].args, runner.calls[1].args);
+});
+
+test('OpenCode preserva falha após início da sessão', async () => {
+  const runner = fakeRunner([{ exitCode: 1, stdout: NDJSON_UM_PASSO, stderr: 'unknown flag: --title' }]);
+  const { adapter } = await adapterComTemplate({ runner });
+  await adapter.runTask(entradaDeTask({ sessionTitle: 'Task-1 Cadastro' }), '/projeto');
+  assert.equal(runner.calls.length, 1);
+});

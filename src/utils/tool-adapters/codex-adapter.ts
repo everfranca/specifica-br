@@ -92,6 +92,8 @@ export class CodexAdapter implements ToolAdapter {
     relatoDeModeloEfetivo: true,
   };
 
+  private nomeacaoDesativada = false;
+
   constructor(
     private readonly runner: ProcessRunner = processRunner,
     private readonly onAviso?: (mensagem: string) => void
@@ -212,6 +214,7 @@ export class CodexAdapter implements ToolAdapter {
         return undefined;
       });
     const execucao = await this.executarDialogo(entrada.opcoes, cwd, prompt, onStderrChunk, signal, {
+      sessionTitle: entrada.sessionTitle,
       developerInstructions: (dirigido ? undefined : entrada.contextoTask) ?? (developerInstructions?.trim() ? `${AVISO_CONTEXTO_INJETADO}\n\n${developerInstructions}` : undefined),
     });
     if (dirigido && entrada.contextoTask && execucao.numTurns > 0) {
@@ -242,7 +245,7 @@ export class CodexAdapter implements ToolAdapter {
     prompt: string | null,
     onStderrChunk?: (chunk: string) => void,
     signal?: AbortSignal,
-    execucao: { developerInstructions?: string; args?: string[]; timeoutMs?: number } = {}
+    execucao: { sessionTitle?: string; developerInstructions?: string; args?: string[]; timeoutMs?: number } = {}
   ): Promise<TaskResult> {
     const inicio = Date.now();
     const sandbox = this.modoDePermissaoEfetivo();
@@ -278,6 +281,30 @@ export class CodexAdapter implements ToolAdapter {
       timer = setTimeout(() => falhar('timeout', `Codex excedeu o tempo de resposta em ${metodo}`), TIMEOUT_RPC_MS);
       if (!enviar({ id, method: metodo, params })) {
         falhar('protocol_error', `Canal de entrada do Codex indisponível em ${metodo}`);
+      }
+    };
+
+    let pedidoNome: number | undefined;
+    let nomeacaoConfirmada: boolean | undefined;
+    const concluirNomeacao = (sucesso: boolean): void => {
+      clearTimeout(timer);
+      nomeacaoConfirmada = sucesso;
+      if (!sucesso) {
+        this.onAviso?.('Não foi possível nomear a sessão do Codex.');
+      }
+      io.close();
+    };
+
+    const nomearSessao = (): void => {
+      if (!execucao.sessionTitle || this.nomeacaoDesativada || signal?.aborted || status === 'interrupted') {
+        io.close();
+        return;
+      }
+      pedidoNome = ++sequencia;
+      timer = setTimeout(() => concluirNomeacao(false), 2000);
+      const params = { threadId: sessao, name: execucao.sessionTitle };
+      if (!enviar({ id: pedidoNome, method: 'thread/name/set', params })) {
+        concluirNomeacao(false);
       }
     };
 
@@ -324,9 +351,11 @@ export class CodexAdapter implements ToolAdapter {
         }
         status = recebido;
         if (status !== 'completed') {
-          falhar(status, `Codex encerrou o turno com status ${status}`);
+          const mensagem = 'Codex encerrou o turno com status ' + status;
+          falha = { codigo: status, mensagem };
+          onStderrChunk?.(mensagem + '\n');
         }
-        io.close();
+        nomearSessao();
       }
     };
 
@@ -377,7 +406,20 @@ export class CodexAdapter implements ToolAdapter {
     };
 
     const ler = (linha: string): void => {
+      if (nomeacaoConfirmada !== undefined) {
+        return;
+      }
       const msg: unknown = JSON.parse(linha);
+      if (pedidoNome !== undefined) {
+        if (objeto(msg) && typeof msg.method === 'string') {
+          return;
+        }
+        if (objeto(msg) && msg.id === pedidoNome && objeto(msg.error) && msg.error.code === -32601) {
+          this.nomeacaoDesativada = true;
+        }
+        concluirNomeacao(objeto(msg) && msg.id === pedidoNome && objeto(msg.result) && !('error' in msg));
+        return;
+      }
       if (!objeto(msg) || (msg.jsonrpc !== undefined && msg.jsonrpc !== '2.0')) {
         throw new Error('mensagem JSON-RPC inválida');
       }
@@ -455,6 +497,10 @@ export class CodexAdapter implements ToolAdapter {
               try {
                 ler(linha);
               } catch (erro) {
+                if (pedidoNome !== undefined) {
+                  concluirNomeacao(false);
+                  break;
+                }
                 const motivo = erro instanceof SyntaxError ? 'JSON inválido' : erro instanceof Error ? erro.message : 'mensagem inválida';
                 falhar('protocol_error', `Protocolo Codex: ${motivo}`);
               }
@@ -476,7 +522,13 @@ export class CodexAdapter implements ToolAdapter {
       clearTimeout(timer);
     }
 
-    if (buffer.trim() && !falha && !filho.aborted && !filho.signal && filho.exitCode === 0) {
+    if (pedidoNome !== undefined && !nomeacaoConfirmada && !filho.aborted) {
+      if (nomeacaoConfirmada === undefined) {
+        this.onAviso?.('Codex desconectado durante a nomeação da sessão.');
+      }
+      filho = { ...filho, exitCode: 0, signal: null, timedOut: false };
+    }
+    if (pedidoNome === undefined && buffer.trim() && !falha && !filho.aborted && !filho.signal && filho.exitCode === 0) {
       falhar('protocol_error', 'Protocolo Codex: saída JSON truncada');
     }
     const desfecho = {

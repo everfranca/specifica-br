@@ -220,8 +220,8 @@ export function getAdapter(slug: ExecutorToolSlug, deps: AdapterDeps = {}): Tool
     return adapterOpenCode;
   }
 
-  if (deps.runner !== undefined) {
-    return new ClaudeCodeAdapter(deps.runner);
+  if (deps.runner !== undefined || deps.onAviso !== undefined) {
+    return new ClaudeCodeAdapter(deps.runner, deps.onAviso);
   }
 
   if (!adapterClaudeCode) {

@@ -74,6 +74,7 @@ export interface DesfechoDoFilho {
 }
 
 export interface BuildTaskArgsInput {
+  sessionTitle?: string;
   taskPath: string;
   opcoes: ExecutarTasksOptions;
   extraDirs: string[];

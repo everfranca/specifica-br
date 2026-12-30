@@ -15,6 +15,7 @@ import type { ToolSlug } from '../../types/config.js';
 import { OPENCODE_AGENTE_EXECUTOR } from '../../types/executar-tasks.js';
 import { OpenCodeExecutorConfigService } from '../opencode-executor-config.js';
 import { lerCorpoDeExecucao } from '../corpo-execucao.js';
+import { OpcaoTitulo } from './opcao-titulo.js';
 import { ProcessRunner, processRunner } from '../process-runner.js';
 import { detectRateLimit } from './rate-limit.js';
 import { escaparRegExp, numeroOuZero } from './parse-helpers.js';
@@ -148,6 +149,8 @@ export class OpenCodeAdapter implements ToolAdapter {
   private arquivoDaTaskCorrente = '';
   private readonly leitorDeCorpo: (pacotePath?: string) => Promise<string>;
 
+  private readonly titulo = new OpcaoTitulo('--title');
+
   constructor(
     private readonly runner: ProcessRunner = processRunner,
     private readonly configService: OpenCodeExecutorConfigService = new OpenCodeExecutorConfigService(),
@@ -220,6 +223,7 @@ export class OpenCodeAdapter implements ToolAdapter {
       '--agent',
       OPENCODE_AGENTE_EXECUTOR,
       '--auto',
+      ...this.titulo.argumentos(entrada.sessionTitle),
     ];
 
     const partes: string[] = ['TELEMETRIA_GERIDA_PELA_CLI=1', this.corpoDeExecucao, taskPath];
@@ -550,14 +554,14 @@ export class OpenCodeAdapter implements ToolAdapter {
   ): Promise<TaskResult> {
     this.modeloEmUso = modelo;
 
-    const resultado = await this.runner.run(getExecutavel(this.slug), args, {
+    const resultado = await this.titulo.executar(args, argumentos => this.runner.run(getExecutavel(this.slug), argumentos, {
       cwd,
       env: this.buildEnv(false),
       stdin: 'ignore',
       onStderrChunk,
       signal,
       timeoutMs: timeoutMs && timeoutMs > 0 ? timeoutMs : undefined,
-    });
+    }), this.onAviso, signal);
 
     return this.parseResult(resultado.exitCode, resultado.stdout, resultado.stderr, {
       signal: resultado.signal,

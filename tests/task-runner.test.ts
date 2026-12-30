@@ -2450,10 +2450,10 @@ test('CT-031: lote OpenCode em dry-run congela a sequencia literal de argv por t
     ([kind, texto]) => kind === 'info' && texto.startsWith('dry-run: ')
   );
   assert.equal(linhas.length, 2);
-  const argvEsperado = (taskPath: string): string =>
-    `dry-run: opencode run --standalone --format json --model zai/glm-4.6#high --agent specifica-executor --auto TELEMETRIA_GERIDA_PELA_CLI=1\n\nCORPO-EXECUTAR-TASK\n\n${taskPath}`;
-  assert.equal(linhas[0][1], argvEsperado(tasks[0].caminho));
-  assert.equal(linhas[1][1], argvEsperado(tasks[1].caminho));
+  const argvEsperado = (taskPath: string, numero: number): string =>
+    `dry-run: opencode run --standalone --format json --model zai/glm-4.6#high --agent specifica-executor --auto --title Task-${numero} Feature TELEMETRIA_GERIDA_PELA_CLI=1\n\nCORPO-EXECUTAR-TASK\n\n${taskPath}`;
+  assert.equal(linhas[0][1], argvEsperado(tasks[0].caminho, 1));
+  assert.equal(linhas[1][1], argvEsperado(tasks[1].caminho, 2));
 });
 
 test('CT-020: lote ClaudeCode em dry-run congela a sequencia literal de argv por task', async () => {
@@ -2475,10 +2475,10 @@ test('CT-020: lote ClaudeCode em dry-run congela a sequencia literal de argv por
     ([kind, texto]) => kind === 'info' && texto.startsWith('dry-run: ')
   );
   assert.equal(linhas.length, 2);
-  const argvEsperado = (taskPath: string): string =>
-    `dry-run: claude -p TELEMETRIA_GERIDA_PELA_CLI=1\n\n${corpo}\n\n${taskPath} --output-format json --model sonnet --effort medium --permission-mode bypassPermissions --exclude-dynamic-system-prompt-sections`;
-  assert.equal(linhas[0][1], argvEsperado(tasks[0].caminho));
-  assert.equal(linhas[1][1], argvEsperado(tasks[1].caminho));
+  const argvEsperado = (taskPath: string, numero: number): string =>
+    `dry-run: claude -p TELEMETRIA_GERIDA_PELA_CLI=1\n\n${corpo}\n\n${taskPath} --name Task-${numero} Feature --output-format json --model sonnet --effort medium --permission-mode bypassPermissions --exclude-dynamic-system-prompt-sections`;
+  assert.equal(linhas[0][1], argvEsperado(tasks[0].caminho, 1));
+  assert.equal(linhas[1][1], argvEsperado(tasks[1].caminho, 2));
 });
 
 test('CT-035: entrega do destilado uma vez por construcao e remocao do arquivo de apoio uma unica vez no encerramento', async () => {

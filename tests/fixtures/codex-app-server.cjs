@@ -124,6 +124,18 @@ linha.on('line', (conteudo) => {
       }
       break;
     }
+    case 'thread/name/set':
+      assert.equal(params.threadId, threadId);
+      if (cenario === 'nome-ausente') {
+        enviar({ id, error: { code: -32601, message: 'Método indisponível' } });
+      } else if (cenario === 'nome-desconectado') {
+        process.exit(1);
+      } else if (cenario === 'nome-invalido') {
+        responder(null);
+      } else if (cenario !== 'nome-timeout') {
+        responder({});
+      }
+      break;
     case 'turn/interrupt':
       assert.deepEqual(params, { threadId, turnId });
       responder({});

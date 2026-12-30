@@ -185,6 +185,8 @@ test('a CLI compilada usa o procedimento do pacote e mantém uma sessão indepen
   assert.equal(chamadas.filter((c) => c.method === 'account/read').length, 1);
   const sessoes = chamadas.filter((c) => c.method === 'thread/start');
   assert.equal(sessoes.length, 3);
+  const nomes = chamadas.filter(c => c.method === 'thread/name/set');
+  assert.deepEqual(nomes.map(c => c.params.name), ['Task-1 feature com espaços', 'Task-2 feature com espaços']);
   assert.equal(sessoes[0].params.ephemeral, true);
   assert.ok(sessoes.every((s) => s.params.sandbox === 'danger-full-access'));
   const turnos = chamadas.filter((c) => c.method === 'turn/start');
@@ -352,4 +354,22 @@ test('Codex ignora pacote existente em directed e envia apenas a seção de auth
   const novas = (await f.chamadas()).slice(chamadas.length);
   assert.ok(novas.some(c => String(c.params?.developerInstructions).includes('Trecho autoral')));
   assert.doesNotMatch(JSON.stringify(novas), /CONTEUDO OBSOLETO/);
+});
+
+test('falha ao nomear não interrompe o lote nem repete turnos', posix, async (t) => {
+  for (const cenario of ['nome-ausente', 'nome-desconectado', 'nome-invalido', 'nome-timeout']) {
+    await t.test(cenario, async (sub) => {
+      const f = await preparar(sub, cenario);
+      await writeFile(path.join(f.feature, 'prd.md'), '| **Feature** | Autenticação do Usuário |');
+      const resultado = await f.rodar(['--skip-preflight', '--stop-on-failure']);
+      assert.equal(resultado.codigo, 0, resultado.saida);
+      const chamadas = await f.chamadas();
+      assert.equal(chamadas.filter(c => c.method === 'turn/start').length, 2);
+      const nomes = chamadas.filter(c => c.method === 'thread/name/set');
+      assert.equal(nomes.length, cenario === 'nome-ausente' ? 1 : 2);
+      assert.equal(nomes[0].params.name, 'Task-1 Autenticação do Usuário');
+      const fins = (await f.eventos()).filter(e => e.event === 'end');
+      assert.deepEqual(fins.map(e => e.subtype), ['completed', 'completed']);
+    });
+  }
 });

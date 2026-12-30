@@ -1,3 +1,4 @@
+import { nomeDaFeature, tituloSessao } from './titulo-sessao.js';
 import { validarResolucao } from '../boilerplate/skills/gerar-tasks/scripts/resolucao-externa.mjs';
 import { prepararContexto } from './contexto-task.js';
 import { randomUUID } from 'node:crypto';
@@ -358,6 +359,7 @@ export class TaskRunner {
   /** Marco do inicio do lote, para `Tempo total` do resumo e do `run_end` (RF-010). */
   private readonly inicioDoLote: number;
 
+  private nomeFeature = '';
   private ultimoPack: PackResult | null = null;
 
   constructor(private readonly deps: TaskRunnerDeps) {
@@ -464,6 +466,10 @@ export class TaskRunner {
    */
   public async run(tasks: TaskInfo[]): Promise<RunEndMotivo> {
     const total = tasks.length;
+    this.nomeFeature = await nomeDaFeature(this.deps.featureDir).catch(() => {
+      this.deps.layout.message('aviso', 'Não foi possível definir o título das sessões.');
+      return '';
+    });
 
     // Passo 2 da secao 5.1 (CT-055 estendido para K adapters): preparacao unica
     // por adapter distinto do lote, na ordem de primeira ocorrencia, antes da
@@ -778,6 +784,7 @@ export class TaskRunner {
     const extraDirs =
       this.deps.extraDirsPorFerramenta?.get(ferramenta) ?? this.deps.extraDirs;
     const entrada: BuildTaskArgsInput = {
+      sessionTitle: tituloSessao(task.numero, this.nomeFeature),
       taskPath: task.caminho,
       opcoes: opcoesDaTask,
       extraDirs,

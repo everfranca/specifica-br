@@ -14,6 +14,7 @@ import type {
 } from '../../types/tool-adapter.js';
 import type { ToolSlug } from '../../types/config.js';
 import { lerCorpoDeExecucao } from '../corpo-execucao.js';
+import { OpcaoTitulo } from './opcao-titulo.js';
 import { ProcessRunner, processRunner } from '../process-runner.js';
 import { escaparRegExp, numeroOuZero } from './parse-helpers.js';
 import { detectRateLimit } from './rate-limit.js';
@@ -65,7 +66,12 @@ export class ClaudeCodeAdapter implements ToolAdapter {
 
   private corpoDeExecucao: string | null = null;
 
-  constructor(private readonly runner: ProcessRunner = processRunner) {}
+  private readonly titulo = new OpcaoTitulo('--name');
+
+  constructor(
+    private readonly runner: ProcessRunner = processRunner,
+    private readonly onAviso?: (mensagem: string) => void
+  ) {}
 
   public async preparar(): Promise<void> {
     this.corpoDeExecucao = await lerCorpoDeExecucao();
@@ -105,6 +111,7 @@ export class ClaudeCodeAdapter implements ToolAdapter {
     const args: string[] = [
       '-p',
       `TELEMETRIA_GERIDA_PELA_CLI=1\n\n${this.corpoDeExecucao}\n\n${taskPath}${entrada.contextoTask ? `\n\n${entrada.contextoTask}` : ''}${contextoExecucaoPath ? `\n\n${AVISO_CONTEXTO_INJETADO}` : ''}`,
+      ...this.titulo.argumentos(entrada.sessionTitle),
       '--output-format',
       'json',
       '--model',
@@ -472,13 +479,13 @@ export class ClaudeCodeAdapter implements ToolAdapter {
     const args = this.buildTaskArgs(entrada);
     const env = this.buildEnv(entrada.opcoes.cacheTuning);
 
-    const resultado = await this.runner.run(getExecutavel(this.slug), args, {
+    const resultado = await this.titulo.executar(args, argumentos => this.runner.run(getExecutavel(this.slug), argumentos, {
       cwd,
       env,
       stdin: 'ignore',
       onStderrChunk,
       signal,
-    });
+    }), this.onAviso, signal);
 
     return this.parseResult(resultado.exitCode, resultado.stdout, resultado.stderr, {
       signal: resultado.signal,

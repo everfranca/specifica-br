@@ -850,3 +850,23 @@ test('CT-055: OpenCodeAdapter declara modoDeExecucao processo_privado na serie 2
 
   assert.strictEqual(contratual.modoDeExecucao, 'processo_privado');
 });
+
+test('Claude omite --name após recusa explícita e preserva o prompt', async () => {
+  const resposta = { exitCode: 1, stderr: "error: unknown option '--name'" };
+  const runner = fakeRunner(resposta);
+  const adapter = await adapterPreparado(runner);
+  const task = entrada({ sessionTitle: 'Task-12 Autenticação do Usuário' });
+  await adapter.runTask(task, '/proj');
+  assert.equal(runner.calls.length, 2);
+  const args = runner.calls[0].args;
+  assert.equal(args[args.indexOf('--name') + 1], task.sessionTitle);
+  assert.deepEqual(runner.calls[1].args, adapter.buildTaskArgs(entrada()));
+  assert.ok(!adapter.buildTaskArgs(task).includes('--name'));
+});
+
+test('Claude preserva falha ambígua sem repetir a execução', async () => {
+  const runner = fakeRunner({ exitCode: 1, stderr: 'Erro de sessão com --name' });
+  const adapter = await adapterPreparado(runner);
+  await adapter.runTask(entrada({ sessionTitle: 'Task-1 Cadastro' }), '/proj');
+  assert.equal(runner.calls.length, 1);
+});
