@@ -394,10 +394,10 @@ test('skill executar-task preserva os cinco marcadores do corpo literalmente', (
   }
 });
 
-test('as quatro skills distribuem recursos CORE idênticos e usam o diretório instalado', () => {
+test('as cinco skills distribuem recursos CORE idênticos e usam o diretório instalado', () => {
   for (const recurso of ['references/consistencia-core.md', 'scripts/consistencia-core.mjs']) {
     const esperado = readFileSync(path.join(DIRETORIO_SKILLS, 'gerar-prd', recurso));
-    for (const skill of ['gerar-prd', 'gerar-techspec', 'gerar-tasks', 'executar-task']) {
+    for (const skill of ['gerar-prd', 'gerar-techspec', 'planejar-tasks', 'gerar-tasks', 'executar-task']) {
       const diretorio = path.join(DIRETORIO_SKILLS, skill);
       assert.deepEqual(readFileSync(path.join(diretorio, recurso)), esperado);
       assert.ok(readFileSync(path.join(diretorio, 'SKILL.md'), 'utf8').includes('{{SKILL_DIR}}/' + recurso));

@@ -17,6 +17,7 @@ const TEMPLATES_POR_SKILL = {
   'gerar-prd': ['prd-template.md'],
   'realizar-codereview': ['codereview-template.md'],
   'gerar-techspec': ['techspec-template.md'],
+  'planejar-tasks': ['plano-tasks-template.md'],
   'gerar-tasks': ['task-template.md', 'tasks-template.md'],
   'gerar-visao': ['architecture-template.md', 'product_vision-template.md'],
   'gerar-contexto': ['architecture-template.md', 'product_vision-template.md'],

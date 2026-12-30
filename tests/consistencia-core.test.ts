@@ -54,7 +54,7 @@ test('inventário distingue ausência, falha e precedência e preserva hierarqui
   const plano = await chamar('planejar');
   assert.equal(plano.estados['AGENTS.md'], 'ENCONTRADO');
   assert.equal(plano.estados['CLAUDE.md'], undefined);
-  await chamar('registrar', { revisao: plano.revisao, analises: [{ alvos: plano.pendentes, concluida: true }] });
+  await assert.rejects(chamar('registrar', { revisao: plano.revisao, analises: [{ alvos: plano.pendentes, concluida: true }] }), erroCore('DOCUMENTO_ILEGIVEL'));
   assert.equal((await chamar('validar')).completo, false);
   await assert.rejects(chamar('ler', ['../../arquivo']));
   await assert.rejects(readFile(join(raiz, HISTORICO)));
@@ -182,4 +182,121 @@ test('o pacote npm inclui script e referência nas skills do fluxo', async () =>
       assert.ok(arquivos.has('dist/boilerplate/skills/' + skill + '/' + recurso));
     }
   }
+});
+
+test('planejamento guiado separa seções de divergências e retoma lotes pela revisão', async () => {
+  const etapa = 'planejar-tasks';
+  const planejar = () => chamar('planejar', { guiado: true }, etapa);
+  await gravar(ARQUITETURA, Array.from({ length: 13 }, (_, i) => '# Título ' + i + '\nTexto\n').join(''));
+  await gravar('README.md', '# Guia');
+  const inicio = await planejar();
+  assert.equal(inicio.pendentes, 14);
+  assert.deepEqual(inicio.porDocumento, { [ARQUITETURA]: 13, 'README.md': 1 });
+  assert.deepEqual(inicio.abertas, []);
+  assert.equal(inicio.proximoIdDisponivel, 'DIV-001');
+  assert.equal(inicio.lote.length, 12);
+  const leitura = await chamar('ler', { lote: inicio.revisao }, etapa);
+  assert.equal(leitura.trechos.length, 12);
+  assert.equal(leitura.trechos[0][2], inicio.lote[0].titulo);
+  for (const restantes of [14, 2, 1]) {
+    const plano = await planejar();
+    assert.equal(plano.pendentes, restantes);
+    const alvos = plano.lote.map((s: { id: string }) => s.id);
+    await chamar('registrar', { revisao: plano.revisao, analises: [{ alvos, concluida: true }] }, etapa);
+  }
+  await assert.rejects(chamar('ler', { lote: inicio.revisao }, etapa));
+  const fim = await planejar();
+  assert.equal(fim.completo, true);
+  assert.deepEqual(fim.lote, []);
+  assert.match(fim.acao, /Validar/);
+  assert.equal((await chamar('validar', {}, etapa)).pendentes, 0);
+});
+
+test('ajuda explica a etapa omitida no inventário e permite corrigir a chamada', async () => {
+  const script = resolve('dist/boilerplate/skills/planejar-tasks/scripts/consistencia-core.mjs');
+  const rodar = (...args: string[]) => executar(process.execPath, [script, ...args], { cwd: raiz });
+  await assert.rejects(rodar('inventariar', FEATURE), (erro: { stdout: string }) => {
+    assert.match(JSON.parse(erro.stdout).erro, /etapa.*planejar-tasks/);
+    return true;
+  });
+  const ajuda = JSON.parse((await rodar('--help')).stdout);
+  assert.match(ajuda.exemplo, /inventariar .* planejar-tasks/);
+  assert.equal((await chamar('inventariar', {}, 'planejar-tasks')).indice.length, 3);
+});
+
+const ETAPA = 'planejar-tasks';
+
+function erroCore(codigo: string) {
+  return (erro: { stdout: string }): boolean => {
+    const saida = JSON.parse(erro.stdout);
+    assert.equal(saida.codigo, codigo);
+    assert.equal(saida.recuperavel, true);
+    assert.ok(saida.proximaOperacao);
+    return true;
+  };
+}
+
+test('modo guiado padrão rejeita parâmetros ambíguos e mantém saída legada explícita', async () => {
+  const plano = await chamar('planejar', {}, ETAPA);
+  assert.equal(plano.pendentes, 3);
+  assert.equal(plano.arquivoLote, ARQUITETURA);
+  assert.equal(plano.abertas.length, 0);
+  assert.equal((await chamar('planejar', { guiado: false }, ETAPA)).pendentes.length, 3);
+  for (const entrada of [{ guiado: 'true' }, { guiada: true }, null]) {
+    await assert.rejects(chamar('planejar', entrada, ETAPA), erroCore('ENTRADA_INVALIDA'));
+  }
+});
+
+test('remoção bloqueia validação e gravação até confirmação exata na revisão vigente', async () => {
+  const inicio = await chamar('planejar', {}, ETAPA);
+  await chamar('registrar', { revisao: inicio.revisao, analises: [{ alvos: ['@1', '@2', '@3'], concluida: true }] }, ETAPA);
+  await gravar(ARQUITETURA, ORIGINAL.split('## Outros')[0]);
+  const plano = await chamar('planejar', {}, ETAPA);
+  assert.equal(plano.pendentes, 0);
+  assert.equal(plano.completo, false);
+  assert.match(plano.acao, /remoções/);
+  assert.equal((await chamar('validar', {}, ETAPA)).completo, false);
+  for (const remocoesConfirmadas of [[], ['inexistente']]) {
+    await assert.rejects(chamar('registrar', { revisao: plano.revisao, remocoesConfirmadas }, ETAPA), erroCore('REMOCOES_PENDENTES'));
+  }
+  const fim = await chamar('registrar', { revisao: plano.revisao, remocoesConfirmadas: [inicio.lote[2].id] }, ETAPA);
+  assert.equal(fim.plano.completo, true);
+  assert.equal((await chamar('validar', {}, ETAPA)).completo, true);
+});
+
+test('retomada parcial preserva dependências, rejeita posições vencidas e exige reanálise', async () => {
+  const inicio = await chamar('planejar', {}, ETAPA);
+  const registro = { revisao: inicio.revisao, analises: [{ alvos: ['@1'], dependencias: ['@2'], concluida: true }] };
+  const { plano } = await chamar('registrar', registro, ETAPA);
+  assert.equal(plano.pendentes, 2);
+  assert.equal(plano.lote[0].id, inicio.lote[1].id);
+  assert.equal((await chamar('planejar', {}, ETAPA)).revisao, plano.revisao);
+  await assert.rejects(chamar('registrar', registro, ETAPA), erroCore('REVISAO_DESATUALIZADA'));
+  await assert.rejects(chamar('registrar', { revisao: plano.revisao, analises: [{ alvos: ['@3'], concluida: true }] }, ETAPA), erroCore('POSICAO_INVALIDA'));
+  await gravar(ARQUITETURA, ORIGINAL.replace('Application', 'Domain'));
+  const atual = await chamar('planejar', {}, ETAPA);
+  assert.equal(atual.pendentes, 3);
+  assert.deepEqual(atual.revisar[0].dependencias, [inicio.lote[1].id]);
+});
+
+test('seção acima do orçamento permanece inteira e isolada', async () => {
+  await gravar(ARQUITETURA, '# A\n' + 'á'.repeat(7000) + '\n# B\ntexto');
+  const plano = await chamar('planejar', {}, ETAPA);
+  assert.equal(plano.lote.length, 1);
+  const leitura = await chamar('ler', { lote: plano.revisao }, ETAPA);
+  assert.ok(leitura.metricas.bytes > 14000);
+  const proximo = await chamar('registrar', { revisao: plano.revisao, analises: [{ alvos: ['@1'], concluida: true }] }, ETAPA);
+  assert.equal(proximo.plano.lote[0].titulo, 'B');
+});
+
+test('divergência aberta com evidências locais orienta decisão humana antes do próximo lote', async () => {
+  const inicio = await chamar('planejar', {}, ETAPA);
+  const evento = { id: 'DIV-001', categoria: 'TECNICO', tipo: 'CONFLITO', estado: 'PENDENTE',
+    evidencias: [{ ref: '@1', trecho: 'Contratos em Domain' }, { ref: '@2', trecho: 'Contratos em Application' }],
+    impacto: 'Local dos contratos', destino: ARQUITETURA };
+  const { plano } = await chamar('registrar', { revisao: inicio.revisao, eventos: [evento] }, ETAPA);
+  assert.deepEqual(plano.abertas, ['DIV-001']);
+  assert.match(plano.acao, /decisão humana/);
+  assert.equal(plano.decisoes[0].refs[0], inicio.lote[0].id);
+  assert.equal(plano.completo, false);
 });

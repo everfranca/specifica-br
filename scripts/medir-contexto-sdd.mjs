@@ -4,10 +4,12 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const raiz = path.resolve(process.argv[2] ?? '.');
-const nomes = ['gerar-prd', 'gerar-techspec', 'gerar-tasks', 'executar-task'];
+const nomes = ['gerar-prd', 'gerar-techspec', 'planejar-tasks', 'gerar-tasks', 'certificar-tasks', 'executar-task'];
 const recursos = {
   'gerar-prd': ['SKILL.md', 'assets/prd-template.md'],
   'gerar-techspec': ['SKILL.md', 'assets/techspec-template.md', 'references/descoberta-skills-mcps.md', 'references/gate-qualidade.md', 'references/varredura-fronteiras.md'],
+  'planejar-tasks': ['SKILL.md', 'assets/plano-tasks-template.md', 'references/cruzamento-core.md', 'references/consistencia-core.md'],
+  'certificar-tasks': ['SKILL.md'],
   'gerar-tasks': ['SKILL.md', 'assets/task-template.md', 'assets/tasks-template.md', 'references/cruzamento-core.md', 'references/descoberta-skills-mcps.md'],
   'executar-task': ['SKILL.md'],
 };
@@ -134,7 +136,9 @@ try {
     const etapas = {
       prd: estaticos['gerar-prd'] + t4(fontes[0]),
       techspec: estaticos['gerar-techspec'] + t4(fontes.join('')),
-      tasks: estaticos['gerar-tasks'] + t4(fontes.join('')) + 10 * t4(tarefa) + 500 / 4,
+      'planejar-tasks': estaticos['planejar-tasks'] + t4(fontes.join('')) + 6000 / 4,
+      'certificar-tasks': estaticos['certificar-tasks'] + t4(fontes.join('')) + (6000 + 500 + 2000) / 4 + 10 * t4(tarefa),
+      tasks: estaticos['gerar-tasks'] + 6000 / 4 + t4(fontes.join('')) + 10 * t4(tarefa) + 500 / 4,
       construcao,
       execucao: prompts.opencodePrompt + leituras,
     };
@@ -153,6 +157,6 @@ try {
 }
 console.log(JSON.stringify({
   unidadeEstimada: 'caracteres Unicode / 4 (T4)',
-  hipoteses: 'OpenCode prompt, fixture-v1 low, sem cache de provedor. Uma leitura por recurso, PRD 4000, Tech Spec 8000, índice 500, 10 tasks de 6000, contexto 8000 caracteres. Recuperação integral simulada sem contexto suficiente. Retomada simulada por uma tentativa extra com revalidação. Prompts alternativos separados. Exclui histórico, sistema, código, testes e respostas variáveis. Construções com contadores fictícios fora do total T4.',
+  hipoteses: 'OpenCode prompt, fixture-v1 low, sem cache de provedor. Uma leitura por recurso, PRD 4000, Tech Spec 8000, plano 6000, revisão 2000, índice 500, 10 tasks de 6000, contexto 8000 caracteres. Recuperação integral simulada sem contexto suficiente. Retomada simulada por uma tentativa extra com revalidação. Prompts alternativos separados. Exclui histórico, sistema, código, testes e respostas variáveis. Construções com contadores fictícios fora do total T4.',
   estaticos, cenariosEstimados, construcoesSinteticas,
 }, null, 2));

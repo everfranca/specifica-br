@@ -12,9 +12,9 @@ const assinatura = valor => hash(JSON.stringify(valor));
 const texto = valor => typeof valor === 'string' && valor.trim().length > 0;
 const lista = valores => Array.isArray(valores) && valores.every(texto) && new Set(valores).size === valores.length;
 
-function exigir(condicao, mensagem) {
+function exigir(condicao, mensagem, codigo = 'ENTRADA_INVALIDA', proximaOperacao = '--help') {
   if (!condicao) {
-    throw new Error(mensagem);
+    throw Object.assign(new Error(mensagem), { codigo, proximaOperacao });
   }
 }
 
@@ -259,9 +259,84 @@ function registrarEvento(dados, eventos, secoes, etapa, data) {
   return formatar(evento);
 }
 
+const OPERACOES = ['planejar', 'inventariar', 'ler', 'resumir', 'registrar', 'validar'];
+const USO = 'node consistencia-core.mjs <operação> specs/features/<feature> <etapa> [JSON ou -]';
+const TAMANHO_LOTE = 12;
+const LIMITE_BYTES = 12 * 1024;
+
+function selecionarLote(pendentes, secoes) {
+  const lote = [];
+  let bytes = 0;
+  for (const id of pendentes) {
+    const { caminho, titulo, corpo } = secoes.get(id);
+    bytes += Buffer.byteLength(corpo);
+    if (lote.length && (lote.length >= TAMANHO_LOTE || caminho !== lote[0].caminho || bytes > LIMITE_BYTES)) {
+      break;
+    }
+    lote.push({ id, caminho, titulo });
+  }
+  return lote;
+}
+
+function resolverReferencias(entrada, lote) {
+  function resolver(ref) {
+    exigir(texto(ref), 'Referência inválida.');
+    if (!ref.startsWith('@')) {
+      return ref;
+    }
+    const alvo = /^@[1-9]\d*$/.test(ref) && lote[Number(ref.slice(1)) - 1];
+    exigir(alvo, 'Posição fora do lote atual.', 'POSICAO_INVALIDA', 'planejar');
+    return alvo.id;
+  }
+  for (const analise of entrada.analises ?? []) {
+    for (const campo of ['alvos', 'dependencias']) {
+      if (Array.isArray(analise[campo])) {
+        analise[campo] = analise[campo].map(resolver);
+      }
+    }
+  }
+  for (const evento of entrada.eventos ?? []) {
+    for (const evidencia of evento.evidencias ?? []) {
+      evidencia.ref = resolver(evidencia.ref);
+    }
+  }
+}
+
+function orientar(pendentes, secoes, resumo, removidas) {
+  const porDocumento = {};
+  const lote = selecionarLote(pendentes, secoes);
+  for (const id of pendentes) {
+    const { caminho } = secoes.get(id);
+    porDocumento[caminho] = (porDocumento[caminho] ?? 0) + 1;
+  }
+  const abertas = resumo.decisoes.filter(d => ['PENDENTE', 'REABERTA'].includes(d.estado)).map(d => d.id);
+  let acao = 'Validar a cobertura.';
+  if (Object.values(resumo.estados).includes('NAO_INSPECIONADO')) {
+    acao = 'Verificar documentos não inspecionados e replanejar.';
+  } else if (removidas.length) {
+    acao = 'Investigar remoções e registrar remocoesConfirmadas.';
+  } else if (resumo.conferir.length) {
+    acao = 'Reconferir evidências alteradas.';
+  } else if (abertas.length) {
+    acao = 'Apresentar divergências abertas para decisão humana.';
+  } else if (lote.length) {
+    acao = 'Analisar o lote, registrar a cobertura efetiva e replanejar.';
+  }
+  return { acao, abertas, pendentes: pendentes.length, porDocumento, arquivoLote: lote[0]?.caminho,
+    lote: lote.map(({ id, titulo }) => ({ id, titulo })) };
+}
+
 async function executar(operacao, pasta, etapa, entrada) {
+  exigir(OPERACOES.includes(operacao), 'Operação inválida. Consulte --help.');
+  exigir(texto(pasta), 'Informe o diretório da feature.');
+  exigir(ETAPAS.includes(etapa), 'Informe a etapa após a feature. Valores aceitos: ' + ETAPAS.join(', '));
+  exigir(entrada && typeof entrada === 'object' && (!Array.isArray(entrada) || operacao === 'ler'), 'Entrada JSON inválida.');
+  if (operacao === 'planejar') {
+    exigir(Object.keys(entrada).every(chave => ['guiado', 'task', 'detalhes'].includes(chave)), 'Parâmetro de planejamento desconhecido.');
+  }
+  exigir(entrada.guiado === undefined || typeof entrada.guiado === 'boolean', 'guiado deve ser booleano.');
   const feature = relative(process.cwd(), resolve(pasta)).split(sep).join('/');
-  exigir(/^specs\/features\/[^/]+$/.test(feature) && ETAPAS.includes(etapa), 'Diretório de feature ou etapa inválida.');
+  exigir(/^specs\/features\/[^/]+$/.test(feature), 'Diretório inválido. Use specs/features/<feature>.');
   for (const caminho of ['specs', 'specs/features', feature, feature + '/.cache']) {
     await existe(caminho);
   }
@@ -290,9 +365,11 @@ async function processar(operacao, feature, etapa, entrada, arquivo, historicoAr
   if (operacao === 'inventariar') {
     const selecionadas = entrada.ids ?? ativos.map(s => s.id);
     exigir(lista(selecionadas) && selecionadas.every(id => secoes.has(id)), 'Seleção de índice inválida.');
-    return { estados: planejar(inventario, {}).estados, indice: selecionadas.map(id => indice(secoes.get(id))) };
+    const itens = selecionadas.map(id => indice(secoes.get(id)));
+    return { estados: planejar(inventario, {}).estados, indice: itens,
+      metricas: { secoes: itens.length, bytes: Buffer.byteLength(JSON.stringify(itens)) } };
   }
-  if (operacao === 'ler') {
+  function ler(entrada) {
     exigir(lista(entrada) && entrada.length, 'Informe uma lista de seções.');
     let bytes = 0;
     const trechos = entrada.map(id => {
@@ -304,7 +381,18 @@ async function processar(operacao, feature, etapa, entrada, arquivo, historicoAr
     return { trechos, metricas: { bytes, secoes: entrada.length } };
   }
 
-  const historicoAtual = await historico(historicoArquivo);
+  if (operacao === 'ler' && !entrada?.lote) {
+    return ler(entrada);
+  }
+  let historicoAtual;
+  try {
+    historicoAtual = await historico(historicoArquivo);
+  } catch (erro) {
+    if (erro.code) {
+      throw erro;
+    }
+    exigir(false, 'Histórico inconsistente. Preserve os registros e confira a formatação.', 'HISTORICO_INVALIDO', null);
+  }
   const { eventos } = historicoAtual;
   const cache = await recuperar(arquivo, feature, hash(historicoAtual.conteudo));
   const { estados, analises, invalidadas, pendentes, alteradas, removidas } = planejar(inventario, cache);
@@ -328,29 +416,47 @@ async function processar(operacao, feature, etapa, entrada, arquivo, historicoAr
     }
   }
   const metricas = { reutilizadas: ativos.length - pendentes.length, invalidadas: invalidadas.length };
-  const completo = !pendentes.length && !conferir.length && !Object.values(estados).includes('NAO_INSPECIONADO') &&
+  const completo = !removidas.length && !pendentes.length && !conferir.length && !Object.values(estados).includes('NAO_INSPECIONADO') &&
     !decisoes.some(d => ['PENDENTE', 'REABERTA'].includes(d.estado));
   const descartadas = [...eventos.values()].filter(e => e.estado === 'DESCARTADA' && etapa !== 'execucao')
     .map(e => [e.id, ...e.evidencias.map(item => item.ref)]);
   const candidatas = ['planejar-tasks', 'tasks', 'certificar-tasks'].includes(etapa) ? decisoes.filter(d => d.estado === 'POSTERGADA' &&
     !conferir.includes(d.id)).map(d => d.id) : undefined;
   const resumo = { revisao, candidatas, descartadas, cache: cache.estado, estados, completo, proximo: proximoId(eventos), decisoes, conferir };
+  if (operacao === 'ler') {
+    exigir(entrada.lote === revisao, 'Revisão desatualizada. Planeje novamente.', 'REVISAO_DESATUALIZADA', 'planejar');
+    const lote = selecionarLote(pendentes, secoes);
+    exigir(lote.length, 'Não há lote pendente. Valide a cobertura.');
+    return ler(lote.map(s => s.id));
+  }
   if (operacao === 'validar') {
     return { ...resumo, pendentes: pendentes.length, metricas };
   }
   if (operacao === 'resumir' && etapa === 'execucao') {
-    return { revisao, decisoes, conferir };
+    return { revisao, decisoes, conferir, metricas };
   }
+  const guiado = entrada.guiado ?? (etapa === 'planejar-tasks');
   if (['planejar', 'resumir'].includes(operacao)) {
     const revisar = invalidadas.map(({ id, dependencias, decisoes, divergencias }) =>
       ({ id, dependencias, decisoes, divergencias }));
+    if (operacao === 'planejar' && guiado) {
+      const { proximo, ...contexto } = resumo;
+      return { ...contexto, proximoIdDisponivel: proximo, ...orientar(pendentes, secoes, resumo, removidas),
+        removidas, revisar, metricas };
+    }
     return { ...resumo, pendentes, alteradas: cache.estado === 'VALIDO' ? alteradas : undefined, removidas, revisar, metricas };
   }
 
   exigir(operacao === 'registrar', 'Operação desconhecida.');
-  exigir(entrada.revisao === revisao, 'Revisão desatualizada. Planeje novamente.');
-  const { analises: lotes = [], eventos: novos = [] } = entrada;
-  exigir(Array.isArray(lotes) && Array.isArray(novos) && (lotes.length || novos.length), 'Lote vazio ou inválido.');
+  exigir(entrada.revisao === revisao, 'Revisão desatualizada. Planeje novamente.', 'REVISAO_DESATUALIZADA', 'planejar');
+  const { analises: lotes = [], eventos: novos = [], remocoesConfirmadas = [] } = entrada;
+  exigir(!Object.values(estados).includes('NAO_INSPECIONADO'), 'Documento não inspecionado. Confira os caminhos do plano.',
+    'DOCUMENTO_ILEGIVEL', 'planejar');
+  exigir(lista(remocoesConfirmadas) && remocoesConfirmadas.length === removidas.length &&
+    removidas.every(([id]) => remocoesConfirmadas.includes(id)), 'Confira as remoções e informe remocoesConfirmadas.',
+    'REMOCOES_PENDENTES', 'planejar');
+  exigir(Array.isArray(lotes) && Array.isArray(novos) && (lotes.length || novos.length || remocoesConfirmadas.length), 'Lote vazio ou inválido.');
+  resolverReferencias(entrada, selecionarLote(pendentes, secoes));
   const data = new Date().toISOString();
   const quantidade = eventos.size;
   let conteudo = historicoAtual.conteudo;
@@ -392,12 +498,39 @@ async function processar(operacao, feature, etapa, entrada, arquivo, historicoAr
     await salvar(historicoArquivo, conteudo);
   }
   await salvar(arquivo, JSON.stringify({ ...dados, integridade: assinatura(dados) }));
-  return { registrado: true, metricas: { detectadas: eventos.size - quantidade,
+  const resultado = { registrado: true, metricas: { detectadas: eventos.size - quantidade,
     reapresentadas: novos.filter(e => e.estado === 'REABERTA').length } };
+  if (guiado) {
+    try {
+      const plano = await processar('planejar', feature, etapa, { guiado, task: entrada.task }, arquivo, historicoArquivo);
+      const { metricas: contadores, ...proximo } = plano;
+      resultado.metricas = { ...resultado.metricas, ...contadores };
+      for (const campo of ['estados', 'decisoes', 'candidatas', 'descartadas']) {
+        if (JSON.stringify(proximo[campo]) === JSON.stringify(resumo[campo])) {
+          delete proximo[campo];
+        }
+      }
+      resultado.plano = proximo;
+    } catch {
+      resultado.aviso = 'Registro salvo. Replaneje antes de continuar.';
+      resultado.proximaOperacao = 'planejar';
+    }
+  }
+  return resultado;
 }
 
 try {
   const [operacao, pasta, etapa, argumento = '{}'] = process.argv.slice(2);
+  if (['--help', '-h'].includes(operacao)) {
+    console.log(JSON.stringify({ uso: USO, etapas: ETAPAS, operacoes: OPERACOES,
+      exemplo: 'node consistencia-core.mjs inventariar specs/features/cadastro-de-livros planejar-tasks',
+      padrao: 'planejar-tasks usa modo guiado. Para saída legada passe guiado false.',
+      entradas: { planejar: { guiado: true }, inventariar: { ids: ['id1'] }, ler: [['id1'], { lote: 'revisão' }],
+        resumir: { detalhes: ['DIV-001'] }, registrar: { revisao: 'revisão', analises: [{ alvos: ['@1'], concluida: true }], remocoesConfirmadas: [] }, validar: {} },
+      execucao: 'Inclua task no objeto de entrada para planejar, resumir, registrar e validar.' }));
+    process.exit(0);
+  }
+  exigir(process.argv.length <= 6, 'Argumentos excedentes. Passe o JSON como argumento único.');
   let dados = argumento;
   if (argumento === '-') {
     dados = '';
@@ -406,12 +539,21 @@ try {
       dados += trecho;
     }
   }
-  const entrada = JSON.parse(dados);
+  let entrada;
+  try {
+    entrada = JSON.parse(dados);
+  } catch {
+    throw new Error('JSON de entrada inválido. Use aspas externas ou - para entrada padrão.');
+  }
   console.log(JSON.stringify(await executar(operacao, pasta, etapa, entrada)));
 } catch (erro) {
   const mensagem = erro.code === 'EEXIST' ? 'Gravação em andamento. Confira a trava antes de retomar.' :
     erro instanceof SyntaxError ? 'JSON inválido na entrada ou no histórico.' :
     erro.code || erro instanceof TypeError ? 'Não foi possível processar os arquivos ou argumentos.' : erro.message;
-  console.log(JSON.stringify({ erro: mensagem }));
+  const ocupado = erro.code === 'EEXIST';
+  const fatal = (erro.code && !ocupado) || erro instanceof SyntaxError;
+  const codigo = erro.codigo ?? (ocupado ? 'GRAVACAO_EM_ANDAMENTO' : fatal ? 'FALHA_ARQUIVO' : 'ENTRADA_INVALIDA');
+  const proximaOperacao = erro.proximaOperacao ?? (ocupado ? 'planejar' : fatal ? null : '--help');
+  console.log(JSON.stringify({ erro: mensagem, codigo, recuperavel: Boolean(proximaOperacao), proximaOperacao, uso: USO }));
   process.exitCode = 1;
 }

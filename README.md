@@ -33,7 +33,7 @@ Para instalar o Specifica-BR como uma ferramenta CLI global:
 npm install -g specifica-br
 ```
 
-A instalação do pacote entrega apenas a CLI. O passo obrigatório seguinte instala as 9 skills SDD no diretório global da sua ferramenta de IA, uma única vez por máquina:
+A instalação do pacote entrega apenas a CLI. O passo obrigatório seguinte instala as 11 skills SDD no diretório global da sua ferramenta de IA, uma única vez por máquina:
 
 ```bash
 specifica-br init
@@ -60,8 +60,8 @@ specifica-br init --local --templates # além disso, copia os templates para spe
 
 **O que faz:**
 - Permite selecionar **uma ou mais** ferramentas de IA (OpenCode, ClaudeCode, Cursor, Gemini CLI, Kiro, Codex)
-- Instala **exclusivamente as 9 skills** no diretório de skills de cada ferramenta — basta rodar uma vez por máquina, e elas ficam disponíveis em todos os projetos
-- Os templates vivem dentro das skills; com `--templates`, os 7 templates também são copiados para `specs/templates/` **no projeto** (customização e versionamento por override)
+- Instala **exclusivamente as 11 skills** no diretório de skills de cada ferramenta — basta rodar uma vez por máquina, e elas ficam disponíveis em todos os projetos
+- Os templates vivem dentro das skills; com `--templates`, os 8 templates também são copiados para `specs/templates/` **no projeto** (customização e versionamento por override)
 - Após a confirmação da instalação, atualiza as skills globais sem procurar ou remover instalações anteriores
 - Com `--local`, lista os arquivos que seriam sobrescritos e pede autorização antes de copiar. Se você recusar, a instalação é cancelada sem alterar arquivos
 - Com `--templates`, a mesma proteção vale para os templates do projeto, mesmo quando as skills são globais
@@ -72,7 +72,7 @@ specifica-br init --local --templates # além disso, copia os templates para spe
 | Opção | Descrição |
 |:---|:---|
 | `--local` | Instala as skills dentro do projeto atual, em vez do diretório global. |
-| `--templates` | Copia também os 7 templates para `specs/templates/` do projeto. Projetos legados com o diretório commitado continuam funcionando: o template do projeto sempre prevalece sobre o da skill. |
+| `--templates` | Copia também os 8 templates para `specs/templates/` do projeto. Projetos legados com o diretório commitado continuam funcionando: o template do projeto sempre prevalece sobre o da skill. |
 
 **Exemplo de uso:**
 ```bash
@@ -125,22 +125,24 @@ specifica-br help --completo
 ```
 
 **O que faz:**
-- Mostra o fluxo completo de SDD em 7 passos
+- Mostra o fluxo completo de SDD em 9 passos
 - Explica cada etapa do workflow
 - Lista as ferramentas de IA suportadas
 - Lista os benefícios do SDD
 
 **Workflow SDD:**
 
-1. **Inicialização:** `specifica-br init` instala as 9 skills SDD no diretório global da ferramenta de IA
+1. **Inicialização:** `specifica-br init` instala as 11 skills SDD no diretório global da ferramenta de IA
 2. **Definição do Contexto:** Escolha a skill baseada no tipo de projeto
    - **Projeto Novo (Green Field):** Use a skill `gerar-visao` - Define Fundação (Contexto + Stack) - Role: Product Manager + Tech Lead - Foco: Visão macro
    - **Projeto em Desenvolvimento (Brown Field):** Use a skill `gerar-contexto` - Analisa código e INFERE (Contexto + Stack) - Role: Engenheiro Senior + Arquiteto - Foco: Análise automática
 3. **Geração de PRD:** A skill `gerar-prd` define requisitos funcionais e regras de negócio
 4. **Geração de Tech Spec:** A skill `gerar-techspec` define arquitetura técnica e plano de implementação
-5. **Geração de Tarefas:** A skill `gerar-tasks` decompõe o plano técnico em tarefas executáveis
-6. **Execução de Tarefas:** Implementa cada tarefa seguindo a especificação — individual (skill `executar-task`) ou em lote (`specifica-br executar-tasks`)
-7. **Code Review:** A skill `realizar-codereview` realiza code review do código implementado
+5. **Planejamento** com `planejar-tasks` e aprovação humana
+6. **Elaboração** em nova sessão com `gerar-tasks`
+7. **Certificação** em nova sessão com `certificar-tasks` e aprovação para publicar
+8. **Execução de Tarefas:** Implementa cada tarefa seguindo a especificação — individual (skill `executar-task`) ou em lote (`specifica-br executar-tasks`)
+9. **Code Review:** A skill `realizar-codereview` realiza code review do código implementado
 
 **Ferramentas de IA suportadas:**
 - OpenCode
@@ -151,6 +153,9 @@ specifica-br help --completo
 - Codex
 
 ### `specifica-br executar-tasks`
+
+O executor exibe os turnos nativos (`turnos`) e as interações com o modelo (`int.IA`) por task. Um turno do Codex pode conter várias respostas. O Claude Code informa a quantidade de turnos e o OpenCode registra passos finalizados. As interações contam respostas, mensagens do assistente ou passos com consumo identificável, conforme a ferramenta. Quando a fonte está indisponível, o terminal mostra `n/d`. Consulte `specifica-br telemetria relatorio` para comparar tentativas.
+
 
 Executa **em lote** todos os arquivos `task-*.md` de uma feature, invocando a CLI da ferramenta de IA uma vez por task, na ordem numérica, pulando as que já estão `DONE`.
 
@@ -606,7 +611,7 @@ O workflow completo de Spec Driven Development é composto por 7 etapas:
 specifica-br init
 ```
 
-Instala as 9 skills no diretório global da ferramenta de IA (uma vez por máquina). Os
+Instala as 11 skills no diretório global da ferramenta de IA (uma vez por máquina). Os
 templates ficam embutidos nas próprias skills; use `--templates` para copiá-los também
 em `specs/templates/` no projeto, e `--local` para instalar tudo dentro do projeto atual.
 
@@ -652,21 +657,21 @@ Define arquitetura técnica, componentes e plano de implementação.
 
 Antes da entrevista técnica, a skill levanta o inventário de skills e MCPs disponíveis nos escopos de projeto e global, carrega os itens pertinentes e os utiliza na elaboração do documento. A Tech Spec gerada contém a seção `9. Skills e MCPs Utilizados`, que registra nome, tipo (SKILL ou MCP), origem (PROJETO ou GLOBAL), situação e quais seções ou decisões cada item embasou. Quando nenhum item é aplicável, a seção registra a ausência com justificativa.
 
-### 5. Geração de Tarefas
+### 5. Planejamento de tarefas
 
-```bash
-skill gerar-tasks [caminho do prd] [caminho do tech spec]
-```
+Peça `skill planejar-tasks [diretório da feature]`. A skill compara PRD, Tech Spec, regras locais e CORE. Confira o grafo, as camadas, a cobertura e as decisões. Responda `DE ACORDO` para a revisão apresentada e informe explicitamente os IDs DIV selecionados para sincronização. O plano aprovado fica em `plano-tasks.md`. IDs omitidos mantêm seu estado.
 
-Decompõe o plano técnico em tarefas executáveis. Antes da publicação, a skill verifica as regras locais aplicáveis e simula a execução na ordem do índice. A seção 4 registra os arquivos exigidos pelas regras e as interfaces compartilhadas entre tasks. O validador compara essas declarações com os passos, as permissões e as entregas das outras tasks. Também verifica as seções citadas da Tech Spec. A revisão independente procura omissões e confirma se as interfaces permitem cumprir as garantias exigidas. Decisões pendentes ficam no rascunho até serem resolvidas durante o planejamento.
+### 6. Elaboração de tarefas
 
-Se a revisão independente ficar incompleta, a skill mantém os rascunhos e apresenta uma prévia com as tasks, as divergências CORE, o resultado da validação local e as pendências por ID. O pedido de `DE ACORDO` só ocorre após a revisão independente de todas as tasks, a resolução das pendências e a validação da versão revisada.
+Em nova sessão, peça `skill gerar-tasks [diretório da feature]`. Toda geração ou regeneração exige plano aprovado e fontes atuais, inclusive para rascunhos antigos. A skill pesquisa as especializações e interfaces, valida os passos e registra a autoria em `.rascunho-tasks/revisao.md`. Os arquivos publicados e as tasks concluídas são preservados.
 
-A skill executa sua própria varredura de skills e MCPs, independente da Tech Spec, e seleciona por relevância os itens pertinentes a cada task. Cada arquivo de task gerado contém a seção `9. Skills e MCPs`, com os itens rastreáveis por checkbox e cinco campos obrigatórios por item: nome, tipo (SKILL ou MCP), origem (PROJETO ou GLOBAL), motivo da seleção e passos do plano de execução em que o item deve ser aplicado. Quando nenhum item é aplicável à task, a seção registra a ausência com justificativa.
+### 7. Certificação de tarefas
 
-A skill também cruza automaticamente as decisões registradas no PRD e na Tech Spec com os documentos CORE do projeto, antes do checkpoint de aprovação do plano de tarefas e sem exigir flag ou argumento adicional. São inspecionados quatro alvos: `specs/core/product_vision.md`, `specs/core/architecture.md`, `README.md` e o guia de agentes da raiz (`AGENTS.md` ou, quando ausente, `CLAUDE.md`). Cada diferença encontrada vira uma divergência identificada por `DIV-XXX`, com documento alvo, seção afetada, evidência citando o trecho de origem no PRD ou na Tech Spec e categoria. As divergências são classificadas em **EVOLUÇÃO**, quando o documento apenas omite a decisão, e **CONFLITO**, quando o documento afirma explicitamente algo incompatível com ela; os conflitos aparecem em destaque, no topo da lista. A aprovação é explícita e item a item, no mesmo checkpoint em que o plano de tarefas é submetido ao "DE ACORDO": divergência não aprovada não gera trabalho e nenhum documento é alterado durante a geração de tarefas. Havendo divergências aprovadas, é gerada uma única task de sincronização, acrescentada ao final da lista de tarefas, com uma sub-tarefa por documento impactado; sua execução edita apenas as seções divergentes e atualiza a linha **Data** dos documentos que possuem tabela de metadata. Projetos que não possuem documentos CORE seguem o fluxo sem etapa adicional, sem pergunta e sem erro.
+Abra outra sessão e peça `skill certificar-tasks [diretório da feature]`. A revisão exige uma sessão comprovadamente distinta da autoria ou um revisor delegado independente. Sem essa evidência o conjunto fica em revisão incompleta. Bloqueios estruturais voltam ao planejamento e exigem nova aprovação. Correções técnicas voltam à elaboração. Toda mudança exige nova revisão completa.
 
-### 6. Execução de Tarefas
+Confira os pareceres e responda `DE ACORDO` para publicar a versão certificada. A publicação mantém uma cópia anterior, valida os arquivos na raiz e marca as divergências selecionadas como PLANEJADA. Tasks legadas continuam executáveis sem planejamento retroativo.
+
+### 8. Execução de Tarefas
 
 ```bash
 skill executar-task [caminho da task]
@@ -684,7 +689,7 @@ Ela percorre os `task-*.md` na ordem numérica, pula os que já estão `DONE`, g
 
 Antes de qualquer implementação, o comando carrega as skills e verifica os MCPs declarados na seção 9 da task. Um item indisponível não interrompe a execução: o comando informa a indisponibilidade, registra o fato e prossegue. Ao final, as Notas de Execução da task recebem a evidência de uso, com cada item declarado classificado em uma de três situações: CARREGADO E UTILIZADO, CARREGADO E NAO UTILIZADO (com justificativa) ou INDISPONIVEL. O registro completo é condição para marcar a task como concluída.
 
-### 7. Code Review
+### 9. Code Review
 
 ```bash
 skill realizar-codereview
@@ -694,7 +699,7 @@ Realiza code review do código implementado.
 
 ## Estrutura do Projeto
 
-A partir da versão 2.0, a distribuição é **exclusiva de skills**: as 9 skills ficam no **diretório global do usuário** — instaladas uma única vez por máquina. Os templates ficam embutidos nas próprias skills; `specs/templates/` no projeto é opt-in (`init --templates`).
+A partir da versão 2.0, a distribuição é **exclusiva de skills**: as 11 skills ficam no **diretório global do usuário** — instaladas uma única vez por máquina. Os templates ficam embutidos nas próprias skills; `specs/templates/` no projeto é opt-in (`init --templates`).
 
 **Estrutura do projeto após `specifica-br init --templates`** (sem a flag, `specs/` não recebe templates):
 
@@ -704,6 +709,7 @@ seu-projeto/
     └── templates/
         ├── prd-template.md
         ├── techspec-template.md
+        ├── plano-tasks-template.md
         ├── task-template.md
         ├── tasks-template.md
         ├── architecture-template.md
@@ -732,19 +738,19 @@ Com `specifica-br init --local`, as skills voltam para dentro do projeto, nos di
 seu-projeto/
 ├── .claude/
 │   └── skills/          (quando ClaudeCode é selecionada)
-│       └── ... (as 9 skills)
+│       └── ... (as 11 skills)
 ├── .agents/
 │   └── skills/          (Gemini CLI, OpenCode e Codex)
 │       ├── executar-task/
 │       │   └── SKILL.md
 │       ├── gerar-prd/
 │       │   └── SKILL.md
-│       └── ... (as 9 skills)
+│       └── ... (as 11 skills)
 └── specs/
     └── templates/ (apenas com --templates)
 ```
 
-**Skills disponíveis (9):**
+**Skills disponíveis (11):**
 1. `executar-task` - Skill de execução de um task-N.md pendente, com contrato de execução e certificação de conclusão
 2. `gerar-prd` - Skill do fluxo de PRD (discovery, entrevista, quality gate e validador)
 3. `gerar-techspec` - Skill do fluxo de Tech Spec (varredura de contratos e validador)
@@ -755,7 +761,10 @@ seu-projeto/
 8. `product-manager` - Skill especializada para criar PRDs, definindo requisitos funcionais, regras de negócio e critérios de aceitação
 9. `techspec-generator` - Skill especializada para criar Tech Specs, definindo arquitetura técnica, componentes e plano de implementação
 
-**Templates disponíveis (7):**
+10. `planejar-tasks` - Decomposição e aprovação do plano
+11. `certificar-tasks` - Revisão independente e publicação
+
+**Templates disponíveis (8):**
 1. `prd-template.md` - Template de PRD
 2. `techspec-template.md` - Template de Tech Spec
 3. `task-template.md` - Template de Task
@@ -763,6 +772,7 @@ seu-projeto/
 5. `architecture-template.md` - Template de Arquitetura/Contexto
 6. `product_vision-template.md` - Template de Visão de Produto
 7. `codereview-template.md` - Template de Code Review
+8. `plano-tasks-template.md` - Plano de implementação
 
 ## Opções Globais
 

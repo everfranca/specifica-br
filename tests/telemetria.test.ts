@@ -644,3 +644,23 @@ test('reimportação do Codex separa tentativas pelos turnos da mesma sessão', 
   assert.deepEqual(relatorio.tentativas.map(t => t.metricas.interacoesModelo.valor), [1, 2]);
   assert.equal(relatorio.total.metricas.interacoesModelo.valor, 3);
 });
+
+test('todas as operações CORE fornecem contadores aceitos pela telemetria', async () => {
+  const id = await servico.iniciar(feature, 'planejar-tasks');
+  await fs.writeFile(path.join(projeto, 'README.md'), '# Guia');
+  const script = path.resolve('dist/boilerplate/skills/planejar-tasks/scripts/consistencia-core.mjs');
+  async function rodar(operacao: string, entrada: object = {}) {
+    const args = [script, operacao, feature, 'planejar-tasks', JSON.stringify(entrada)];
+    const saida = JSON.parse((await executar(process.execPath, args, { cwd: projeto })).stdout);
+    await servico.registrar(id, 'consistencia-core', { core: JSON.stringify(saida.metricas) });
+    return saida;
+  }
+  const plano = await rodar('planejar');
+  await rodar('inventariar');
+  await rodar('ler', { lote: plano.revisao });
+  await rodar('resumir');
+  await rodar('registrar', { revisao: plano.revisao, analises: [{ alvos: ['@1'], concluida: true }] });
+  assert.equal((await rodar('validar')).completo, true);
+  await servico.encerrar(id, 'sucesso');
+  assert.equal((await servico.relatorio(feature)).consistenciaCore.length, 6);
+});
