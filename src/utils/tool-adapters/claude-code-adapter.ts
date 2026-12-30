@@ -1,4 +1,6 @@
 import { AVISO_CONTEXTO_INJETADO } from '../contexto-injetado.js';
+import { turnosClaude } from '../telemetria/contagens.js';
+import { interacoesClaude } from '../telemetria/sessao-local.js';
 import path from 'node:path';
 import process from 'node:process';
 import fs from 'fs-extra';
@@ -225,16 +227,18 @@ export class ClaudeCodeAdapter implements ToolAdapter {
     exitCode: number,
     rawStdout: string,
     rawStderr: string,
-    sessionId = '?',
+    resposta: RespostaClaudeCode | null,
     subtype = 'parse_error',
     desfecho: DesfechoDoFilho = {}
   ): TaskResult {
+    const sessionId = typeof resposta?.session_id === 'string' ? resposta.session_id : '?';
     return {
       sessionId,
       subtype,
       isError: true,
       exitCode,
-      numTurns: 0,
+      numTurns: turnosClaude(resposta?.num_turns) ?? 0,
+      modelInteractions: null,
       durationMs: 0,
       durationApiMs: 0,
       costUsd: 0,
@@ -279,6 +283,13 @@ export class ClaudeCodeAdapter implements ToolAdapter {
       desfecho.timedOut === true ||
       (desfecho.signal ?? null) !== null;
 
+    let parsed: RespostaClaudeCode | null;
+    try {
+      parsed = JSON.parse(rawStdout);
+    } catch {
+      parsed = null;
+    }
+
     if (morto) {
       const subtype =
         desfecho.aborted === true
@@ -290,29 +301,17 @@ export class ClaudeCodeAdapter implements ToolAdapter {
         exitCode === 0 ? -1 : exitCode,
         rawStdout,
         rawStderr,
-        '?',
+        parsed,
         subtype,
         desfecho
       );
     }
 
-    if (exitCode !== 0) {
-      return this.resultadoDegradado(exitCode, rawStdout, rawStderr);
-    }
-
-    let parsed: RespostaClaudeCode;
-    try {
-      parsed = JSON.parse(rawStdout) as RespostaClaudeCode;
-    } catch {
-      return this.resultadoDegradado(exitCode, rawStdout, rawStderr);
+    if (exitCode !== 0 || !parsed || typeof parsed !== 'object' || parsed.is_error === true) {
+      return this.resultadoDegradado(exitCode, rawStdout, rawStderr, parsed);
     }
 
     const sessionId = typeof parsed.session_id === 'string' ? parsed.session_id : '?';
-
-    if (parsed.is_error === true) {
-      return this.resultadoDegradado(exitCode, rawStdout, rawStderr, sessionId);
-    }
-
     const modelUsage = parsed.modelUsage;
     const temModelUsage =
       typeof modelUsage === 'object' &&
@@ -358,7 +357,8 @@ export class ClaudeCodeAdapter implements ToolAdapter {
       subtype: typeof parsed.subtype === 'string' ? parsed.subtype : 'success',
       isError: false,
       exitCode,
-      numTurns: numeroOuZero(parsed.num_turns),
+      numTurns: turnosClaude(parsed.num_turns) ?? 0,
+      modelInteractions: null,
       durationMs: numeroOuZero(parsed.duration_ms),
       durationApiMs: numeroOuZero(parsed.duration_api_ms),
       costUsd: numeroOuZero(parsed.total_cost_usd),
@@ -487,11 +487,13 @@ export class ClaudeCodeAdapter implements ToolAdapter {
       signal,
     }), this.onAviso, signal);
 
-    return this.parseResult(resultado.exitCode, resultado.stdout, resultado.stderr, {
+    const tarefa = this.parseResult(resultado.exitCode, resultado.stdout, resultado.stderr, {
       signal: resultado.signal,
       aborted: resultado.aborted,
       timedOut: resultado.timedOut,
     });
+    tarefa.modelInteractions = await interacoesClaude(tarefa.sessionId, cwd);
+    return tarefa;
   }
 
   /**
@@ -522,10 +524,12 @@ export class ClaudeCodeAdapter implements ToolAdapter {
       timeoutMs: timeoutMs && timeoutMs > 0 ? timeoutMs : undefined,
     });
 
-    return this.parseResult(resultado.exitCode, resultado.stdout, resultado.stderr, {
+    const tarefa = this.parseResult(resultado.exitCode, resultado.stdout, resultado.stderr, {
       signal: resultado.signal,
       aborted: resultado.aborted,
       timedOut: resultado.timedOut,
     });
+    tarefa.modelInteractions = await interacoesClaude(tarefa.sessionId, cwd);
+    return tarefa;
   }
 }

@@ -36,7 +36,7 @@ test('init em HOME instala e atualiza os dois destinos sem oferecer limpeza', as
     prompts.inject([FERRAMENTAS, true]);
     await runInitCommand();
     for (const dir of ['.claude/skills', '.agents/skills']) {
-      assert.equal((await fs.readdir(dir)).length, 9);
+      assert.equal((await fs.readdir(dir)).length, 11);
       const arquivo = path.join(dir, 'gerar-prd/SKILL.md');
       assert.match(await fs.readFile(arquivo, 'utf8'), /gerar-prd/);
       await fs.writeFile(arquivo, 'anterior');

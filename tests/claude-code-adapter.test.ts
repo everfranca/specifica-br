@@ -1,3 +1,4 @@
+import { consumoDaTentativa } from '../dist/utils/telemetria/tentativa.js';
 import { AVISO_CONTEXTO_INJETADO } from '../dist/utils/contexto-injetado.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -392,7 +393,7 @@ test('parseResult devolve parse_error quando exitCode e diferente de zero', () =
   );
   assert.equal(resultado.subtype, 'parse_error');
   assert.equal(resultado.isError, true);
-  assert.equal(resultado.sessionId, '?');
+  assert.equal(resultado.sessionId, 'x');
   assert.equal(resultado.inputTokens, 0);
 });
 
@@ -869,4 +870,19 @@ test('Claude preserva falha ambígua sem repetir a execução', async () => {
   const adapter = await adapterPreparado(runner);
   await adapter.runTask(entrada({ sessionTitle: 'Task-1 Cadastro' }), '/proj');
   assert.equal(runner.calls.length, 1);
+});
+
+test('Claude preserva sete turnos em erros e interrupções sem mudar o desfecho', () => {
+  const adapter = new ClaudeCodeAdapter(fakeRunner({}) as never);
+  const texto = JSON.stringify({ session_id: 'sessao', is_error: true, num_turns: 7 });
+  for (const [codigo, desfecho, esperado] of [[0, {}, 'parse_error'], [1, {}, 'parse_error'],
+    [1, { aborted: true }, 'interrompido'], [0, { timedOut: true }, 'timeout']] as const) {
+    const resultado = adapter.parseResult(codigo, texto, '', desfecho);
+    assert.equal(resultado.subtype, esperado);
+    assert.equal(resultado.numTurns, 7);
+    assert.equal(consumoDaTentativa(resultado, 'claudecode').turnos, 7);
+  }
+  const invalido = adapter.parseResult(1, '{"num_turns":1.5}', '');
+  assert.equal(invalido.numTurns, 0);
+  assert.equal(consumoDaTentativa(invalido, 'claudecode').turnos, null);
 });

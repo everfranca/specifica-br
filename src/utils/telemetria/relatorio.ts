@@ -14,11 +14,39 @@ export function atribuir(registros: RegistroTelemetria[]): ParcelaTelemetria[] {
   const vinculos = registros.filter((r) => r.tipo === 'vinculo');
   const encerramentos = new Map(registros.filter((r) => r.tipo === 'reconciliacao' && r.tentativa).map((r) => [r.tentativa, r]));
   const execucoes = registros.filter((r) => r.tipo === 'consumo' && r.harness === 'executor');
+  const detalhes = new Map<string, RegistroTelemetria[]>();
+  const sessoes = new Map<string, number>();
+  for (const r of registros) {
+    if (!r.sessao || r.tipo !== 'consumo') {
+      continue;
+    }
+    if (r.harness === 'executor') {
+      sessoes.set(r.sessao, (sessoes.get(r.sessao) ?? 0) + 1);
+    } else if (r.metricas.interacoesModelo.valor !== null) {
+      const lista = detalhes.get(r.sessao) ?? [];
+      lista.push(r);
+      detalhes.set(r.sessao, lista);
+    }
+  }
   return registros.filter((r) => r.tipo === 'consumo').map((registro) => {
     if (registro.harness === 'executor') {
       const fim = encerramentos.get(registro.tentativa);
       const observado = registro.metricas.janela.valor === null && fim && fim.run === registro.run && fim.metricas.janela.valor !== null
         ? { ...registro, metricas: { ...registro.metricas, janela: fim.metricas.janela } } : registro;
+      if (registro.sessao && observado.metricas.interacoesModelo.valor === null) {
+        const ferramenta = registro.ferramenta === 'claudecode' ? 'claude-code' : registro.ferramenta;
+        const turnos = new Set(registro.assinaturasTurnos);
+        const fontes = (detalhes.get(registro.sessao) ?? []).filter(r => r.harness === ferramenta &&
+          (!turnos.size || r.assinaturasTurnos?.some(id => turnos.has(id))));
+        const unica = sessoes.get(registro.sessao) === 1;
+        const turnosDaFonte = new Set(fontes.flatMap(r => r.assinaturasTurnos ?? []));
+        const compativel = ferramenta !== 'codex' || turnosDaFonte.size === registro.metricas.turnos.valor;
+        if (fontes.length && (turnos.size || (unica && compativel))) {
+          const interacoesModelo = metricas('sessao-detalhada:' + registro.sessao, { interacoesModelo: new Set(fontes.map(r => r.id)).size }).interacoesModelo;
+          return { registro: { ...observado, metricas: { ...observado.metricas, interacoesModelo } },
+            tentativa: registro.tentativa, pendencia: null, contada: !registro.simulado };
+        }
+      }
       return { registro: observado, tentativa: registro.tentativa, pendencia: null, contada: !registro.simulado };
     }
     const candidatos = vinculos.filter((v) => v.harness === registro.harness && v.sessao === registro.sessao &&
@@ -122,7 +150,36 @@ export function gerarRelatorio(registros: RegistroTelemetria[], feature?: string
   if (inicios.some((i) => !consumos.some((c) => c.tentativa === i.tentativa))) {
     avisos.push('Há tentativas sem consumo atribuído.');
   }
-  return { versao: 1, feature: feature ?? null, revisao: revisao ?? null,
+  const etapasTasks = ['planejar-tasks', 'tasks', 'certificar-tasks'];
+  const parcelasTasks = consumos.filter(c => etapasTasks.includes(c.etapa ?? ''));
+  const certificacoes = marcos.filter(m => m.etapa === 'certificar-tasks');
+  const primeiras = new Map<string, string>();
+  for (const m of certificacoes) {
+    if (m.feature && !primeiras.has(m.feature) && ['certificacao-aprovada', 'certificacao-falha'].includes(m.marco ?? '')) {
+      primeiras.set(m.feature, m.marco!);
+    }
+  }
+  const ciclosTasks = {
+    ...somar(parcelasTasks),
+    rodadas: certificacoes.filter(m => m.marco === 'certificacao-inicio').length,
+    bloqueiosPlanejamento: certificacoes.filter(m => m.marco === 'bloqueio-planejamento').length,
+    bloqueiosElaboracao: certificacoes.filter(m => m.marco === 'bloqueio-elaboracao').length,
+    taxaPrimeiraAprovacao: primeiras.size ? [...primeiras.values()].filter(m => m === 'certificacao-aprovada').length / primeiras.size : null,
+    sessoes: [...new Set(parcelasTasks.map(c => c.sessao).filter(Boolean))].map(sessao => {
+      const valores = parcelasTasks.filter(c => c.sessao === sessao).map(c => c.metricas.janela).filter(m => m.valor !== null);
+      const pico = valores.reduce((maior, m) => m.valor! > maior.valor! ? m : maior, valores[0]);
+      return { sessao, pico: pico ?? metricas('sessao').janela };
+    }),
+    tentativas: inicios.filter(i => etapasTasks.includes(i.etapa ?? '') && !i.simulado).map(i => {
+      const eventos = marcos.filter(m => m.tentativa === i.tentativa);
+      const fim = registros.find(r => r.tipo === 'fim' && r.tentativa === i.tentativa);
+      const intervalo = (ts?: string | null): number | null => ts && i.ts ? Date.parse(ts) - Date.parse(i.ts) : null;
+      return { etapa: i.etapa, tentativa: i.tentativa, duracaoMs: intervalo(fim?.ts),
+        checkpointMs: intervalo(eventos.find(m => m.marco === 'aprovacao-solicitada')?.ts),
+        consultas: eventos.filter(m => m.marco?.startsWith('consulta-')).length };
+    }),
+  };
+  return { ciclosTasks, versao: 1, feature: feature ?? null, revisao: revisao ?? null,
     total: { ...agregado, parcial: agregado.parcial || pendentes.length > 0 || vinculosPendentes.length > 0 || avisos.length > 0 || inicios.some((i) => !consumos.some((c) => c.tentativa === i.tentativa)) },
     cobertura: { observadas: consumos.length, importadas: selecionadas.length, pendentes: pendentes.length,
       simuladas: selecionadas.filter((p) => p.registro.simulado).length },
@@ -155,19 +212,33 @@ export function formatarRelatorio(relatorio: ReturnType<typeof gerarRelatorio>):
   const linhas = [`Telemetria local: ${relatorio.feature ?? 'todas as features'}`,
     `Total observado ${relatorio.total.parcial ? 'parcial' : 'completo'}: ${valor(relatorio.total.tokensObservados)} tokens`,
     `Cobertura: ${relatorio.cobertura.observadas}/${relatorio.cobertura.importadas} parcelas; ${relatorio.cobertura.pendentes} pendentes; ${relatorio.cobertura.simuladas} simuladas.`];
+  const ciclo = relatorio.ciclosTasks;
+  if (ciclo.tentativas.length) {
+    linhas.push(`Tasks nas três etapas: ${valor(ciclo.tokensObservados)} tokens, USD ${valor(ciclo.metricas.custoUsd.valor)}`,
+      `Certificação: ${ciclo.rodadas} rodadas, taxa de aprovação na primeira ${valor(ciclo.taxaPrimeiraAprovacao)}`,
+      `Bloqueios de planejamento ${ciclo.bloqueiosPlanejamento}, de elaboração ${ciclo.bloqueiosElaboracao}`);
+    for (const t of ciclo.tentativas) {
+      linhas.push(`${t.etapa} ${t.tentativa} duração ${valor(t.duracaoMs)} ms, primeiro checkpoint ${valor(t.checkpointMs)} ms, consultas registradas ${t.consultas}`);
+    }
+    for (const s of ciclo.sessoes) {
+      linhas.push(`Sessão ${s.sessao} pico de contexto ${valor(s.pico.valor)} (${s.pico.condicao})`);
+    }
+  }
   if (relatorio.semVinculoNoProjeto) {
     linhas.push('Parcelas sem vínculo no projeto inteiro: ' + relatorio.semVinculoNoProjeto);
   }
   const rotulos = { entrada: 'Entrada inédita', cacheCriacao: 'Criação de cache', cacheLeitura: 'Leitura de cache', saida: 'Saída',
-    raciocinio: 'Raciocínio', turnos: 'Turnos', duracaoMs: 'Duração em ms', esperaMs: 'Espera em ms', custoUsd: 'Custo em USD', janela: 'Consumo de janela' };
+    raciocinio: 'Raciocínio', turnos: 'Turnos nativos', interacoesModelo: 'Interações com o modelo', duracaoMs: 'Duração em ms', esperaMs: 'Espera em ms', custoUsd: 'Custo em USD', janela: 'Consumo de janela' };
   for (const nome of METRICAS) {
-    linhas.push(`${rotulos[nome]}: ${valor(relatorio.total.metricas[nome].valor)}; parcelas ausentes: ${relatorio.total.ausencias[nome]}`);
+    const medida = relatorio.total.metricas[nome].valor;
+    const exibicao = medida === null && ['turnos', 'interacoesModelo'].includes(nome) ? 'n/d' : valor(medida);
+    linhas.push(`${rotulos[nome]}: ${exibicao}; parcelas ausentes: ${relatorio.total.ausencias[nome]}`);
   }
   for (const etapa of relatorio.etapas) {
     linhas.push(`Etapa ${etapa.etapa}: ${valor(etapa.tokensObservados)} tokens observados; custo USD: ${valor(etapa.metricas.custoUsd.valor)}`);
   }
   for (const tentativa of relatorio.tentativas) {
-    linhas.push(`${tentativa.feature} | ${tentativa.etapa} | ${tentativa.task ?? '-'} | ${tentativa.id} | ${tentativa.desfecho} | retomada: ${tentativa.anterior ?? '-'} | tokens observados: ${valor(tentativa.tokensObservados)} | custo USD: ${valor(tentativa.metricas.custoUsd.valor)}`);
+    linhas.push(`${tentativa.feature} | ${tentativa.etapa} | ${tentativa.task ?? '-'} | ${tentativa.id} | ${tentativa.desfecho} | retomada: ${tentativa.anterior ?? '-'} | tokens observados: ${valor(tentativa.tokensObservados)} | custo USD: ${valor(tentativa.metricas.custoUsd.valor)} | Turnos nativos ${tentativa.metricas.turnos.valor ?? 'n/d'} | Interações com o modelo ${tentativa.metricas.interacoesModelo.valor ?? 'n/d'}`);
   }
   for (const marco of relatorio.marcos) {
     if (marco.core) {

@@ -20,7 +20,7 @@ export async function lerFonte(arquivo: string, normalizar: (feature: string) =>
       json = linhasJson(conteudo).linhas[0]?.dado ?? {};
     }
     formato = Array.isArray(json.messages) || json.type === 'step_finish' ? 'opencode'
-      : json.type === 'session_meta' || json.type === 'turn_context' ? 'codex'
+      : json.type === 'session_meta' || json.type === 'turn_context' || json.type === 'token_usage_record' ? 'codex'
       : typeof json.event === 'string' ? 'executor'
       : json.sessionId || json.session_id ? 'claude-code' : undefined;
   }

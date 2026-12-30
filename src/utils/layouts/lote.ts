@@ -61,6 +61,7 @@ export interface ItemLote {
   numero: number;
   arquivo: string;
   estado: EstadoItemLote;
+  contagens?: string;
   /** Instante em que a task passou a `ativa`, base do tempo decorrido. */
   inicioMs: number;
 }
@@ -114,7 +115,7 @@ const linhaDoItem = (
 ): string => {
   const base = `${marcadorDe(item.estado, quadro)} ${idDaTask(item.arquivo)}`;
   if (item.estado !== 'ativa') {
-    return base;
+    return item.contagens ? `${base} ${item.contagens}` : base;
   }
   const segundos = Math.floor((agora - item.inicioMs) / 1000);
   return `${contexto.painter.petroleo(base)} ${contexto.painter.muted(formatarDuracao(segundos))}`;
@@ -211,6 +212,7 @@ export class LoteLayout extends LayoutBase {
     const item = this.indice.get(info.numero);
     if (item) {
       item.estado = info.estado;
+      item.contagens = `turnos=${info.numTurns || 'n/d'} int.IA=${info.modelInteractions ?? 'n/d'}`;
     }
     this.render(true);
     this.garantirTemporizador();

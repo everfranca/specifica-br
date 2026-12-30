@@ -11,6 +11,7 @@ if (process.argv[2] === '--version') {
 
 assert.deepEqual(process.argv.slice(2), ['app-server', '--listen', 'stdio://']);
 const threadId = `thread-${process.pid}`;
+const arquivo = path.join(process.env.SPECIFICA_CODEX_FEATURE, threadId + '.jsonl');
 const turnId = `turn-${process.pid}`;
 const linha = readline.createInterface({ input: process.stdin });
 const enviar = (msg) => process.stdout.write(JSON.stringify(msg) + '\n');
@@ -46,7 +47,7 @@ linha.on('line', (conteudo) => {
       const model = cenario === 'sem-modelo' && !params.ephemeral ? undefined
         : cenario === 'divergencia' ? 'modelo-resolvido' : params.model;
       responder({
-        thread: { id: threadId }, model, approvalPolicy: 'never',
+        thread: { id: threadId, path: arquivo }, model, approvalPolicy: 'never',
         sandbox: { type: cenario === 'sandbox-alterada' ? 'readOnly'
           : params.sandbox === 'danger-full-access' ? 'dangerFullAccess' : 'workspaceWrite' },
       });
@@ -82,6 +83,17 @@ linha.on('line', (conteudo) => {
         evento('model/rerouted', { fromModel: 'modelo-x', toModel: 'modelo-y', reason: 'highRiskCyberActivity' });
       }
       responder({ turn: { id: turnId, status: 'inProgress' } });
+      if (cenario === 'respostas') {
+        const registro = (i, sessao = threadId, turno = turnId) => JSON.stringify({
+          type: 'token_usage_record', payload: { thread_id: sessao, turn_id: turno, response_id: 'resp-' + i },
+        });
+        const linhas = Array.from({ length: 54 }, (_, i) => registro(i));
+        linhas.push(registro(0), registro(54, 'outra'), registro(55, threadId, 'outro'));
+        process.on('exit', () => fs.writeFileSync(arquivo, linhas.join('\n')));
+      }
+      if (cenario === 'paginado') {
+        evento('turn/started', { turn: { id: 'segundo' } });
+      }
       if (cenario === 'cancelar') {
         process.stderr.write('turno pronto para interrupção\n');
         break;
@@ -124,6 +136,17 @@ linha.on('line', (conteudo) => {
       }
       break;
     }
+    case 'thread/turns/list':
+      assert.equal(params.itemsView, 'notLoaded');
+      assert.equal(params.threadId, threadId);
+      if (cenario === 'historico-ausente') {
+        erro();
+      } else if (cenario === 'paginado' && !params.cursor) {
+        responder({ data: [{ id: 'alheio' }, { id: turnId }], nextCursor: 'mais' });
+      } else {
+        responder({ data: [{ id: turnId }, { id: 'segundo' }], nextCursor: null });
+      }
+      break;
     case 'thread/name/set':
       assert.equal(params.threadId, threadId);
       if (cenario === 'nome-ausente') {

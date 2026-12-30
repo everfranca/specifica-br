@@ -19,7 +19,7 @@ async function gravar(nome: string, conteudo: string): Promise<void> {
 }
 
 async function chamar(operacao: string, entrada: unknown = {}, etapa = 'prd') {
-  const skill = etapa === 'execucao' ? 'executar-task' : 'gerar-' + etapa;
+  const skill = etapa === 'execucao' ? 'executar-task' : etapa.endsWith('-tasks') ? 'planejar-tasks' : 'gerar-' + etapa;
   const script = resolve('dist/boilerplate/skills', skill, 'scripts/consistencia-core.mjs');
   const { stdout } = await executar(process.execPath, [script, operacao, FEATURE, etapa, JSON.stringify(entrada)], { cwd: raiz });
   return JSON.parse(stdout);
@@ -117,9 +117,9 @@ test('a postergação sobrevive a sessões, protocolo incompatível e cache perd
 
 test('sincronização filtra a task e reconfirma a base após correção', async () => {
   await registrarConflito();
-  const { revisao } = await chamar('planejar', {}, 'tasks');
+  const { revisao } = await chamar('planejar', {}, 'certificar-tasks');
   const task = 'task-4.md';
-  await chamar('registrar', { revisao, eventos: [{ id: 'DIV-001', estado: 'PLANEJADA', task }] }, 'tasks');
+  await chamar('registrar', { revisao, eventos: [{ id: 'DIV-001', estado: 'PLANEJADA', task }] }, 'certificar-tasks');
   assert.deepEqual((await chamar('resumir', { task: 'task-2.md' }, 'execucao')).decisoes, []);
   assert.equal((await chamar('resumir', { task }, 'execucao')).decisoes[0].evidencias.length, 2);
   await gravar(ARQUITETURA, ORIGINAL.replace('Application', 'Domain'));
@@ -159,20 +159,25 @@ test('várias postergações exigem uma única task e preservam IDs omitidos', a
   const evento = { id: 'DIV-002', estado: 'POSTERGADA', categoria: 'TECNICO', tipo: 'CONFLITO',
     impacto: 'Regras do guia', destino: ARQUITETURA, resolucao: 'Manter em Domain', evidencias };
   await chamar('registrar', { revisao, eventos: [evento] }, 'tasks');
-  const atual = await chamar('planejar', {}, 'tasks');
+  const atual = await chamar('planejar', {}, 'certificar-tasks');
   assert.deepEqual(atual.candidatas, ['DIV-001', 'DIV-002']);
   const eventos = atual.candidatas.map((id: string, i: number) => ({ id, estado: 'PLANEJADA', task: 'task-' + (i + 1) + '.md' }));
-  await assert.rejects(chamar('registrar', { revisao: atual.revisao, eventos }, 'tasks'));
-  await chamar('registrar', { revisao: atual.revisao, eventos: [eventos[0]] }, 'tasks');
+  await assert.rejects(chamar('registrar', { revisao: atual.revisao, eventos }, 'certificar-tasks'));
+  await chamar('registrar', { revisao: atual.revisao, eventos: [eventos[0]] }, 'certificar-tasks');
   assert.deepEqual((await chamar('planejar', {}, 'tasks')).candidatas, ['DIV-002']);
 });
 
-test('o pacote npm inclui script e referência nas quatro skills', async () => {
+test('o pacote npm inclui script e referência nas skills do fluxo', async () => {
   const npm = process.env.npm_execpath;
   const args = ['pack', '--dry-run', '--json', '--ignore-scripts'];
   const { stdout } = npm ? await executar(process.execPath, [npm, ...args]) : await executar('npm', args);
   const arquivos = new Set(JSON.parse(stdout)[0].files.map((arquivo: { path: string }) => arquivo.path));
-  for (const skill of ['gerar-prd', 'gerar-techspec', 'gerar-tasks', 'executar-task']) {
+  for (const recurso of ['planejar-tasks/SKILL.md', 'planejar-tasks/scripts/validar-plano.mjs',
+    'planejar-tasks/assets/plano-tasks-template.md', 'certificar-tasks/SKILL.md',
+    'certificar-tasks/scripts/certificar.mjs', 'gerar-tasks/scripts/rascunhos.mjs']) {
+    assert.ok(arquivos.has('dist/boilerplate/skills/' + recurso));
+  }
+  for (const skill of ['gerar-prd', 'gerar-techspec', 'planejar-tasks', 'gerar-tasks', 'executar-task']) {
     for (const recurso of ['references/consistencia-core.md', 'scripts/consistencia-core.mjs']) {
       assert.ok(arquivos.has('dist/boilerplate/skills/' + skill + '/' + recurso));
     }

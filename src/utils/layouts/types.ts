@@ -39,6 +39,7 @@ export interface TaskEndInfo {
   estado: StatusKind;
   sessionId: string;
   numTurns: number;
+  modelInteractions: number | null;
   wallSeconds: number;
   tokensDaTask: number;
   custoDaTaskUsd: number;

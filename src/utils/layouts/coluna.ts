@@ -74,7 +74,8 @@ export function camposConsumo(info: TaskEndInfo): string {
     `tempo=${formatarDuracao(info.wallSeconds)}`,
     `tokens=${formatarMilhar(info.tokensDaTask)}`,
     `custo=$${info.custoDaTaskUsd.toFixed(4)}`,
-    `turnos=${info.numTurns}`,
+    `turnos=${info.numTurns || 'n/d'}`,
+    `int.IA=${info.modelInteractions ?? 'n/d'}`,
     `rac=${naoReportadoOuMilhar(info.reasoningTokens)}`,
     `neg=${naoReportadoOuNumero(info.permissionDenials)}`,
   ].join(' ');
@@ -175,6 +176,7 @@ export interface CamposDeEvidencia {
   sessionId: string;
   tokens: number;
   turnos: number;
+  interacoesModelo: number | null;
   negacoes: number | null;
   usouContexto: boolean;
 }
@@ -185,7 +187,7 @@ export interface CamposDeEvidencia {
  */
 export function linhaDeEvidencia(ev: CamposDeEvidencia): string {
   const ctx = ev.usouContexto ? 'sim' : 'nao';
-  return `    ${idDaTask(ev.arquivo)}  tempo=${formatarDuracao(ev.tempoSegundos)}  sessao=${ev.sessionId}  tokens=${formatarMilhar(ev.tokens)}  turnos=${ev.turnos}  neg=${naoReportadoOuNumero(ev.negacoes)}  ctx=${ctx}`;
+  return `    ${idDaTask(ev.arquivo)}  tempo=${formatarDuracao(ev.tempoSegundos)}  sessao=${ev.sessionId}  tokens=${formatarMilhar(ev.tokens)}  turnos=${ev.turnos || 'n/d'}  int.IA=${ev.interacoesModelo ?? 'n/d'}  neg=${naoReportadoOuNumero(ev.negacoes)}  ctx=${ctx}`;
 }
 
 /**

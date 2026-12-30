@@ -295,6 +295,7 @@ export interface RunEventPackBuild extends TokenCounters {
   pack_model_divergente: boolean;
   duracao_segundos: number;
   num_turns: number;
+  model_interactions: number | null;
   bytes_pack: number;
   est_tokens_pack: number;
   pack_max_tokens: number;
@@ -379,6 +380,7 @@ export interface RunEventEnd extends TokenCounters {
   reasoning_tokens: number | null;
   contabilidade_parcial: boolean;
   num_turns: number;
+  model_interactions: number | null;
   duration_ms: number;
   duration_api_ms: number;
   wall_seconds: number;
@@ -422,6 +424,7 @@ export interface RunEventAttemptEnd extends TokenCounters {
   contexto_enviado_bytes?: number;
   skills_enviadas?: string[];
   tokens_janela?: number | null;
+  turn_signatures?: string[];
   session_id?: string;
   metricas_telemetria?: Partial<Record<import('./telemetria.js').NomeMetrica, number | null>>;
   attempt_id: string;
@@ -435,6 +438,7 @@ export interface RunEventAttemptEnd extends TokenCounters {
   effort: EffortLevel;
   reasoning_tokens: number | null;
   num_turns: number;
+  model_interactions: number | null;
   wall_seconds: number;
   duration_ms: number;
   duration_api_ms: number;

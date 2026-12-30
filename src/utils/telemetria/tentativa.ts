@@ -1,12 +1,13 @@
+import { turnosClaude } from './contagens.js';
 import type { TaskResult } from '../../types/tool-adapter.js';
 import type { Metricas, NomeMetrica } from '../../types/telemetria.js';
 import { linhasJson, numero, objeto } from './comum.js';
 
 export function consumoDaTentativa(resultado: TaskResult, ferramenta: string): Partial<Record<NomeMetrica, number | null>> {
   if (resultado.metricasTelemetria) {
-    return resultado.metricasTelemetria;
+    return { interacoesModelo: resultado.modelInteractions, ...resultado.metricasTelemetria };
   }
-  const disponiveis: Partial<Record<NomeMetrica, number | null>> = {};
+  const disponiveis: Partial<Record<NomeMetrica, number | null>> = { interacoesModelo: resultado.modelInteractions };
   if (['claude-code', 'claudecode'].includes(ferramenta)) {
     let dado: Record<string, unknown>;
     try {
@@ -25,7 +26,7 @@ export function consumoDaTentativa(resultado: TaskResult, ferramenta: string): P
       disponiveis[nome] = modelos.length ? valores.every((v) => v !== null) ? valores.reduce<number>((s, v) => s + v!, 0) : null : numero(uso[snake]);
     }
     disponiveis.custoUsd = numero(dado.total_cost_usd);
-    disponiveis.turnos = numero(dado.num_turns);
+    disponiveis.turnos = turnosClaude(dado.num_turns);
     disponiveis.duracaoMs = numero(dado.duration_ms);
   } else if (ferramenta === 'opencode') {
     const leitura = linhasJson(resultado.rawStdout);

@@ -1,7 +1,7 @@
-export const ETAPAS = ['prd', 'techspec', 'tasks', 'execucao'] as const;
+export const ETAPAS = ['prd', 'techspec', 'planejar-tasks', 'tasks', 'certificar-tasks', 'execucao'] as const;
 export type Etapa = typeof ETAPAS[number];
 export type Harness = 'codex' | 'claude-code' | 'opencode' | 'executor';
-export const METRICAS = ['entrada', 'cacheCriacao', 'cacheLeitura', 'saida', 'raciocinio', 'turnos', 'duracaoMs', 'esperaMs', 'custoUsd', 'janela'] as const;
+export const METRICAS = ['entrada', 'cacheCriacao', 'cacheLeitura', 'saida', 'raciocinio', 'turnos', 'interacoesModelo', 'duracaoMs', 'esperaMs', 'custoUsd', 'janela'] as const;
 export type NomeMetrica = typeof METRICAS[number];
 export interface Metrica {
   valor: number | null;
@@ -37,6 +37,7 @@ export interface RegistroTelemetria {
   sessao: string | null;
   harness: Harness | null;
   registro: string | null;
+  assinaturasTurnos?: string[];
   posicao: number | null;
   fontes?: Array<{ origem: string; posicao: number | null }>;
   metricas: Metricas;

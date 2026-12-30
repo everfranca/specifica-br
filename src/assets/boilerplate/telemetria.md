@@ -18,7 +18,7 @@ specifica-br telemetria encerrar <tentativa> interrompida
 specifica-br telemetria iniciar specs/features/pagamentos techspec --anterior <tentativa-interrompida>
 ```
 
-Etapas aceitas: `prd`, `techspec`, `tasks`, `execucao`. Desfechos: `sucesso`, `falha`, `interrompida`. Uma retomada cria outra tentativa. Use `--task task-1.md` para execução individual, `--modelo`, `--esforco`, `--ferramenta-versao` quando expostos e `--simulado` para excluir dos totais reais. `--skill` registra a assinatura e versão do arquivo efetivamente usado; sem ele, a skill usada fica desconhecida. Versões das ferramentas ausentes permanecem desconhecidas.
+Etapas aceitas: `prd`, `techspec`, `planejar-tasks`, `tasks`, `certificar-tasks`, `execucao`. Desfechos: `sucesso`, `falha`, `interrompida`. Uma retomada cria outra tentativa. Use `--task task-1.md` para execução individual, `--modelo`, `--esforco`, `--ferramenta-versao` quando expostos e `--simulado` para excluir dos totais reais. `--skill` registra a assinatura e versão do arquivo efetivamente usado; sem ele, a skill usada fica desconhecida. Versões das ferramentas ausentes permanecem desconhecidas.
 
 ## Fontes e vínculos
 

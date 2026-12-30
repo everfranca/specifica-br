@@ -92,6 +92,7 @@ const END: TaskEndInfo = {
   estado: 'ok',
   sessionId: '7f3a',
   numTurns: 34,
+  modelInteractions: null,
   wallSeconds: 514,
   tokensDaTask: 1034600,
   custoDaTaskUsd: 1.2346,
@@ -164,6 +165,7 @@ test('os quatro layouts emitem os mesmos dados de estado e de consumo', () => {
     'tokens=1.034.600',
     'custo=$1.2346',
     'turnos=34',
+    'int.IA=n/d',
     'tempo=8m 34s',
     'rac=n/d',
     'neg=0',
@@ -534,6 +536,7 @@ test('a linha de fim apresenta tempo, tokens, custo, turnos, raciocinio e negaco
     'tokens=82.000',
     'custo=$0.1234',
     'turnos=34',
+    'int.IA=n/d',
     'rac=n/d',
     'neg=0',
   ];
@@ -569,6 +572,7 @@ test('cada evidencia apresenta o tempo da respectiva task em primeiro lugar', ()
     sessionId: '7f3a...',
     tokens: 482100,
     turnos: 34,
+    interacoesModelo: null,
     negacoes: 0,
     usouContexto: true,
   });

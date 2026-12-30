@@ -32,6 +32,8 @@ export interface TaskResult {
   isError: boolean;
   exitCode: number;
   numTurns: number;
+  modelInteractions: number | null;
+  turnIds?: string[];
   durationMs: number;
   durationApiMs: number;
   costUsd: number;

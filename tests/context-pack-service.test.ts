@@ -25,6 +25,7 @@ function baseResult(over: Partial<TaskResult> = {}): TaskResult {
     isError: false,
     exitCode: 0,
     numTurns: 3,
+    modelInteractions: null,
     durationMs: 10,
     durationApiMs: 8,
     costUsd: 0.0421,

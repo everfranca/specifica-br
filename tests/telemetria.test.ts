@@ -11,7 +11,7 @@ import { lerCodex } from '../dist/utils/telemetria/codex-reader.js';
 import { lerClaude } from '../dist/utils/telemetria/claude-reader.js';
 import { lerOpenCode } from '../dist/utils/telemetria/opencode-reader.js';
 import { gerarRelatorio, somar } from '../dist/utils/telemetria/relatorio.js';
-import { base, metricas } from '../dist/utils/telemetria/comum.js';
+import { assinatura, base, metricas } from '../dist/utils/telemetria/comum.js';
 import { consumoDaTentativa } from '../dist/utils/telemetria/tentativa.js';
 import { RunLoggerService } from '../dist/utils/run-logger.js';
 import type { RegistroTelemetria } from '../dist/types/telemetria.js';
@@ -574,4 +574,73 @@ test('contadores CORE aceitam apenas medidas documentais e mantêm os tokens ind
   const relatorio = await servico.relatorio(feature);
   assert.deepEqual(relatorio.consistenciaCore.map(m => m.core), [core]);
   assert.equal(relatorio.consistenciaCore[0].metricas.entrada.valor, null);
+});
+
+test('telemetria distingue planejamento, elaboração e certificações da mesma feature', async () => {
+  const plano = await servico.iniciar(feature, 'planejar-tasks');
+  await servico.registrar(plano, 'aprovacao-solicitada');
+  await servico.encerrar(plano, 'sucesso');
+  const autor = await servico.iniciar(feature, 'tasks');
+  await fs.outputFile(path.join(projeto, feature, '.rascunho-tasks', 'revisao.md'), 'versão 1');
+  await servico.encerrar(autor, 'sucesso');
+  const parecer = await servico.iniciar(feature, 'certificar-tasks');
+  await servico.registrar(parecer, 'certificacao-inicio');
+  await servico.registrar(parecer, 'bloqueio-elaboracao');
+  await servico.registrar(parecer, 'certificacao-falha');
+  await servico.encerrar(parecer, 'falha');
+  const resultado = await servico.relatorio(feature);
+  assert.equal(resultado.etapas.length, 3);
+  assert.equal(resultado.ciclosTasks.rodadas, 1);
+  assert.equal(resultado.ciclosTasks.bloqueiosElaboracao, 1);
+  assert.equal(resultado.ciclosTasks.taxaPrimeiraAprovacao, 0);
+  assert.ok(resultado.ciclosTasks.tentativas.find(t => t.tentativa === plano)?.checkpointMs !== null);
+  const tentativa = resultado.tentativas.find(t => t.id === autor);
+  assert.notEqual(tentativa?.revisao?.assinatura, tentativa?.revisaoSaida?.assinatura);
+});
+
+test('sessão detalhada enriquece histórico v1 sem somar o consumo novamente', async () => {
+  const historico = path.join(temporario, 'executor.jsonl');
+  const sessao = path.join(temporario, 'sessao.jsonl');
+  await fs.writeFile(historico, JSON.stringify({ event: 'attempt_end', attempt_id: 'historico', tool: 'codex',
+    session_id: 's1', num_turns: 1, input_tokens: 42 }));
+  await servico.importar(historico);
+  assert.equal((await servico.relatorio()).total.metricas.interacoesModelo.valor, null);
+  const resposta = { type: 'token_usage_record', payload: { thread_id: 's1', turn_id: 't1', response_id: 'resp-segredo' } };
+  await fs.writeFile(sessao, [{ type: 'session_meta', payload: { id: 's1' } }, resposta, resposta,
+    { ...resposta, payload: { ...resposta.payload, thread_id: 'outra' } },
+    { type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: 42, cached_input_tokens: 0 } } } },
+  ].map(r => JSON.stringify(r)).join('\n'));
+  await servico.importar(sessao);
+  assert.equal((await servico.importar(sessao)).importados, 0);
+  const relatorio = await servico.relatorio();
+  assert.equal(relatorio.total.tokensObservados, 42);
+  assert.equal(relatorio.total.metricas.interacoesModelo.valor, 1);
+  assert.equal(relatorio.total.metricas.turnos.valor, 1);
+  assert.doesNotMatch(JSON.stringify(await servico.ler()), /resp-segredo/);
+});
+
+test('somente identificadores distintos com consumo contam como interações', () => {
+  const claude = (id: string, tokens: number) => JSON.stringify({ type: 'assistant', sessionId: 's',
+    message: { id, usage: { output_tokens: tokens } } });
+  const mensagens = lerClaude([claude('a', 1), claude('a', 2), claude('b', 0), claude('', 5)].join('\n'), 'fonte');
+  assert.equal(somar(mensagens.registros).metricas.interacoesModelo.valor, 1);
+  const passo = (id: string, tokens: number) => JSON.stringify({ type: 'step_finish', sessionID: 's',
+    part: { id, tokens: { input: tokens } } });
+  const passos = lerOpenCode([passo('a', 1), passo('a', 2), passo('b', 0), passo('', 5)].join('\n'), 'fonte');
+  assert.equal(somar(passos.registros).metricas.interacoesModelo.valor, 1);
+});
+
+test('reimportação do Codex separa tentativas pelos turnos da mesma sessão', async () => {
+  const historico = path.join(temporario, 'tentativas.jsonl');
+  const sessao = path.join(temporario, 'detalhes.jsonl');
+  await fs.writeFile(historico, ['a', 'b'].map(id => JSON.stringify({ event: 'attempt_end',
+    attempt_id: id, tool: 'codex', session_id: 'sessao', num_turns: 1, turn_signatures: [assinatura(id)] })).join('\n'));
+  await fs.writeFile(sessao, ['a', 'b', 'b', 'outro'].map((id, i) => JSON.stringify({
+    type: 'token_usage_record', payload: { thread_id: 'sessao', turn_id: id, response_id: 'resposta' + i },
+  })).join('\n'));
+  await servico.importar(historico);
+  await servico.importar(sessao);
+  const relatorio = await servico.relatorio();
+  assert.deepEqual(relatorio.tentativas.map(t => t.metricas.interacoesModelo.valor), [1, 2]);
+  assert.equal(relatorio.total.metricas.interacoesModelo.valor, 3);
 });

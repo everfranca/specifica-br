@@ -21,7 +21,7 @@ Spec Driven Development é a metodologia que coloca a documentação antes da es
 npm install -g specifica-br
 ```
 
-Após instalar, execute o passo obrigatório que instala as 9 skills SDD no diretório global da sua ferramenta de IA:
+Após instalar, execute o passo obrigatório que instala as 11 skills SDD no diretório global da sua ferramenta de IA:
 
 ```bash
 specifica-br init
@@ -31,7 +31,7 @@ specifica-br init
 > execução de qualquer comando e oferece executar o init na hora.
 
 > **Versão 2.0 (breaking change):** a camada de comandos customizados foi removida; o
-> fluxo SDD é distribuído exclusivamente pelas 9 skills. Vindo da série 1.x, rode
+> fluxo SDD é distribuído exclusivamente pelas 11 skills. Vindo da série 1.x, rode
 > `specifica-br init` para atualizar as skills globais. Os comandos legados são preservados.
 > A CLI pede autorização antes de sobrescrever skills com `--local` ou templates do projeto com `--templates`.
 
@@ -41,9 +41,9 @@ specifica-br init
 specifica-br init
 ```
 
-O `init` instala as 9 skills no diretório global da sua ferramenta de IA — uma vez por máquina. Os templates ficam embutidos nas próprias skills; use `init --templates` para copiá-los também em `specs/templates/` do projeto.
+O `init` instala as 11 skills no diretório global da sua ferramenta de IA — uma vez por máquina. Os templates ficam embutidos nas próprias skills; use `init --templates` para copiá-los também em `specs/templates/` do projeto.
 
-Com isso, o workflow SDD tem sete passos:
+Com isso, o workflow SDD tem nove passos:
 
 | Passo | Skill | Resultado |
 |:---|:---|:---|
@@ -51,9 +51,11 @@ Com isso, o workflow SDD tem sete passos:
 | 2. Contexto | `skill gerar-visao` (projeto novo) ou `skill gerar-contexto` (projeto existente) | `specs/core/product_vision.md` e `specs/core/architecture.md` |
 | 3. PRD | `skill gerar-prd` | Requisitos funcionais e regras de negócio |
 | 4. Tech Spec | `skill gerar-techspec` | Arquitetura, componentes e plano técnico |
-| 5. Tasks | `skill gerar-tasks` | Tarefas executáveis a partir do plano |
-| 6. Execução | `skill executar-task` ou `specifica-br executar-tasks` | Implementação, individual ou em lote |
-| 7. Code review | `skill realizar-codereview` | Relatório de revisão do código implementado |
+| 5. Planejamento | `skill planejar-tasks` | Aprovação humana de `plano-tasks.md` |
+| 6. Elaboração | `skill gerar-tasks` | Nova sessão para preparar `.rascunho-tasks/` |
+| 7. Certificação | `skill certificar-tasks` | Nova sessão para revisão independente e publicação após aprovação |
+| 8. Execução | `skill executar-task` ou `specifica-br executar-tasks` | Implementação, individual ou em lote |
+| 9. Code review | `skill realizar-codereview` | Relatório de revisão do código implementado |
 
 Saída real do `specifica-br help`:
 
@@ -74,12 +76,15 @@ Commands:
 
 | Comando | Descrição |
 |:---|:---|
-| `specifica-br init` | Instala as skills no diretório global da ferramenta de IA. `--local` instala tudo dentro do projeto. `--templates` copia também os 7 templates para `specs/templates/` (o template do projeto prevalece sobre o da skill). |
+| `specifica-br init` | Instala as skills no diretório global da ferramenta de IA. `--local` instala tudo dentro do projeto. `--templates` copia também os 8 templates para `specs/templates/` (o template do projeto prevalece sobre o da skill). |
 | `specifica-br executar-tasks <diretório>` | Executa em lote os `task-*.md` de uma feature, na ordem numérica, pulando as que já estão `DONE`. Possui mais de vinte opções de modelo, orçamento, permissão e contexto. |
 | `specifica-br telemetria` | Registra tentativas, importa sessões locais de Codex/Claude Code/OpenCode e gera relatório de consumo e cobertura em português ou JSON. Não envia dados remotamente. Consulte `telemetria --help` e `dist/boilerplate/telemetria.md` no pacote instalado. |
 | `specifica-br config` | Exibe e altera o layout de exibição e a ferramenta de IA registrada para o projeto. |
 | `specifica-br upgrade` | Atualiza a CLI para a versão mais recente do npm. |
 | `specifica-br help` | Ajuda simplificada. `--completo` exibe o workflow SDD detalhado. |
+
+
+O executor exibe os turnos nativos (`turnos`) e as interações com o modelo (`int.IA`) por task. Um turno do Codex pode conter várias respostas. O Claude Code informa a quantidade de turnos e o OpenCode registra passos finalizados. As interações contam respostas, mensagens do assistente ou passos com consumo identificável, conforme a ferramenta. Quando a fonte está indisponível, o terminal mostra `n/d`. Consulte `specifica-br telemetria relatorio` para comparar tentativas.
 
 As opções completas de `executar-tasks`, incluindo tabelas de padrões, capacidades por ferramenta e regras de orçamento, estão no README do GitHub.
 
@@ -93,7 +98,9 @@ Instaladas pelo `init` no diretório de skills da sua ferramenta de IA e invocad
 | `gerar-contexto` | Analisa um projeto existente e infere visão e arquitetura |
 | `gerar-prd` | Gera o PRD de uma funcionalidade |
 | `gerar-techspec` | Gera a Especificação Técnica a partir do PRD |
-| `gerar-tasks` | Gera a lista de tasks a partir do PRD e da Tech Spec |
+| `planejar-tasks` | Decompõe o PRD e a Tech Spec |
+| `gerar-tasks` | Elabora rascunhos conforme o plano aprovado, inclusive em regenerações |
+| `certificar-tasks` | Revisa e publica o conjunto. Tasks já publicadas continuam executáveis sem plano |
 | `executar-task` | Executa uma task e atualiza o status |
 | `realizar-codereview` | Faz code review e gera relatório |
 | `product-manager` | Apoia a criação de PRDs com discovery e priorização |

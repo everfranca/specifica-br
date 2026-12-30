@@ -1067,3 +1067,18 @@ test('OpenCode preserva falha após início da sessão', async () => {
   await adapter.runTask(entradaDeTask({ sessionTitle: 'Task-1 Cadastro' }), '/projeto');
   assert.equal(runner.calls.length, 1);
 });
+
+test('OpenCode preserva passos concluídos em interrupções e deduplica interações', () => {
+  const passos = Array.from({ length: 5 }, (_, i) => JSON.stringify({
+    type: 'step_finish', sessionID: 'sessao', part: { id: 'p' + i, tokens: { output: 1 } },
+  }));
+  const adapter = novoAdapter();
+  for (const desfecho of [{}, { aborted: true }]) {
+    const resultado = adapter.parseResult(0, passos.join('\n'), '', desfecho);
+    assert.equal(resultado.numTurns, 5);
+    assert.equal(resultado.modelInteractions, 5);
+  }
+  const resultado = adapter.parseResult(0, [...passos, passos[0]].join('\n'), '');
+  assert.equal(resultado.numTurns, 6);
+  assert.equal(resultado.modelInteractions, 5);
+});

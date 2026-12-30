@@ -1,9 +1,13 @@
 import { validarExecucao } from './execucao-sem-interacao.mjs';
 import { validarResolucao } from './resolucao-externa.mjs';
 import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, dirname } from 'node:path';
 
 const argumentos = process.argv.slice(2);
+const usarPlano = argumentos[0] === '--plano';
+if (usarPlano) {
+  argumentos.shift();
+}
 
 if (argumentos.length < 2) {
   console.error('Uso: node scripts/validar-tasks.mjs <caminho-do-techspec.md> <caminho-do-tasks.md> [caminho-do-task-N.md ...]');
@@ -54,6 +58,11 @@ function validarRastreabilidade(conteudo) {
 
 const PADRAO_CAMINHO_PESSOAL = /(?:^|[\s`(\["'])(?:\/home\/|\/Users\/|[A-Za-z]:[\\\/]Users[\\\/])/;
 
+let consumos = {};
+if (usarPlano) {
+  const { validarPlano } = await import('../../planejar-tasks/scripts/validar-plano.mjs');
+  consumos = (await validarPlano(dirname(argumentos[0]))).consumos;
+}
 const techspec = lerArquivo(argumentos[0]);
 const idsTechspec = extrairIds(techspec);
 
@@ -188,7 +197,7 @@ for (const caminhoTask of arquivosTasks) {
 
   let camadasAtuais = null;
   for (const id of extrairIds(conteudoTask)) {
-    if (!/^CT-/.test(id) || !mapaFronteira.has(id)) {
+    if (!/^CT-/.test(id) || !mapaFronteira.has(id) || consumos[nomeArquivo]?.includes(id)) {
       continue;
     }
     const camadas = camadasPorFronteira(mapaFronteira.get(id));

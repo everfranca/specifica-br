@@ -1,5 +1,6 @@
 import { AVISO_CONTEXTO_INJETADO } from '../contexto-injetado.js';
 import { readFile } from 'node:fs/promises';
+import { interacoesCodex } from '../telemetria/sessao-local.js';
 import path from 'node:path';
 import type { ExecutarTasksOptions, PreflightContexto } from '../../types/executar-tasks.js';
 import type { ProcessStdio, RunOptions, RunResult } from '../../types/process-runner.js';
@@ -8,7 +9,7 @@ import { ProcessRunner, processRunner } from '../process-runner.js';
 import { lerCorpoDeExecucao } from '../corpo-execucao.js';
 
 const TIMEOUT_RPC_MS = 30_000;
-const NOTIFICACOES_DO_TURNO = new Set(['model/rerouted', 'thread/tokenUsage/updated', 'turn/completed', 'item/completed']);
+const NOTIFICACOES_DO_TURNO = new Set(['turn/started', 'model/rerouted', 'thread/tokenUsage/updated', 'turn/completed', 'item/completed']);
 type OpcoesCodex = Pick<ExecutarTasksOptions, 'model' | 'effort'>;
 type ObjetoJson = Record<string, unknown>;
 function objeto(valor: unknown): valor is ObjetoJson {
@@ -51,6 +52,7 @@ function resultado(subtype: string, exitCode: number, rawStderr: string, desfech
     isError: subtype !== 'completed' || exitCode !== 0,
     exitCode,
     numTurns: 0,
+    modelInteractions: null,
     durationMs: 0,
     durationApiMs: 0,
     costUsd: 0,
@@ -255,6 +257,12 @@ export class CodexAdapter implements ToolAdapter {
     let falha: { codigo: string; mensagem: string } | undefined;
     let sessao = '';
     let turno = '';
+    let arquivoSessao: string | undefined;
+    const iniciados = new Set<string>();
+    const confirmados = new Set<string>();
+    const cursores = new Set<string>();
+    let pedidoHistorico: number | undefined;
+    let consultouHistorico = false;
     let status = '';
     let abrindoTurno = false;
     let cancelando = false;
@@ -306,11 +314,61 @@ export class CodexAdapter implements ToolAdapter {
       }
     };
 
+    const concluirHistorico = (sucesso: boolean): void => {
+      clearTimeout(timer);
+      pedidoHistorico = undefined;
+      consultouHistorico = sucesso && confirmados.size === iniciados.size;
+      if (!consultouHistorico) {
+        this.onAviso?.('Histórico de turnos do Codex indisponível ou incompleto. Usando os turnos observados no protocolo.');
+      }
+      nomearSessao();
+    };
+
+    const consultarHistorico = (cursor?: string): void => {
+      pedidoHistorico = ++sequencia;
+      timer = setTimeout(() => concluirHistorico(false), 2000);
+      const params = { threadId: sessao, itemsView: 'notLoaded', cursor };
+      if (!enviar({ id: pedidoHistorico, method: 'thread/turns/list', params })) {
+        concluirHistorico(false);
+      }
+    };
+
+    const receberHistorico = (msg: unknown): void => {
+      if (objeto(msg) && typeof msg.method === 'string') {
+        return;
+      }
+      clearTimeout(timer);
+      if (!objeto(msg) || msg.id !== pedidoHistorico || msg.error || !objeto(msg.result) || !Array.isArray(msg.result.data)) {
+        concluirHistorico(false);
+        return;
+      }
+      for (const item of msg.result.data) {
+        if (objeto(item) && texto(item.id) && iniciados.has(item.id)) {
+          confirmados.add(item.id);
+        }
+      }
+      const cursor = msg.result.nextCursor;
+      if (cursor == null) {
+        concluirHistorico(true);
+      } else if (texto(cursor) && !cursores.has(cursor)) {
+        cursores.add(cursor);
+        consultarHistorico(cursor);
+      } else {
+        concluirHistorico(false);
+      }
+    };
+
     const notificar = (metodo: string, params: ObjetoJson): void => {
       if (!texto(params.threadId)) {
         throw new Error('notificação sem threadId');
       }
       if (params.threadId !== sessao) {
+        return;
+      }
+      if (metodo === 'turn/started') {
+        if ((abrindoTurno || turno) && !status && objeto(params.turn) && texto(params.turn.id)) {
+          iniciados.add(params.turn.id);
+        }
         return;
       }
       const identificador = metodo === 'turn/completed' && objeto(params.turn) ? params.turn.id : params.turnId;
@@ -353,7 +411,7 @@ export class CodexAdapter implements ToolAdapter {
           falha = { codigo: status, mensagem };
           onStderrChunk?.(mensagem + '\n');
         }
-        nomearSessao();
+        consultarHistorico();
       }
     };
 
@@ -368,6 +426,7 @@ export class CodexAdapter implements ToolAdapter {
           throw new Error('turn/start sem turno válido');
         }
         turno = r.turn.id;
+        iniciados.add(turno);
         abrindoTurno = false;
         for (const evento of antecipadas) {
           notificar(evento.metodo, evento.params);
@@ -386,6 +445,7 @@ export class CodexAdapter implements ToolAdapter {
           throw new Error('thread/start sem sessão ou modelo válido');
         }
         sessao = r.thread.id;
+        arquivoSessao = texto(r.thread.path) ? r.thread.path : undefined;
         modelos.push(r.model);
         if (r.approvalPolicy !== 'never' || !objeto(r.sandbox) || r.sandbox.type !== 'dangerFullAccess') {
           falhar('permission_error', `Codex não confirmou a sandbox ${sandbox} com política never`);
@@ -408,6 +468,10 @@ export class CodexAdapter implements ToolAdapter {
         return;
       }
       const msg: unknown = JSON.parse(linha);
+      if (pedidoHistorico !== undefined) {
+        receberHistorico(msg);
+        return;
+      }
       if (pedidoNome !== undefined) {
         if (objeto(msg) && typeof msg.method === 'string') {
           return;
@@ -495,6 +559,10 @@ export class CodexAdapter implements ToolAdapter {
               try {
                 ler(linha);
               } catch (erro) {
+                if (pedidoHistorico !== undefined) {
+                  concluirHistorico(false);
+                  break;
+                }
                 if (pedidoNome !== undefined) {
                   concluirNomeacao(false);
                   break;
@@ -520,6 +588,11 @@ export class CodexAdapter implements ToolAdapter {
       clearTimeout(timer);
     }
 
+    if (pedidoHistorico !== undefined && !filho.aborted) {
+      this.onAviso?.('Codex desconectado durante a consulta de turnos. Usando os turnos observados no protocolo.');
+      buffer = '';
+      filho = { ...filho, exitCode: 0, signal: null, timedOut: false };
+    }
     if (pedidoNome !== undefined && !nomeacaoConfirmada && !filho.aborted) {
       if (nomeacaoConfirmada === undefined) {
         this.onAviso?.('Codex desconectado durante a nomeação da sessão.');
@@ -555,6 +628,9 @@ export class CodexAdapter implements ToolAdapter {
     if (prompt === null && saida.isError) {
       saida.subtype = falha?.mensagem ?? `App Server do Codex falhou no preflight (${subtype})`;
     }
+    const turnos = consultouHistorico ? confirmados : iniciados;
+    const duracao = Date.now() - inicio;
+    const modelInteractions = await interacoesCodex(sessao, turnos, inicio, arquivoSessao);
     return {
       ...saida,
       ...uso,
@@ -562,11 +638,13 @@ export class CodexAdapter implements ToolAdapter {
       metricasTelemetria: {
         entrada: uso?.inputTokens ?? null, saida: uso?.outputTokens ?? null,
         cacheCriacao: criacaoInformada ? uso?.cacheCreationInputTokens ?? null : null, cacheLeitura: uso?.cacheReadInputTokens ?? null,
-        raciocinio: uso?.reasoningTokens ?? null, turnos: turno ? 1 : null, duracaoMs: Date.now() - inicio,
+        raciocinio: uso?.reasoningTokens ?? null, turnos: turnos.size || null, interacoesModelo: modelInteractions, duracaoMs: duracao,
       },
       sessionId: sessao,
-      numTurns: turno ? 1 : 0,
-      durationMs: Date.now() - inicio,
+      numTurns: turnos.size,
+      turnIds: [...turnos],
+      modelInteractions,
+      durationMs: duracao,
       model: modelos[modelos.length - 1] ?? '',
       modelosReportados: modelos.join(', '),
       contabilidadeParcial: uso === undefined,

@@ -11,6 +11,7 @@ function resultado(parcial: Partial<TaskResult>): TaskResult {
     isError: false,
     exitCode: 0,
     numTurns: 1,
+    modelInteractions: null,
     durationMs: 0,
     durationApiMs: 0,
     costUsd: 0,

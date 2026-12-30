@@ -153,6 +153,8 @@ Leia e execute `{{SKILL_DIR}}/references/descoberta-skills-mcps.md` (BLOCO-DESC,
 
 **Validação bloqueante:** elaborar a Tech Spec sem carregar os itens pertinentes e disponíveis é execução inválida.
 
+Após aprovação da Tech Spec, oriente abrir uma nova sessão para planejar-tasks. Encerre sem iniciar a próxima skill.
+
 **Nota de sincronização:** o arquivo `{{SKILL_DIR}}/references/descoberta-skills-mcps.md` é compartilhado, byte a byte, com a skill `gerar-tasks` (BLOCO-DESC, CT-006). Qualquer alteração neste arquivo DEVE ser replicada no equivalente da skill irmã.
 
 ### PASSO 4: Clarificação (Entrevista Técnica)

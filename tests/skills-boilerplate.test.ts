@@ -1289,31 +1289,18 @@ test('rascunho ambíguo passa na estrutura e fica fora da descoberta do executor
   }
 });
 
-test('gerar-tasks exige revisão completa e validação antes do aceite', () => {
-  const skill = readFileSync(path.join(DIRETORIO_SKILLS, 'gerar-tasks', 'SKILL.md'), 'utf8');
+test('as três sessões separam planejamento, autoria e certificação', () => {
+  const ler = (nome: string): string => readFileSync(path.join(DIRETORIO_SKILLS, nome, 'SKILL.md'), 'utf8');
+  assert.match(ler('planejar-tasks'), /Nunca crie índice/);
+  assert.match(ler('gerar-tasks'), /Nunca certifique, peça aceite final, publique/);
+  assert.doesNotMatch(ler('gerar-tasks'), /certificar.mjs|aguarde o "DE ACORDO"/);
+  const skill = ler('certificar-tasks');
   assert.match(skill, /agente distinto do autor.*revisão independente de cada task/);
   assert.match(skill, /redescobrir as regras locais/);
   assert.match(skill, /invariantes de cada consumidor/);
   assert.match(skill, /REVISÃO INCOMPLETA.*IDs sem parecer/);
   assert.match(skill, /repita a revisão independente do conjunto inteiro/);
-  assert.match(skill, /todos APTOS.*Somente código 0 permite solicitar aceite/);
   assert.match(skill, /Ausência ou erro externo não impede o aceite/);
-});
-
-test('gerar-tasks prepara o plano antes da delegação e preserva o aceite quando a revisão fica incompleta', () => {
-  const skill = readFileSync(path.join(DIRETORIO_SKILLS, 'gerar-tasks', 'SKILL.md'), 'utf8');
-  assert.match(skill, /inicie a telemetria.*antes da primeira consulta/);
-  assert.match(skill, /prepare os rascunhos.*antes de avaliar a disponibilidade de delegação/);
-  assert.match(skill, /aceitar pedido explícito da skill, delegue sem pedir confirmação adicional/);
-  assert.match(skill, /REVISÃO INCOMPLETA.*apresente a prévia com pendências/);
-  const previa = skill.split('### Prévia com pendências')[1]?.split('### Checagem externa')[0] ?? '';
-  assert.match(previa, /Preserve os rascunhos e execute a validação local/);
-  assert.match(previa, /Liste cada task.*IDs sem revisão/);
-  assert.match(previa, /divergências CORE.*conflitos primeiro/);
-  assert.match(previa, /motivo concreto do bloqueio/);
-  assert.match(previa, /Não solicite nem registre `DE ACORDO`/);
-  assert.match(previa, /não publique nem exporte tasks/);
-  assert.match(previa, /conclua a revisão independente e valide novamente/);
 });
 
 test('gerar-tasks bloqueia alvos incompletos, referências inexistentes e interfaces incompatíveis', () => {
@@ -1640,7 +1627,7 @@ test('validadores nao geram falso positivo para URL com segmento home', () => {
 
 
 test('SDD preserva exportacao textual, fallback integral e validacoes com injecao', () => {
-  const tasks = readFileSync(path.join(DIRETORIO_SKILLS, 'gerar-tasks', 'SKILL.md'), 'utf8');
+  const tasks = readFileSync(path.join(DIRETORIO_SKILLS, 'certificar-tasks', 'SKILL.md'), 'utf8');
   const executar = readFileSync(path.join(DIRETORIO_SKILLS, 'executar-task', 'SKILL.md'), 'utf8');
   assert.match(tasks, /Não reimprima arquivos gravados/);
   assert.match(tasks, /FILE_PATH: caminho/);
@@ -1740,5 +1727,128 @@ test('medidor SDD separa prompts, leituras, tentativas e construções sem dupli
   }
   const { prd, techspec, tasks, construcao, execucao } = casos.normal.etapas;
   assert.equal(execucao, casos.normal.prompts.opencodePrompt + casos.normal.leituras);
-  assert.equal(casos.normal.total, prd + techspec + tasks + construcao + execucao);
+  assert.equal(casos.normal.total, prd + techspec + tasks + construcao + execucao +
+    casos.normal.etapas['planejar-tasks'] + casos.normal.etapas['certificar-tasks']);
+});
+
+test('plano, revisão independente, correção e publicação exigem a mesma versão', () => {
+  const raiz = mkdtempSync(path.join(tmpdir(), 'sdd-sessoes-'));
+  const dir = 'recibo';
+  const pasta = 'recibo/.rascunho-tasks';
+  const escrever = (arquivo: string, conteudo: string): void => writeFileSync(path.join(raiz, arquivo), conteudo);
+  const ler = (arquivo: string): string => readFileSync(path.join(raiz, arquivo), 'utf8');
+  const plano = 'planejar-tasks/scripts/validar-plano.mjs';
+  const gerar = 'gerar-tasks/scripts/rascunhos.mjs';
+  const certificar = 'certificar-tasks/scripts/certificar.mjs';
+  let sessao = 'autor';
+  const rodar = (ok: boolean, script: string, ...args: string[]): string => {
+    const r = spawnSync(process.execPath, [path.join(DIRETORIO_SKILLS, script), ...args],
+      { cwd: raiz, encoding: 'utf8', env: { ...process.env, CODEX_THREAD_ID: sessao, CODEX_HOME: raiz } });
+    assert.equal(r.status, ok ? 0 : 1, r.stdout + r.stderr);
+    return r.stdout.trim().split('\n').pop()!;
+  };
+  try {
+    mkdirSync(path.join(raiz, pasta), { recursive: true });
+    escrever('recibo/prd.md', 'RF-001 RNF-001');
+    escrever('recibo/techspec.md', TECHSPEC_PARA_TASKS);
+    rodar(false, gerar, dir);
+    const fontes = JSON.parse(rodar(true, plano, 'fontes', dir));
+    const tasks = ['Backend', 'Database', 'Frontend', 'Infraestrutura'].map((camada, i) => ({
+      id: 'task-' + (i + 1) + '.md', titulo: camada, objetivo: 'recibo', camada, responsabilidades: 'gravar',
+      limites: 'recibos', requisitos: [['RF-001'], ['RNF-001'], [], []][i], entradas: i === 3 ? ['CT-002'] : [] as string[],
+      saidas: [['CT-001', 'SEC-001'], ['CT-002', 'ENV-001'], [], []][i], dependencias: i > 1 ? ['task-1.md'] : [],
+      entregas: 'recibo', restricoes: 'autorização', divergencias: [],
+    }));
+    const template = readFileSync(path.join(DIRETORIO_SKILLS, 'planejar-tasks/assets/plano-tasks-template.md'), 'utf8');
+    const propor = (ok: boolean): string => {
+      const blocos = [{ feature: dir, template: '1.0.0', revisao: 1 }, fontes, { decisoes: [], bloqueios: [] }, tasks,
+        { 'RF-001': ['task-1.md'], 'RNF-001': ['task-2.md'] },
+        { 'CT-001': ['task-1.md'], 'SEC-001': ['task-1.md'],
+          'CT-002': tasks.length > 2 ? ['task-2.md', 'task-4.md'] : ['task-2.md'], 'ENV-001': ['task-2.md'] },
+        { ordem: tasks.map(t => t.id), paralelas: [['task-1.md', 'task-2.md']] }, [],
+        { itens: [], selecionadas: [] }, { status: 'PROPOSTO' }];
+      escrever('proposta.md', template.replace(/\{\{Síntese.*$/m, 'Recibos').replace(/^```json\n.*$/gm,
+        () => '```json\n' + JSON.stringify(blocos.shift())));
+      return rodar(ok, plano, 'propor', dir, 'proposta.md');
+    };
+    propor(false);
+    tasks[3].dependencias.push('task-2.md');
+    tasks[3].saidas.push('CT-002');
+    propor(true);
+    tasks.splice(2);
+    tasks[0].dependencias = ['task-2.md'];
+    tasks[1].dependencias = ['task-1.md'];
+    propor(false);
+    tasks[1].dependencias = [];
+    tasks[0].dependencias = ['task-99.md'];
+    propor(false);
+    tasks[0].dependencias = [];
+    tasks[0].requisitos = [];
+    propor(false);
+    tasks[0].requisitos = ['RF-001'];
+    tasks[0].saidas.pop();
+    propor(false);
+    tasks[0].saidas.push('SEC-001');
+    const chave = JSON.parse(propor(true)).assinatura;
+    rodar(false, plano, 'aprovar', dir, 'proposta.md', chave, 'não');
+    rodar(true, plano, 'aprovar', dir, 'proposta.md', chave, 'DE ACORDO');
+    escrever('recibo/prd.md', 'RF-001 RNF-001 editado');
+    rodar(false, plano, 'validar', dir);
+    escrever('recibo/prd.md', 'RF-001 RNF-001');
+    escrever('recibo/tasks.md', 'publicação anterior');
+    escrever(pasta + '/tasks.md', TASKS_MD_CONFORME);
+    escrever(pasta + '/task-1.md', TASK_1_CONFORME.replace('## 3.', 'RF-001 SEC-001\n## 3.'));
+    escrever(pasta + '/task-2.md', TASK_2_CONFORME.replace('## 3.', 'RNF-001\n## 3.'));
+    mkdirSync(path.join(raiz, 'sessions'));
+    const registro = (id: string): string => 'sessions/rollout-' + id + '.jsonl';
+    for (const id of ['autor', 'revisor', 'delegado']) {
+      const source = id === 'delegado' ? { subagent: { thread_spawn: { parent_thread_id: 'autor' } } } : 'cli';
+      escrever(registro(id), JSON.stringify({ type: 'session_meta', payload: { id, source } }));
+    }
+    let autoria = JSON.parse(rodar(true, gerar, dir, registro('autor'))).autoria;
+    assert.equal(JSON.parse(rodar(true, certificar, 'conferir', dir, '-')).estrategia, 'delegada');
+    assert.equal(ler('recibo/tasks.md'), 'publicação anterior');
+    const pareceres = tasks.map(t => ({ task: t.id, fonte: 'Tech Spec §4', evidencia: t.saidas[0],
+      cenario: 'valor negativo', esperado: 'sem gravação', resultado: 'APTO' }));
+    escrever('parecer', JSON.stringify({ autoria, pareceres, bloqueios: [] }));
+    rodar(false, certificar, 'revisar', dir, 'parecer', registro('autor'));
+    rodar(true, certificar, 'revisar', dir, 'parecer', registro('autor'), registro('delegado'));
+    sessao = 'revisor';
+    const revisar = (): string => rodar(true, certificar, 'revisar', dir, 'parecer', registro('revisor'));
+    const bloqueio = { id: 'B-1', classificacao: 'elaboração', responsavel: 'gerar-tasks', tasks: ['task-1.md'],
+      fonte: 'Tech Spec §4', evidencia: 'CT-001', problema: 'teste ausente', impacto: 'regressão',
+      esperado: 'rejeitar', condicao: 'teste de valor negativo', situacao: 'aberto' };
+    pareceres[0].resultado = 'BLOQUEADO';
+    escrever('parecer', JSON.stringify({ autoria, pareceres, bloqueios: [{ ...bloqueio, responsavel: 'planejar-tasks' }] }));
+    rodar(false, certificar, 'revisar', dir, 'parecer', registro('revisor'));
+    escrever('parecer', JSON.stringify({ autoria, pareceres, bloqueios: [bloqueio] }));
+    assert.equal(JSON.parse(revisar()).estado, 'BLOQUEADO');
+    sessao = 'autor';
+    autoria = JSON.parse(rodar(true, gerar, dir, registro('autor'))).autoria;
+    sessao = 'revisor';
+    pareceres[0].resultado = 'APTO';
+    escrever('parecer', JSON.stringify({ autoria, pareceres, bloqueios: [] }));
+    const aprovado = revisar();
+    assert.match(aprovado, /APTO/);
+    let certificado = aprovado.match(/[a-f0-9]{64}/)![0];
+    const publicar = (ok: boolean): string => rodar(ok, certificar, 'publicar', dir, certificado, 'DE ACORDO');
+    escrever(pasta + '/task-1.md', TASK_1_CONFORME.replace('## 3.', 'RF-001 SEC-001 alterado\n## 3.'));
+    publicar(false);
+    assert.equal(ler('recibo/tasks.md'), 'publicação anterior');
+    escrever(pasta + '/task-1.md', TASK_1_CONFORME.replace('## 3.', 'RF-001 SEC-001\n## 3.'));
+    publicar(false);
+    rodar(false, certificar, 'revisar', dir, 'parecer', registro('revisor'));
+    sessao = 'autor';
+    autoria = JSON.parse(rodar(true, gerar, dir, registro('autor'))).autoria;
+    sessao = 'revisor';
+    rodar(false, certificar, 'revisar', dir, 'parecer', registro('revisor'));
+    escrever('parecer', JSON.stringify({ autoria, pareceres, bloqueios: [] }));
+    certificado = JSON.parse(revisar()).certificado;
+    publicar(true);
+    assert.equal(ler('recibo/tasks.md'), TASKS_MD_CONFORME);
+    assert.match(ler(pasta + '/revisao.md'), /REVISÃO INCOMPLETA/);
+    assert.match(ler(pasta + '/revisao.md'), /PUBLICADO/);
+  } finally {
+    rmSync(raiz, { recursive: true, force: true });
+  }
 });

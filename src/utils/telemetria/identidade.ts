@@ -41,9 +41,15 @@ export function featureRelativa(raiz: string, feature: string): string {
 
 export async function revisao(raiz: string, feature: string): Promise<Revisao> {
   const diretorio = path.join(raiz, featureRelativa(raiz, feature));
-  const arquivos = ['prd.md', 'techspec.md', 'tasks.md'];
+  const arquivos = ['prd.md', 'techspec.md', 'plano-tasks.md', 'tasks.md'];
   if (await fs.pathExists(diretorio)) {
     await caminhoPermitido(diretorio);
+    const pasta = path.join(diretorio, '.rascunho-tasks');
+    if (await fs.pathExists(pasta)) {
+      const nomes = await fs.readdir(await caminhoPermitido(pasta));
+      arquivos.push(...nomes.filter(n => /^(?:task-\d+.*\.md|tasks\.md|revisao\.md|parecer\.json)$/.test(n)).sort()
+        .map(n => path.join('.rascunho-tasks', n)));
+    }
     arquivos.push(...(await fs.readdir(diretorio)).filter((nome) => /^task-\d+.*\.md$/i.test(nome)).sort());
   }
   const core = path.join(raiz, 'specs', 'core');
@@ -68,7 +74,7 @@ export async function revisao(raiz: string, feature: string): Promise<Revisao> {
 
 export async function skillsDistribuidas(): Promise<NonNullable<RegistroTelemetria['skills']>> {
   const resultado: NonNullable<RegistroTelemetria['skills']> = {};
-  for (const nome of ['gerar-prd', 'gerar-techspec', 'gerar-tasks', 'executar-task']) {
+  for (const nome of ['gerar-prd', 'gerar-techspec', 'planejar-tasks', 'gerar-tasks', 'certificar-tasks', 'executar-task']) {
     const arquivo = fileURLToPath(new URL(`../../boilerplate/skills/${nome}/SKILL.md`, import.meta.url));
     try {
       const conteudo = await fs.readFile(arquivo, 'utf8');

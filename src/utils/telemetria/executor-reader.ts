@@ -125,6 +125,9 @@ export function normalizarExecutor(dado: Record<string, unknown>, fonte: string,
     if (typeof dado.contexto_assinatura === 'string' && /^[a-f0-9]{64}$/.test(dado.contexto_assinatura)) {
       evento.assinaturaContexto = dado.contexto_assinatura;
     }
+    if (Array.isArray(dado.turn_signatures) && dado.turn_signatures.every(id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id))) {
+      evento.assinaturasTurnos = dado.turn_signatures;
+    }
     evento.preparadoBytes = numero(dado.contexto_preparado_bytes);
     evento.enviadoBytes = numero(dado.contexto_enviado_bytes);
     evento.preparoMs = numero(dado.contexto_preparo_ms);
@@ -138,10 +141,10 @@ export function normalizarExecutor(dado: Record<string, unknown>, fonte: string,
     evento.metricas = metricas(origem, {
       entrada: dado.input_tokens, cacheCriacao: dado.cache_creation_input_tokens,
       cacheLeitura: dado.cache_read_input_tokens, saida: dado.output_tokens, raciocinio: dado.reasoning_tokens,
-      custoUsd: dado.custo_usd, duracaoMs: dado.duration_ms, turnos: dado.num_turns,
+      custoUsd: dado.custo_usd, duracaoMs: dado.duration_ms, turnos: dado.num_turns, interacoesModelo: dado.model_interactions,
     });
     if (dado.metricas_telemetria) {
-      evento.metricas = metricas(origem, objeto(dado.metricas_telemetria));
+      evento.metricas = metricas(origem, { turnos: dado.num_turns || null, interacoesModelo: dado.model_interactions, ...objeto(dado.metricas_telemetria) });
     } else {
       evento.parcial = true;
       if (typeof dado.custo_usd !== 'number' || dado.custo_usd === 0) {
@@ -180,6 +183,11 @@ export function normalizarExecutor(dado: Record<string, unknown>, fonte: string,
     evento.metricas = metricas(origem, { esperaMs: typeof dado.tempo_em_espera_segundos === 'number' ? dado.tempo_em_espera_segundos * 1000 : null,
       custoUsd: numeroTexto(dado.custo_total_usd) });
     evento.totalTokens = typeof dado.tokens_gastos_total === 'number' ? dado.tokens_gastos_total : null;
+  }
+  if (nome === 'end' || nome === 'pack_build') {
+    const contagens = metricas(origem, { turnos: dado.num_turns, interacoesModelo: dado.model_interactions });
+    evento.metricas.turnos = contagens.turnos;
+    evento.metricas.interacoesModelo = contagens.interacoesModelo;
   }
   return evento;
 }

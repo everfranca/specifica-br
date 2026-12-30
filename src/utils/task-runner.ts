@@ -51,6 +51,7 @@ function resultadoDryRun(): TaskResult {
     isError: false,
     exitCode: 0,
     numTurns: 0,
+    modelInteractions: null,
     durationMs: 0,
     durationApiMs: 0,
     costUsd: 0,
@@ -81,6 +82,7 @@ function resultadoPreparacaoFalhada(motivo: string): TaskResult {
     isError: true,
     exitCode: 1,
     numTurns: 0,
+    modelInteractions: null,
     durationMs: 0,
     durationApiMs: 0,
     costUsd: 0,
@@ -314,6 +316,7 @@ interface Evidencia {
   sessionId: string;
   tokens: number;
   turnos: number;
+  interacoesModelo: number | null;
   negacoes: number | null;
   usouContexto: boolean;
 }
@@ -927,6 +930,7 @@ export class TaskRunner {
       estado,
       sessionId: resultado.sessionId,
       numTurns: resultado.numTurns,
+      modelInteractions: resultado.modelInteractions,
       wallSeconds,
       tokensDaTask,
       custoDaTaskUsd: custoDaTask,
@@ -952,6 +956,7 @@ export class TaskRunner {
       permission_denials: resultado.permissionDenials,
       ferramentas_negadas: resultado.ferramentasNegadas,
       num_turns: resultado.numTurns,
+      model_interactions: resultado.modelInteractions,
       duration_ms: resultado.durationMs,
       duration_api_ms: resultado.durationApiMs,
       wall_seconds: wallSeconds,
@@ -993,6 +998,7 @@ export class TaskRunner {
       sessionId: resultado.sessionId,
       tokens: tokensDaTask,
       turnos: resultado.numTurns,
+      interacoesModelo: resultado.modelInteractions,
       negacoes: resultado.permissionDenials,
       usouContexto: usouCtx,
     });
@@ -1221,7 +1227,7 @@ export class TaskRunner {
     }
     for (const ev of this.evidencias) {
       linhas.push(
-        `    ${idDaTask(ev.task)}  tempo=${formatarDuracao(ev.wallSeconds)}  sessao=${ev.sessionId}  tokens=${ev.tokens}  turnos=${ev.turnos}  neg=${ev.negacoes === null ? 'n/d' : ev.negacoes}  ctx=${ev.usouContexto ? 'sim' : 'nao'}`
+        `    ${idDaTask(ev.task)}  tempo=${formatarDuracao(ev.wallSeconds)}  sessao=${ev.sessionId}  tokens=${ev.tokens}  turnos=${ev.turnos || 'n/d'}  int.IA=${ev.interacoesModelo ?? 'n/d'}  neg=${ev.negacoes === null ? 'n/d' : ev.negacoes}  ctx=${ev.usouContexto ? 'sim' : 'nao'}`
       );
     }
 

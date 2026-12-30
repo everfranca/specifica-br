@@ -147,7 +147,7 @@ Coletar informações técnicas baseadas no nível escolhido, seguindo `{{SKILL_
 
 1. Execute o validador da Seção 5 antes de apresentar o resultado final. Confirme a estrutura criada (`specs/core/product_vision.md` e `specs/core/architecture.md`, ambos APPROVED).
 2. Apresentar resumo dos dois artefatos (problema central, personas, métricas, escopo; paradigma, stack, nível de detalhe).
-3. Indique as skills pelo nome, na ordem de uso. Use `gerar-prd` para os requisitos da feature, `gerar-techspec` para a especificação, `gerar-tasks` para o plano de implementação e `executar-task` para implementar uma task.
+3. Indique as skills pelo nome, na ordem de uso. Use `gerar-prd` para os requisitos da feature, `gerar-techspec` para a especificação, `planejar-tasks` para a decomposição, `gerar-tasks` para os rascunhos e `certificar-tasks` para a publicação, cada etapa em sessão separada. Use `executar-task` para implementar uma task.
 4. Orientar manutenção: atualizar product_vision.md se o direcionamento de produto mudar; architecture.md se a stack ou padrões mudarem. As features existentes NÃO são afetadas automaticamente, mas novas features deverão respeitar as definições atualizadas.
 
 ## 4. Exemplos de Boas e Más Respostas

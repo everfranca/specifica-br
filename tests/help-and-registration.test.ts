@@ -36,7 +36,7 @@ test('a ajuda curta descreve o init como instalacao exclusiva de skills', async 
 
 test('a ajuda --completo documenta o passo 6 do workflow com a forma em lote', async () => {
   const { stdout } = await rodar(['help', '--completo']);
-  assert.match(stdout, /6\. Execução de Tarefas/);
+  assert.match(stdout, /8\. Execução de Tarefas/);
   assert.match(stdout, /specifica-br executar-tasks/);
 });
 
@@ -48,7 +48,9 @@ test('a ajuda --completo descreve o workflow de 7 passos pelas skills, sem invoc
   assert.match(stdout, /skill gerar-contexto/);
   assert.match(stdout, /skill gerar-prd/);
   assert.match(stdout, /skill gerar-techspec/);
+  assert.match(stdout, /skill planejar-tasks/);
   assert.match(stdout, /skill gerar-tasks/);
+  assert.match(stdout, /skill certificar-tasks/);
   assert.match(stdout, /skill executar-task/);
   assert.match(stdout, /skill realizar-codereview/);
   assert.doesNotMatch(stdout, /\/gerar-prd|\/gerar-techspec|\/gerar-tasks|\/gerar-visao|\/gerar-contexto|\/executar-task|\/realizar-codereview/);

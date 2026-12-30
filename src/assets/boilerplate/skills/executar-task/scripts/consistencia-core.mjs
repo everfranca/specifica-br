@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 
 const SCHEMA = 1;
 const PROTOCOLO = 1;
-const ETAPAS = ['prd', 'techspec', 'tasks', 'execucao'];
+const ETAPAS = ['prd', 'techspec', 'planejar-tasks', 'tasks', 'certificar-tasks', 'execucao'];
 const ESTADOS = ['PENDENTE', 'POSTERGADA', 'PLANEJADA', 'CORRIGIDA', 'DESCARTADA', 'REABERTA'];
 const CABECALHO = '# Histórico de divergências CORE\n';
 const hash = valor => createHash('sha256').update(valor).digest('hex');
@@ -142,7 +142,7 @@ function validarEvento(evento, anteriores) {
   if (estado === 'PLANEJADA') {
     const nova = anterior?.estado === 'POSTERGADA' && base === anterior.base;
     const reconfirmada = anterior?.estado === 'PLANEJADA' && task === anterior.task;
-    exigir(etapa === 'tasks' && task && (nova || reconfirmada) && resolucao === anterior.resolucao &&
+    exigir(['tasks', 'certificar-tasks'].includes(etapa) && task && (nova || reconfirmada) && resolucao === anterior.resolucao &&
       destino === anterior.destino, 'Somente uma postergação vigente pode ser planejada.');
   }
   exigir(!task || ['PLANEJADA', 'CORRIGIDA'].includes(estado), 'Task incompatível com o estado.');
@@ -332,7 +332,7 @@ async function processar(operacao, feature, etapa, entrada, arquivo, historicoAr
     !decisoes.some(d => ['PENDENTE', 'REABERTA'].includes(d.estado));
   const descartadas = [...eventos.values()].filter(e => e.estado === 'DESCARTADA' && etapa !== 'execucao')
     .map(e => [e.id, ...e.evidencias.map(item => item.ref)]);
-  const candidatas = etapa === 'tasks' ? decisoes.filter(d => d.estado === 'POSTERGADA' &&
+  const candidatas = ['planejar-tasks', 'tasks', 'certificar-tasks'].includes(etapa) ? decisoes.filter(d => d.estado === 'POSTERGADA' &&
     !conferir.includes(d.id)).map(d => d.id) : undefined;
   const resumo = { revisao, candidatas, descartadas, cache: cache.estado, estados, completo, proximo: proximoId(eventos), decisoes, conferir };
   if (operacao === 'validar') {
@@ -355,6 +355,7 @@ async function processar(operacao, feature, etapa, entrada, arquivo, historicoAr
   const quantidade = eventos.size;
   let conteudo = historicoAtual.conteudo;
   for (const evento of novos) {
+    exigir(evento.estado !== 'PLANEJADA' || etapa === 'certificar-tasks', 'Somente a certificação pode registrar PLANEJADA.');
     const anterior = eventos.get(evento.id);
     if (etapa === 'execucao') {
       exigir(anterior?.estado === 'PLANEJADA' && anterior.task === entrada.task &&

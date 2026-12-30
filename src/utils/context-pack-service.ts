@@ -525,6 +525,7 @@ export class ContextPackService {
       pack_model_divergente: divergente,
       duracao_segundos: duracaoSegundos,
       num_turns: resultado.numTurns,
+      model_interactions: resultado.modelInteractions,
       bytes_pack: bytes,
       est_tokens_pack: estTokens,
       pack_max_tokens: teto,

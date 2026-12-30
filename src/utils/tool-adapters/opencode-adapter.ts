@@ -1,4 +1,5 @@
 import { AVISO_CONTEXTO_INJETADO } from '../contexto-injetado.js';
+import { passoOpenCode } from '../telemetria/contagens.js';
 import path from 'node:path';
 import process from 'node:process';
 import type { EffortLevel, ExecutarTasksOptions } from '../../types/executar-tasks.js';
@@ -58,6 +59,7 @@ const CAPACIDADES_OPENCODE: ToolCapabilities = {
  * campo, nunca por `as`.
  */
 interface EventoOpenCode {
+  passo: string | null;
   tipo: string;
   timestamp: number | null;
   sessionId: string | null;
@@ -113,6 +115,7 @@ function lerEvento(linha: string): EventoOpenCode | null {
   const cache = ehObjeto(tokens.cache) ? tokens.cache : {};
 
   return {
+    passo: passoOpenCode(part),
     tipo: bruto.type,
     timestamp: numeroOuNulo(bruto.timestamp),
     sessionId: textoOuNulo(bruto.sessionID),
@@ -300,6 +303,7 @@ export class OpenCodeAdapter implements ToolAdapter {
       isError: true,
       exitCode,
       numTurns: 0,
+      modelInteractions: null,
       durationMs: 0,
       durationApiMs: 0,
       costUsd: 0,
@@ -342,6 +346,7 @@ export class OpenCodeAdapter implements ToolAdapter {
       desfecho.timedOut === true ||
       (desfecho.signal ?? null) !== null;
 
+    let interrompido: TaskResult | undefined;
     if (morto) {
       const subtype =
         desfecho.aborted === true
@@ -349,7 +354,7 @@ export class OpenCodeAdapter implements ToolAdapter {
           : desfecho.timedOut === true
             ? 'timeout'
             : 'sinal';
-      return this.resultadoDegradado(
+      interrompido = this.resultadoDegradado(
         exitCode === 0 ? -1 : exitCode,
         rawStdout,
         rawStderr,
@@ -360,13 +365,14 @@ export class OpenCodeAdapter implements ToolAdapter {
     }
 
     if (exitCode !== 0 && rawStdout.trim() === '') {
-      return this.resultadoDegradado(exitCode, rawStdout, rawStderr, false);
+      return interrompido ?? this.resultadoDegradado(exitCode, rawStdout, rawStderr, false);
     }
 
     let descartadas = 0;
     let lidas = 0;
     let houveErro = false;
     let numTurns = 0;
+    const passos = new Set<string>();
     let costUsd = 0;
     let inputTokens = 0;
     let outputTokens = 0;
@@ -409,6 +415,9 @@ export class OpenCodeAdapter implements ToolAdapter {
 
       if (evento.tipo === 'step_finish') {
         numTurns += 1;
+        if (evento.passo) {
+          passos.add(evento.passo);
+        }
         costUsd += evento.custo;
         inputTokens += evento.inputTokens;
         outputTokens += evento.outputTokens;
@@ -418,6 +427,10 @@ export class OpenCodeAdapter implements ToolAdapter {
       }
     }
 
+    const modelInteractions = passos.size || null;
+    if (interrompido) {
+      return { ...interrompido, sessionId: sessionId ?? '?', numTurns, modelInteractions };
+    }
     if (lidas === 0) {
       return this.resultadoDegradado(exitCode, rawStdout, rawStderr, descartadas > 0);
     }
@@ -433,6 +446,7 @@ export class OpenCodeAdapter implements ToolAdapter {
       isError: exitCode !== 0 || houveErro,
       exitCode,
       numTurns,
+      modelInteractions,
       durationMs,
       durationApiMs: 0,
       costUsd,

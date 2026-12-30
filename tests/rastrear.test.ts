@@ -134,3 +134,18 @@ test('rastrear isola revisões e preserva evidências entre features', async t =
   assert.match(cobertura, /requisito\/R@1 sem verificação/);
   assert.doesNotMatch(cobertura, /requisito\/(R@2|S@1|W@1) sem verificação/);
 });
+
+test('rastrear distingue plano, rascunho e publicação sem indexar cópias anteriores', async t => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), 'rastrear-tasks-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const dir = path.join(cwd, 'specs/features/recibo');
+  await mkdir(path.join(dir, '.rascunho-tasks/publicacao-antiga'), { recursive: true });
+  await writeFile(path.join(dir, 'plano-tasks.md'), '# Plano');
+  await writeFile(path.join(dir, 'task-1.md'), '# Task: 1 Emitir');
+  await writeFile(path.join(dir, '.rascunho-tasks/task-1.md'), '# Task: 1 Rascunho');
+  await writeFile(path.join(dir, '.rascunho-tasks/publicacao-antiga/task-1.md'), '# Task: 1 Antiga');
+  const resultado = spawnSync(process.execPath, [path.resolve('dist/index.js'), 'rastrear', '--json'], { cwd, encoding: 'utf8' });
+  const dados = JSON.parse(resultado.stdout);
+  assert.deepEqual(dados.artefatosTasks.map((a: { estado: string }) => a.estado).sort(), ['planejado', 'publicado', 'rascunho']);
+  assert.deepEqual(dados.legados, ['specs/features/recibo/task-1.md']);
+});

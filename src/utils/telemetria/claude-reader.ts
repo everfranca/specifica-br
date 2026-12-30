@@ -1,3 +1,4 @@
+import { mensagemClaude, turnosClaude } from './contagens.js';
 import type { LeituraTelemetria } from '../../types/telemetria.js';
 import { assinatura, consumo, horario, identificador, linhasJson, metricas, numero, objeto } from './comum.js';
 
@@ -38,7 +39,8 @@ export function lerClaude(conteudo: string, fonte: string): LeituraTelemetria {
     evento.metricas = metricas(evento.origem, {
       entrada: uso.input_tokens, cacheCriacao: uso.cache_creation_input_tokens,
       cacheLeitura: uso.cache_read_input_tokens, saida: uso.output_tokens,
-      custoUsd: dado.total_cost_usd, duracaoMs: dado.duration_ms, turnos: dado.num_turns,
+      custoUsd: dado.total_cost_usd, duracaoMs: dado.duration_ms, turnos: turnosClaude(dado.num_turns),
+      interacoesModelo: mensagemClaude(dado) ? 1 : null,
     });
     if (dado.type === 'result') {
       const modelos = Object.values(objeto(dado.modelUsage)).map(objeto);
@@ -52,6 +54,9 @@ export function lerClaude(conteudo: string, fonte: string): LeituraTelemetria {
       totais.push(evento);
     } else {
       const anterior = mensagens.get(`${sessaoAtual}:${id}`);
+      if (anterior?.metricas.interacoesModelo.valor === 1) {
+        evento.metricas.interacoesModelo = anterior.metricas.interacoesModelo;
+      }
       evento.fontes = [...(anterior?.fontes ?? []), { origem: evento.origem, posicao }];
       mensagens.set(`${sessaoAtual}:${id}`, evento);
     }

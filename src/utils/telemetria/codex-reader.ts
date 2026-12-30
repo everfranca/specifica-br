@@ -1,3 +1,4 @@
+import { respostaCodex } from './contagens.js';
 import type { LeituraTelemetria } from '../../types/telemetria.js';
 import { assinatura, consumo, horario, identificador, linhasJson, metricas, numero, objeto } from './comum.js';
 
@@ -5,6 +6,7 @@ export function lerCodex(conteudo: string, fonte: string): LeituraTelemetria {
   const { linhas, invalidas } = linhasJson(conteudo);
   const registros: LeituraTelemetria['registros'] = [];
   const avisos: string[] = invalidas ? ['Codex: linhas inválidas ou truncadas ignoradas.'] : [];
+  const respostas = new Set<string>();
   let sessao: string | null = null;
   let modelo: string | null = null;
   let esforco: string | null = null;
@@ -18,6 +20,23 @@ export function lerCodex(conteudo: string, fonte: string): LeituraTelemetria {
       modelo = null;
       esforco = null;
       versao = identificador(payload.cli_version);
+    }
+    if (dado.type === 'token_usage_record') {
+      const origem = sessao ?? identificador(payload.thread_id ?? payload.session_id);
+      const resposta = origem && respostaCodex(payload, origem);
+      if (origem && resposta) {
+        const id = assinatura('codex:resposta:' + origem + ':' + resposta);
+        if (!respostas.has(id)) {
+          respostas.add(id);
+          const evento = consumo('codex', fonte, origem, id, posicao);
+          evento.id = id;
+          evento.assinaturasTurnos = [assinatura(String(payload.turn_id))];
+          evento.ts = horario(dado.timestamp);
+          evento.metricas = metricas(evento.origem, { interacoesModelo: 1 });
+          registros.push(evento);
+        }
+      }
+      continue;
     }
     if (dado.type === 'turn_context') {
       modelo = identificador(payload.model);

@@ -17,6 +17,11 @@ export const rastrearCommand = new Command('rastrear')
         return;
       }
       console.log('Cobertura ' + dados.cobertura, ...dados.legados);
+      if (!ref) {
+        for (const artefato of dados.artefatosTasks) {
+          console.log(artefato.estado, artefato.arquivo);
+        }
+      }
       for (const aviso of dados.diagnosticos) {
         console.log(aviso);
       }

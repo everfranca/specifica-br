@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { RegistroTelemetria } from '../../types/telemetria.js';
-import { assinatura, base, linhasJson } from './comum.js';
+import { assinatura, base, linhasJson, metricas } from './comum.js';
 
 function codigo(erro: unknown): string | undefined {
   return (erro as NodeJS.ErrnoException).code;
@@ -120,6 +120,8 @@ export class Armazenamento {
           continue;
         }
         const registro = dado as unknown as RegistroTelemetria;
+        registro.metricas.turnos ??= metricas(registro.origem).turnos;
+        registro.metricas.interacoesModelo ??= metricas(registro.origem).interacoesModelo;
         if (registro.tipo === 'fim' && registro.tentativa) {
           registro.id = assinatura('fim:' + registro.tentativa);
         }
@@ -178,6 +180,14 @@ export class Armazenamento {
             const todas = completo.fontes;
             Object.assign(completo, anterior);
             completo.fontes = todas;
+          }
+        }
+        if (anterior) {
+          for (const nome of ['turnos', 'interacoesModelo'] as const) {
+            const observada = registro.metricas[nome].valor !== null ? registro.metricas[nome] : anterior.metricas[nome];
+            if (completo.metricas[nome].valor === null && observada.valor !== null) {
+              completo.metricas = { ...completo.metricas, [nome]: observada };
+            }
           }
         }
         if (JSON.stringify(anterior) !== JSON.stringify(completo)) {

@@ -216,6 +216,7 @@ function diagnosticarCobertura(
 }
 
 export async function indexarMarkdown(raiz: string, featureDir?: string) {
+  const artefatosTasks: Array<{ arquivo: string; estado: 'planejado' | 'rascunho' | 'publicado' }> = [];
   const fontes = new Map<string, string>();
   const itens = new Map<string, Item>();
   const conflitos = new Set<Item>();
@@ -232,6 +233,19 @@ export async function indexarMarkdown(raiz: string, featureDir?: string) {
         continue;
       }
       const arquivo = path.relative(raiz, absoluto).split(path.sep).join('/');
+      if (arquivo.includes('/.rascunho-tasks/')) {
+        if (/\/\.rascunho-tasks\/task(?:s|-\d+)\.md$/.test(arquivo)) {
+          artefatosTasks.push({ arquivo, estado: 'rascunho' });
+        }
+        continue;
+      }
+      if (arquivo.endsWith('/plano-tasks.md') || arquivo.endsWith('/.plano-proposto.md')) {
+        artefatosTasks.push({ arquivo, estado: arquivo.endsWith('/plano-tasks.md') ? 'planejado' : 'rascunho' });
+        continue;
+      }
+      if (/\/task(?:s|-\d+.*)\.md$/i.test(arquivo)) {
+        artefatosTasks.push({ arquivo, estado: 'publicado' });
+      }
       const escopo = pasta === 'core' ? 'core/' + path.basename(arquivo, '.md') :
         featureDir ? 'features/' + path.basename(featureDir) : arquivo.split('/').slice(1, 3).join('/');
       const texto = await readFile(absoluto, 'utf8');
@@ -377,13 +391,13 @@ export async function indexarMarkdown(raiz: string, featureDir?: string) {
     }
   }
   const aliasesResolvidos = vinculos.filter(v => v.relacao === 'alias de' && !proposta(v));
-  return { itens, chave, fontes, lista, pendentes, diagnosticos, legados, escoposLegados, conflitos, aliases,
+  return { artefatosTasks, itens, chave, fontes, lista, pendentes, diagnosticos, legados, escoposLegados, conflitos, aliases,
     arestas, aliasesResolvidos, vinculos, resolver, atual };
 }
 
 export async function rastrear(consulta?: string, revisao?: string) {
   const raiz = await localizarRaiz(process.cwd());
-  const { itens, chave, lista, pendentes, diagnosticos, legados, escoposLegados, conflitos, aliases,
+  const { artefatosTasks, itens, chave, lista, pendentes, diagnosticos, legados, escoposLegados, conflitos, aliases,
     arestas, aliasesResolvidos, vinculos, resolver, atual } = await indexarMarkdown(raiz);
   const raizConsulta = consulta ? resolver(consulta, revisao) : undefined;
   const item = raizConsulta && atual(raizConsulta);
@@ -404,6 +418,6 @@ export async function rastrear(consulta?: string, revisao?: string) {
     }
     diagnosticos.push(...diagnosticarCobertura(atuais, arestas, escoposLegados, criteriosComAssociacao));
   }
-  return { projeto: raiz, cobertura: legados.length ? 'parcial' : 'declarada', legados, diagnosticos,
+  return { artefatosTasks, projeto: raiz, cobertura: legados.length ? 'parcial' : 'declarada', legados, diagnosticos,
     item, entradas, saidas, impactos, candidatos, ciclos, aliases: aliasesResolvidos, vinculos };
 }

@@ -10,7 +10,7 @@ boilerplate/
 └── templates/    # Templates de documentos copiados para specs/templates/ do projeto
 ```
 
-A distribuição é exclusiva de skills: o pacote não contém arquivos de comando customizados, e nenhuma instalação grava comandos em diretórios de comandos das ferramentas. As nove skills distribuídas são `executar-task`, `gerar-prd`, `gerar-techspec`, `gerar-tasks`, `gerar-contexto`, `gerar-visao`, `realizar-codereview`, `product-manager` e `techspec-generator`.
+A distribuição é exclusiva de skills: o pacote não contém arquivos de comando customizados, e nenhuma instalação grava comandos em diretórios de comandos das ferramentas. As onze skills distribuídas são `executar-task`, `gerar-prd`, `gerar-techspec`, `planejar-tasks`, `gerar-tasks`, `certificar-tasks`, `gerar-contexto`, `gerar-visao`, `realizar-codereview`, `product-manager` e `techspec-generator`.
 
 ## Estrutura padrão de uma skill
 

@@ -45,7 +45,7 @@ export class TelemetriaService {
 
   public async iniciar(feature: string, etapa: Etapa, opcoes: { anterior?: string; task?: string; modelo?: string; esforco?: string; ferramentaVersao?: string; simulado?: boolean; skill?: string } = {}): Promise<string> {
     if (!ETAPAS.includes(etapa)) {
-      throw new Error('Etapa inválida: use prd, techspec, tasks ou execucao.');
+      throw new Error('Etapa inválida: use prd, techspec, planejar-tasks, tasks, certificar-tasks ou execucao.');
     }
     const relativa = this.feature(feature);
     const evento = base('inicio', 'cli-local');
@@ -61,7 +61,7 @@ export class TelemetriaService {
     evento.skills = {};
     if (opcoes.skill) {
       const conteudo = await fs.readFile(await caminhoPermitido(opcoes.skill), 'utf8');
-      const nome = { prd: 'gerar-prd', techspec: 'gerar-techspec', tasks: 'gerar-tasks', execucao: 'executar-task' }[etapa];
+      const nome = { prd: 'gerar-prd', techspec: 'gerar-techspec', 'planejar-tasks': 'planejar-tasks', tasks: 'gerar-tasks', 'certificar-tasks': 'certificar-tasks', execucao: 'executar-task' }[etapa];
       evento.skills[nome] = { versao: conteudo.match(/\bversion:\s*([\d.]+)/)?.[1] ?? null, assinatura: assinatura(conteudo) };
     }
     evento.anterior = opcoes.anterior ?? null;
@@ -131,7 +131,7 @@ export class TelemetriaService {
   public async registrar(id: string, marco: string, opcoes: { core?: string; referencia?: string; secao?: string; volume?: number; entrega?: RegistroTelemetria['entrega'] } = {}): Promise<void> {
     const permitidos = ['consistencia-core', 'descoberta-inicio', 'descoberta-fim', 'consulta-arquivo', 'consulta-mcp', 'consulta-skill', 'consulta-web',
       'validacao-inicio', 'validacao-aprovada', 'validacao-falha', 'aprovacao-solicitada', 'aprovacao-concedida',
-      'contexto-preparado', 'contexto-enviado', 'contexto-recuperado', 'certificacao-inicio', 'certificacao-aprovada', 'certificacao-falha'];
+      'contexto-preparado', 'contexto-enviado', 'contexto-recuperado', 'certificacao-inicio', 'certificacao-aprovada', 'certificacao-falha', 'bloqueio-planejamento', 'bloqueio-elaboracao'];
     if ((marco === 'consistencia-core') !== (opcoes.core !== undefined) || !permitidos.includes(marco) || (opcoes.volume !== undefined && (!Number.isSafeInteger(opcoes.volume) || opcoes.volume < 0)) ||
       (opcoes.entrega && !['preparado', 'enviado', 'recuperado', 'leitura-local'].includes(opcoes.entrega))) {
       throw new Error('Marco, volume ou condição de entrega inválidos.');

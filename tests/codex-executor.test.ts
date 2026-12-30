@@ -373,3 +373,24 @@ test('falha ao nomear não interrompe o lote nem repete turnos', posix, async (t
     });
   }
 });
+
+test('Codex pagina o histórico antes de nomear e preserva turnos quando o método falha', posix, async t => {
+  for (const cenario of ['paginado', 'historico-ausente', 'respostas']) {
+    const f = await preparar(t, cenario);
+    const resultado = await f.rodar(['--skip-preflight']);
+    assert.equal(resultado.codigo, 0, resultado.saida);
+    const chamadas = await f.chamadas();
+    const paginas = chamadas.filter(c => c.method === 'thread/turns/list');
+    assert.equal(paginas.length, cenario === 'paginado' ? 4 : 2);
+    assert.ok(chamadas.indexOf(paginas[0]) < chamadas.findIndex(c => c.method === 'thread/name/set'));
+    if (cenario === 'historico-ausente') {
+      assert.match(resultado.saida, /turnos observados no protocolo/);
+    }
+    const eventos = (await f.eventos()).filter(e => e.event === 'attempt_end' || e.event === 'end');
+    assert.equal(eventos.length, 4);
+    for (const evento of eventos) {
+      assert.equal(evento.num_turns, cenario === 'paginado' ? 2 : 1);
+      assert.equal(evento.model_interactions, cenario === 'respostas' ? 54 : null);
+    }
+  }
+});

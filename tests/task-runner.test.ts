@@ -80,6 +80,7 @@ function resultado(over: Partial<TaskResult> = {}): TaskResult {
     isError: false,
     exitCode: 0,
     numTurns: 3,
+    modelInteractions: null,
     durationMs: 100,
     durationApiMs: 90,
     costUsd: 0,
@@ -902,8 +903,8 @@ test('o resumo final do TaskRunner com ClaudeCode congela linha a linha', async 
     '    raciocinio       nao reportado',
     '  Custo acumulado    $0.0000',
     '  Evidencias:',
-    '    task-1  tempo=0s  sessao=sess-1  tokens=1200  turnos=3  neg=0  ctx=nao',
-    '    task-2  tempo=0s  sessao=sess-1  tokens=1200  turnos=3  neg=0  ctx=nao',
+    '    task-1  tempo=0s  sessao=sess-1  tokens=1200  turnos=3  int.IA=n/d  neg=0  ctx=nao',
+    '    task-2  tempo=0s  sessao=sess-1  tokens=1200  turnos=3  int.IA=n/d  neg=0  ctx=nao',
   ]);
 });
 
@@ -935,6 +936,7 @@ test('o evento end congela o conjunto de chaves e os valores gravados', async ()
     permission_denials: 0,
     ferramentas_negadas: null,
     num_turns: 3,
+    model_interactions: null,
     duration_ms: 100,
     duration_api_ms: 90,
     wall_seconds: 0,
@@ -2082,6 +2084,7 @@ test('o evento end do ClaudeCode congela o conjunto de chaves sem campos da seri
     'ferramentas_negadas',
     'input_tokens',
     'is_error',
+    'model_interactions',
     'model_solicitado',
     'modelos_reportados',
     'num_turns',

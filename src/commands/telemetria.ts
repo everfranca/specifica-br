@@ -42,7 +42,7 @@ export function criarTelemetriaCommand(): Command {
     }
   };
   comando.command('iniciar <feature> <etapa>')
-    .description('Inicia tentativa de prd, techspec, tasks ou execucao e retorna seu identificador')
+    .description('Inicia tentativa de prd, techspec, planejar-tasks, tasks, certificar-tasks ou execucao e retorna seu identificador')
     .option('--anterior <id>', 'Tentativa anterior da retomada')
     .option('--task <id>', 'Identificador da task')
     .option('--modelo <id>', 'Modelo informado pelo harness')
