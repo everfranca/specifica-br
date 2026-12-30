@@ -97,7 +97,8 @@ Siga o fluxo abaixo. Reserve a primeira interação para descobrir, esclarecer o
 3. **Loop de Clarificação**: SE houver ambiguidades, liste perguntas numeradas (ver Seção 5). NÃO gere o PRD ainda; aguarde as respostas. Repita até ter clareza total.
 4. **Playback (Confirmação de Entendimento)**: Com as respostas em mãos, ANTES de gerar, resuma o entendimento estruturado por seção do template: *"Entendi o seguinte: [resumo por seção]. Confirma antes de eu gerar o PRD?"* e aguarde confirmação. Captura mal-entendidos antes do custo da geração.
 5. **Geração e validação**: Após confirmar o entendimento, leia o template efetivo conforme a Seção 2, preencha-o e aplique o gate da Seção 6 ao conteúdo antes de salvar. Após salvar, execute o validador da Seção 7.
-6. **Aprovação final**: Com o validador aprovado, apresente o PRD pelo caminho e resumo da Seção 8 e aguarde a aprovação explícita da versão final conforme a Seção 8. Se o usuário pedir ajustes, volte a `IN_PROGRESS` e repita o gate e o validador antes de reapresentar.
+6. **Aprovação final**: Após o validador passar, siga a Seção 8.
+
 
 ## 4. Exemplos de Boas e Más Perguntas
 
@@ -216,16 +217,25 @@ DRAFT -> IN_PROGRESS -> IN_REVIEW -> APPROVED
 |:---|:---|:---|
 | **DRAFT** | -> IN_PROGRESS | Loop de clarificação iniciado, primeira pergunta feita |
 | **IN_PROGRESS** | -> IN_REVIEW | Todas as perguntas respondidas, gate da Seção 6 e validador da Seção 7 aprovados |
-| **IN_REVIEW** | -> APPROVED | Usuário aprova explicitamente o PRD final |
-| **IN_REVIEW** | -> IN_PROGRESS | Usuário solicita ajustes após revisão |
+| **IN_REVIEW** | -> APPROVED | Usuário aprova explicitamente a versão integral do PRD |
+| **IN_REVIEW** | -> IN_PROGRESS | Aceite parcial, ressalvas ou pedido de ajustes |
 
-Após salvar e validar, informe caminho, status, cobertura US/RF, pendências e resultado do validador. Reproduza o PRD salvo somente para exportação solicitada. Sem gravação, entregue o texto integral, indique validações pendentes e aguarde a validação antes de solicitar aprovação.
+### Aprovação integral
 
-### Regra de Ouro
-[IMPORTANTE] **NUNCA** altere status para `APPROVED` sem pergunta explícita ao usuário:
-```
-"PRD gerado e validado. Você aprova esta versão? Responda SIM para APPROVED."
-```
+Após salvar e validar, resuma status, cobertura US/RF e resultado do validador. Liste apenas as pendências em `rascunho` da Rastreabilidade, agrupadas por tipo na ordem do PRD. Use uma linha por ID com título curto, sem repetir vínculos. Omita grupos vazios.
+
+Exiba a dica uma única vez, substituindo o destino pelo caminho real do PRD salvo. Logo em seguida, faça a pergunta e aguarde a resposta.
+
+Dica: para consultar os detalhes, acesse o [PRD completo](caminho-do-prd).
+
+**Você aprova esta versão do PRD na íntegra, incluindo todos os itens listados?**
+
+Se não houver pendências, mantenha a dica e pergunte apenas “Você aprova esta versão do PRD na íntegra?”.
+
+- Somente após aceite integral explícito, atualize todas as ocorrências dos IDs listados para `aprovado`. Confira apenas a tabela e corrija divergências antes de marcar o PRD como `APPROVED`.
+- Com aceite parcial, ressalvas ou ajustes, volte a `IN_PROGRESS` e preserve os status da tabela. Resolva as pendências e repita o gate e o validador antes de reapresentar a versão para aceite integral.
+
+Reproduza o PRD salvo somente para exportação solicitada. Sem gravação, entregue o texto integral, indique validações pendentes e aguarde a validação antes de solicitar aprovação.
 
 <critical>
 Antes de gerar o artefato, releia o bloco `<critical>` do topo. Reforço: Zero-Code (tecnologia só em nível de negócio) · Discovery antes de perguntar · Playback antes de gerar · Validador da skill executado com exit 0 · Nunca `APPROVED` sem aprovação explícita.
