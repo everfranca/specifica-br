@@ -15,7 +15,7 @@
 
 ## 4. Decisões técnicas
 ```json
-{"decisoes":[{"decisao":"{{orientação}}","origem":"{{fonte}}","justificativa":"{{motivo}}"}],"bloqueios":[]}
+{"decisoes":[{"decisao":"{{orientação}}","origem":"{{fonte e seção}}","justificativa":"{{motivo}}","revisao":"{{evidência da conferência contra a seção citada}}"}],"bloqueios":[]}
 ```
 
 ## 5. Decomposição

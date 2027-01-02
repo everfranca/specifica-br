@@ -49,7 +49,8 @@ function validarAlvos(plano, escrita, erro) {
   }
 }
 
-export function validarExecucao(techspec, ordem, documentos) {
+export function validarExecucao(techspec, ordem, documentos, aprovadas) {
+  const previstas = aprovadas?.map(i => [i.produtora, i.consumidora, [i.contrato, i.papel, i.assinatura, i.precondicoes, i.garantia].filter(Boolean).join(' | ')].join(' | '));
   const erros = [];
   const secoes = new Set([...techspec.matchAll(/^#{1,6}\s+(\d+(?:\.\d+)*)\.?(?=\s|$)/gm)].map(item => item[1]));
   const entregas = new Set();
@@ -102,6 +103,15 @@ export function validarExecucao(techspec, ordem, documentos) {
       if (!(entrega ? escrita : leitura).has(arquivo)) {
         erro(arquivo + ' ausente na ' + (entrega ? '§5.2' : '§5.1'));
       }
+      if (entrega && previstas) {
+        const chavePlano = [origem, destino, contrato].join(' | ');
+        const indice = previstas.indexOf(chavePlano);
+        if (indice < 0) {
+          erro('interface fora do plano ' + chavePlano);
+        } else {
+          previstas.splice(indice, 1);
+        }
+      }
       const chave = [origem, destino, arquivo, contrato].join(' | ');
       (entrega ? entregas : consumos).add(chave);
     }
@@ -110,6 +120,9 @@ export function validarExecucao(techspec, ordem, documentos) {
     if (!entregas.has(chave) || !consumos.has(chave)) {
       erros.push('Interface sem entrega e consumo idênticos: ' + chave);
     }
+  }
+  for (const ausente of previstas ?? []) {
+    erros.push('Interface aprovada ausente ' + ausente);
   }
   return erros;
 }

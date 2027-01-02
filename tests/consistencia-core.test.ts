@@ -173,6 +173,8 @@ test('o pacote npm inclui script e referência nas skills do fluxo', async () =>
   const { stdout } = npm ? await executar(process.execPath, [npm, ...args]) : await executar('npm', args);
   const arquivos = new Set(JSON.parse(stdout)[0].files.map((arquivo: { path: string }) => arquivo.path));
   for (const recurso of ['planejar-tasks/SKILL.md', 'planejar-tasks/scripts/validar-plano.mjs',
+    'gerar-techspec/scripts/contratos.mjs', 'gerar-techspec/scripts/diagnosticos.mjs', 'planejar-tasks/scripts/vinculos.mjs',
+    'planejar-tasks/scripts/bloqueios.mjs', 'gerar-tasks/scripts/declaracoes.mjs',
     'planejar-tasks/assets/plano-tasks-template.md', 'certificar-tasks/SKILL.md',
     'certificar-tasks/scripts/certificar.mjs', 'gerar-tasks/scripts/rascunhos.mjs']) {
     assert.ok(arquivos.has('dist/boilerplate/skills/' + recurso));

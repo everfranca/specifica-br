@@ -1,14 +1,14 @@
-import { appendFile, realpath, lstat, readFile, readdir } from 'node:fs/promises';
+import { realpath, lstat, readFile, readdir } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { basename, join, sep } from 'node:path';
 import { homedir } from 'node:os';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
-import { exigir, fontes, hash, igual, ler, validarPlano } from '../../planejar-tasks/scripts/validar-plano.mjs';
+import { pathToFileURL } from 'node:url';
+import { validarTasks } from './validar-tasks.mjs';
+import { pasta, historico, registrar, mudouAlvo, diagnosticos, falhar, validarBloqueio } from '../../planejar-tasks/scripts/bloqueios.mjs';
+import { exigir, fontes, hash, igual, ler, pendenciasDoPlano, validarPlano } from '../../planejar-tasks/scripts/validar-plano.mjs';
 
-export const pasta = dir => join(dir, '.rascunho-tasks');
-const relatorio = dir => join(pasta(dir), 'revisao.md');
+export { pasta, historico, registrar };
 
 export async function sessao(arquivo) {
   if (!arquivo || arquivo === '-') {
@@ -41,74 +41,130 @@ export async function sessao(arquivo) {
   }
 }
 
-export async function historico(dir) {
-  const conteudo = await ler(relatorio(dir)).catch(erro => {
-    if (erro.code !== 'ENOENT') {
-      throw erro;
-    }
-    return '';
-  });
-  return [...conteudo.matchAll(/^```json sdd\n(.+)\n```$/gm)].map(m => JSON.parse(m[1]));
-}
-
-export async function registrar(dir, registro) {
-  await appendFile(relatorio(dir), '\n## ' + registro.estado + ' em ' + new Date().toISOString() +
-    '\n\n```json sdd\n' + JSON.stringify(registro) + '\n```\n');
-  return registro;
-}
-
 export async function nomes(dir) {
   return (await readdir(dir)).filter(n => /^task-\d+.*\.md$/i.test(n) || n === 'tasks.md').sort();
 }
 
-export async function conferir(dir, plano, local = pasta(dir)) {
-  exigir((await lstat(local)).isDirectory(), 'Diretório inválido');
+export async function conferir(dir, plano, local = pasta(dir), anterior) {
+  const diretorio = await lstat(local).catch(erro => {
+    if (erro.code !== 'ENOENT') {
+      throw erro;
+    }
+  });
+  if (!diretorio) {
+    falhar(diagnosticos(['Diretório de rascunhos ausente'], 'gerar-tasks', plano.tasks));
+  }
+  exigir(diretorio.isDirectory(), 'Diretório inválido');
   const lista = await nomes(local);
-  exigir(igual(lista, [...plano.ordem, 'tasks.md'].sort()), 'Arquivos incompatíveis com o plano');
+  const erros = [];
+  const verificar = (ok, mensagem) => {
+    if (!ok) {
+      erros.push(mensagem);
+    }
+  };
   const arquivos = {};
+  const documentos = new Map();
   for (const nome of lista) {
     const caminho = join(local, nome);
-    exigir((await lstat(caminho)).isFile(), 'Arquivo irregular ' + nome);
-    arquivos[nome] = hash(await readFile(caminho));
+    if (!(await lstat(caminho)).isFile()) {
+      erros.push('Arquivo irregular ' + nome);
+      continue;
+    }
+    const dados = await readFile(caminho);
+    arquivos[nome] = hash(dados);
+    documentos.set(nome, dados.toString());
   }
-  const indice = await ler(join(local, 'tasks.md'));
+  const indice = documentos.get('tasks.md') ?? '';
+  documentos.delete('tasks.md');
   const linhas = [...indice.matchAll(/^\s*-\s*\[([ xX])\]\s*(task-\d+\.md)\b/gm)];
-  exigir(igual(linhas.map(m => m[2]), plano.ordem), 'Índice incompatível com a ordem aprovada');
-  for (const task of plano.tasks) {
-    const conteudo = await ler(join(local, task.id));
-    const ids = conteudo.match(/\b(?:RF|RNF|CT|ENV|SEC|DIV)-\d+\b/g) ?? [];
-    exigir([...task.requisitos, ...task.entradas, ...task.saidas, ...task.divergencias].every(id => ids.includes(id)),
-      'Cobertura incompleta em ' + task.id);
-    for (const id of ids.filter(id => id.startsWith('DIV-'))) {
-      exigir(plano.core.selecionadas.includes(id), 'Divergência fora da seleção ' + id);
-    }
-    if (task.camada === 'CORE') {
-      exigir(ids.every(id => !id.startsWith('DIV-') || task.divergencias.includes(id)), 'DIV sem aprovação');
-    }
-  }
+  verificar(igual(lista, [...plano.ordem, 'tasks.md'].sort()), 'Arquivos incompatíveis com o plano');
+  verificar(igual(linhas.map(m => m[2]), plano.ordem), 'Índice incompatível com a ordem aprovada');
   for (const nome of await nomes(dir)) {
     const original = await readFile(join(dir, nome));
     if (nome !== 'tasks.md' && /^\|\s*\*\*Status\*\*\s*\|\s*DONE/im.test(original.toString())) {
-      exigir(arquivos[nome] === hash(original) && linhas.some(m => m[2] === nome && m[1] !== ' '), 'Preserve a task DONE ' + nome);
+      verificar(arquivos[nome] === hash(original) && linhas.some(m => m[2] === nome && m[1] !== ' '), 'Preserve a task DONE ' + nome);
     }
   }
-  execFileSync(process.execPath, [fileURLToPath(new URL('./validar-tasks.mjs', import.meta.url)),
-    '--plano', join(dir, 'techspec.md'), join(local, 'tasks.md'), ...plano.ordem.map(id => join(local, id))], { stdio: 'inherit' });
+  const reutilizar = anterior?.regras === plano.regras && anterior.plano === plano.versao;
+  if (!reutilizar || !igual(arquivos, anterior.arquivos)) {
+    const afetadas = new Set();
+    for (const t of plano.tasks) {
+      if (!reutilizar || !arquivos[t.id] || arquivos[t.id] !== anterior.arquivos[t.id] || t.dependencias.some(id => afetadas.has(id))) {
+        afetadas.add(t.id);
+      }
+    }
+    for (const task of plano.tasks) {
+      if (!afetadas.has(task.id)) {
+        continue;
+      }
+      const conteudo = documentos.get(task.id) ?? '';
+      const ids = conteudo.match(/\b(?:RF|RNF|CT|ENV|SEC|DIV)-\d+\b/g) ?? [];
+      for (const id of [...task.requisitos, ...task.entradas, ...task.saidas, ...task.divergencias]) {
+        verificar(ids.includes(id), 'Cobertura incompleta de ' + id + ' em ' + task.id);
+      }
+      for (const id of ids.filter(id => id.startsWith('DIV-'))) {
+        verificar(plano.core.selecionadas.includes(id), 'Divergência fora da seleção ' + id + ' em ' + task.id);
+      }
+    }
+    erros.push(...validarTasks(await ler(join(dir, 'techspec.md')), indice, documentos, plano, afetadas));
+  }
+  falhar(diagnosticos(erros, 'gerar-tasks', plano.tasks));
   return arquivos;
 }
 
 async function autoria([dir, registro, ...extras]) {
-  const plano = await validarPlano(dir);
-  const arquivos = await conferir(dir, plano);
-  const fonte = await sessao(registro);
   const rodadas = await historico(dir);
+  const abertas = await pendenciasDoPlano(dir, rodadas);
+  if (registro === '--pendencias') {
+    return { pendencias: [...abertas.values()].map(p => p.bloqueio) };
+  }
   const anterior = rodadas.findLast(r => r.estado === 'AUTORIA');
-  const estrutural = rodadas.slice(rodadas.lastIndexOf(anterior) + 1).some(r =>
-    r.bloqueios?.some(b => b.responsavel === 'planejar-tasks'));
-  exigir(!estrutural || plano.meta.revisao > anterior.revisao, 'Bloqueio estrutural exige nova aprovação do plano');
+  let plano;
+  let arquivos;
+  let base;
+  try {
+    plano = await validarPlano(dir);
+    base = { revisao: plano.meta.revisao, plano: plano.versao, estrutura: plano.estrutura, alvos: plano.alvos, vinculos: plano.vinculos, regras: plano.regras,
+      fontes: await fontes(dir, [...Object.keys(plano.refs), ...(registro === '--devolver' ? [] : extras)]) };
+    exigir(Object.entries(plano.refs).every(([nome, valor]) => base.fontes[nome] === valor), 'Fontes alteradas durante a autoria');
+    if (registro === '--devolver') {
+      const { bloqueios } = JSON.parse(await ler(extras[0]));
+      exigir(Array.isArray(bloqueios) && bloqueios.length && new Set(bloqueios.map(b => b.id)).size === bloqueios.length &&
+        bloqueios.every(b => validarBloqueio(b, plano) && !abertas.has(b.id)), 'Bloqueios incompletos ou duplicados');
+      base.arquivos = {};
+      for (const nome of await nomes(pasta(dir)).catch(erro => {
+        if (erro.code === 'ENOENT') {
+          return [];
+        }
+        throw erro;
+      })) {
+        base.arquivos[nome] = hash(await readFile(join(pasta(dir), nome)));
+      }
+      return registrar(dir, { estado: 'DEVOLVIDO', base, bloqueios });
+    }
+    const reutilizavel = anterior && igual(anterior.fontes, base.fontes) ? anterior : undefined;
+    arquivos = await conferir(dir, plano, pasta(dir), reutilizavel);
+  } catch (erro) {
+    if (erro.bloqueios) {
+      await registrar(dir, { estado: 'DEVOLVIDO', base, bloqueios: erro.bloqueios });
+    }
+    throw erro;
+  }
+  const fechamentos = [];
+  const impedimentos = [];
+  for (const { bloqueio, base: original } of abertas.values()) {
+    if (bloqueio.automatico) {
+      fechamentos.push({ id: bloqueio.id, evidencia: 'Revalidação determinística ' + plano.regras + ' ' + hash(JSON.stringify([base, arquivos])) });
+    } else if (bloqueio.classificacao === 'estrutural') {
+      if (!mudouAlvo(bloqueio, original, base)) {
+        impedimentos.push(bloqueio);
+      }
+    }
+  }
+  falhar(impedimentos);
+  const fonte = await sessao(registro);
   const autores = [...new Set([...(anterior?.autores ?? []), fonte?.atual ? fonte.id : null])];
-  return registrar(dir, { estado: 'AUTORIA', versao: (anterior?.versao ?? 0) + 1, autores,
-    revisao: plano.meta.revisao, plano: plano.versao, arquivos, fontes: await fontes(dir, [...Object.keys(plano.refs), ...extras]) });
+  return registrar(dir, { estado: 'AUTORIA', versao: (anterior?.versao ?? 0) + 1, autores, ...base, arquivos, fechamentos });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

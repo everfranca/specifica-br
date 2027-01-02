@@ -1,3 +1,5 @@
+import { inventariar } from './contratos.mjs';
+import { diagnosticos } from './diagnosticos.mjs';
 import { readFileSync } from 'node:fs';
 
 const caminhoArquivo = process.argv[2];
@@ -92,45 +94,8 @@ for (const secao of secoesObrigatorias) {
   }
 }
 
-const ROTULOS_ORIGEM = /^(?:descoberto|solicitado|proposto)(?:\s*\(|$)/i;
-const ehOrigemValida = valor => ROTULOS_ORIGEM.test(valor.trim());
-
-let emTabelaResumo = false;
-for (let i = 0; i < linhas.length; i++) {
-  const numero = i + 1;
-  const linha = linhas[i];
-  const linhaTrim = linha.trim();
-
-  if (/^###\s+Tabela Resumo de Contratos/.test(linhaTrim)) {
-    emTabelaResumo = true;
-    continue;
-  }
-
-  if (emTabelaResumo && linhaTrim.startsWith('#')) {
-    emTabelaResumo = false;
-  }
-
-  const comoObtido = linhaTrim.match(/^\|\s*\*\*Como Obtido\*\*\s*\|\s*([^|]*)\|/);
-  if (comoObtido) {
-    const valor = comoObtido[1].replace(/[\[\]]/g, '').trim();
-    if (!ehOrigemValida(valor)) {
-      violacoes.push(`L${numero}: campo "Como Obtido" sem origem válida (esperado DESCOBERTO/SOLICITADO/PROPOSTO, encontrado "${valor}")`);
-    }
-    continue;
-  }
-
-  if (emTabelaResumo && linhaTrim.startsWith('|')) {
-    const campos = linhaTrim.split('|').slice(1, -1).map(campo => campo.trim());
-    const id = campos[0];
-    if (/^(CT|ENV|SEC)-\d+$/i.test(id)) {
-      const origem = campos[4];
-      if (!origem || !ehOrigemValida(origem)) {
-        violacoes.push(`L${numero}: contrato ${id} na Tabela Resumo sem origem válida na coluna Origem (esperado DESCOBERTO/SOLICITADO/PROPOSTO)`);
-      }
-    }
-  }
-}
-
+const inventario = inventariar(conteudo);
+violacoes.push(...inventario.erros);
 const indiceSecao9 = linhas.findIndex(linha => linha.startsWith('## 9.'));
 if (indiceSecao9 !== -1) {
   const fim = linhas.findIndex((linha, indice) => indice > indiceSecao9 && /^##\s/.test(linha));
@@ -147,12 +112,10 @@ if (indiceSecao9 !== -1) {
 }
 
 if (violacoes.length === 0) {
+  console.log(JSON.stringify(inventario));
   console.log('OK: Tech Spec válido. Zero placeholders residuais, seções 1 a 9 presentes, zero comentários de autoria, origem preenchida em todos os contratos, seção 9 preenchida e zero caminhos pessoais.');
   process.exit(0);
 }
 
-console.error('Tech Spec inválido. Corrija cada violação abaixo e revalide:');
-for (const violacao of violacoes) {
-  console.error(`- ${violacao}`);
-}
+console.error(JSON.stringify({ bloqueios: diagnosticos(violacoes, 'gerar-techspec') }));
 process.exit(1);

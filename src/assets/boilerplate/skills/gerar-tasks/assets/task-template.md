@@ -38,10 +38,10 @@
 - [ ] ({{CONTRACT_ID}}) {{CONTRACT_NAME}} - Seção {{TECHSPEC_SECTION}} do techspec.md - origem: {{ORIGEM}} - validações: {{VALIDATIONS_REF}} (schema completo em §4)
 
 #### Contratos de Saída
-- [ ] ({{CONTRACT_ID}}) {{CONTRACT_NAME}} - Seção {{TECHSPEC_SECTION}} do techspec.md - status/erros: {{ERROR_CODES_REF}} (schema completo em §4)
+- [ ] ({{CONTRACT_ID}}) {{CONTRACT_NAME}} - Seção {{TECHSPEC_SECTION}} do techspec.md - origem: {{ORIGEM}} - status/erros: {{ERROR_CODES_REF}} (schema completo em §4)
 
 #### Contratos de Configuração (Variáveis de ambiente)
-- [ ] ({{ENV_ID}}) {{ENV_VAR_NAME}} - obrigatória: {{REQUIRED}}, default: {{DEFAULT_VALUE}}
+- [ ] ({{ENV_ID}}) {{ENV_VAR_NAME}} - Seção {{TECHSPEC_SECTION}} do techspec.md - origem: {{ORIGEM}} - direção: {{DIRECAO}} - obrigatória: {{REQUIRED}}, default: {{DEFAULT_VALUE}}
 
 ---
 

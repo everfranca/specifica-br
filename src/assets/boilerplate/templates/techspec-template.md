@@ -74,10 +74,10 @@
 
 ### Tabela Resumo de Contratos
 
-| ID | Fronteira | Contrato | Protocolo | Origem | Secao Detalhe |
-|:---|:---|:---|:---|:---|:---|
-| CT-001 | Client-Backend | {{CONTRATO_001_NOME}} | {{PROTOCOL}} | {{DESCOBERTO/SOLICITADO/PROPOSTO}} | 4.1 |
-| CT-002 | Backend-Database | {{CONTRATO_002_NOME}} | {{PROTOCOL}} | {{DESCOBERTO/SOLICITADO/PROPOSTO}} | 4.2 |
+| ID | Fronteira | Contrato | Protocolo | Origem | Secao Detalhe | Disponibilidade | Evidência |
+|:---|:---|:---|:---|:---|:---|:---|:---|
+| CT-001 | Client-Backend | {{CONTRATO_001_NOME}} | {{PROTOCOL}} | {{DESCOBERTO/SOLICITADO/PROPOSTO}} | 4.1 | feature | |
+| CT-002 | Backend-Database | {{CONTRATO_002_NOME}} | {{PROTOCOL}} | {{DESCOBERTO/SOLICITADO/PROPOSTO}} | 4.2 | feature | |
 
 ---
 

@@ -70,7 +70,7 @@ Se o recurso falhar, use primeiro o diretório anunciado pelo carregador, depois
 
 1. **LINGUAGEM EXPLÍCITA E NÃO-AMBÍGUA:** nunca "Crie o controller"; sim "Crie o arquivo `src/controllers/UserController.ts`, adicione a classe `UserController`, importe `UserService`". Sempre o CAMINHO RELATIVO completo.
 
-2. **LEITURA OBRIGATÓRIA:** leia o conteúdo real dos arquivos em `PRD_PATH` e `TECHSPEC_PATH` (leitura dirigida: da techspec, a seção 4 completa e o plano da seção 8 são prioritários; consulte as demais seções quando o passo exigir).
+2. **LEITURA OBRIGATÓRIA:** leia o conteúdo real dos arquivos em `PRD_PATH` e `TECHSPEC_PATH` (leitura dirigida: da techspec, o inventário da seção 4 e o plano da seção 8 são prioritários; consulte as demais seções quando o passo exigir).
 
 3. Registre a origem das decisões como DESCOBERTO, SOLICITADO ou PROPOSTO.
 
@@ -82,13 +82,9 @@ Se o recurso falhar, use primeiro o diretório anunciado pelo carregador, depois
    - Se a task não for isoladamente testável e revisável por um especialista, devolva a decomposição a planejar-tasks.
 
 7. **RASTREABILIDADE E COBERTURA DE CONTRATOS** (Obrigatório):
-   Antes de criar tasks, leia a seção 4 do `techspec.md` COMPLETAMENTE, extraia a Tabela Resumo de Contratos e, para cada contrato, confira a task responsável no plano e classifique a origem (`DESCOBERTO`/`SOLICITADO`/`PROPOSTO`). O título de cada task no `tasks.md` inclui os IDs dos contratos. NENHUM contrato pode ficar sem task. Cada task lista contratos de ENTRADA e SAÍDA; a seção 2.3 do `task-template.md` é preenchida para cada task.
+   Consulte `node "{{SKILL_DIR}}/../planejar-tasks/scripts/validar-plano.mjs" inventario F` e o plano aprovado. Por task carregue somente as regras, interfaces, garantias e seções de detalhe relacionadas. Preserve o inventário completo no índice com nome, fronteira e seção. Termine cada título no índice com os IDs de contrato entre parênteses. Na §2.3 use os subtítulos Contratos de Entrada, Contratos de Saída e Contratos de Configuração. Para cada declaração use `- [ ] (CT-001) Nome - Seção 4.1 do techspec.md - origem: PROPOSTO`. Inclua também `direção: entrada` ou `direção: saída` nas configurações. Mantenha requisitos SEC sem contrato na cobertura textual. Menções contextuais não declaram contratos.
 
-   **Mapeamento por camada produtora**. Consumos de outra camada exigem produtora no grafo aprovado. Um adaptador de Infraestrutura pode consumir o schema da Database e entregar a persistência sem alterar o schema.
-   - **Database**: Backend-Database (4.2)
-   - **Backend**: Client-Backend (4.1), Message Broker (4.3), Cache (4.4), External (4.5), Search (4.7), Application-Environment (4.8)
-   - **Frontend**: Client-Backend como CONSUMIDOR (4.1), Application-Environment (4.8)
-   - **Infraestrutura**: Config + Docker + CI/CD (4.8)
+   Na §4 preencha o segundo campo entre crases das linhas Entrega para e Consome de com os valores aprovados de contrato, papel, assinatura, precondicoes e garantia nessa ordem, separados por ` | `. Omita apenas campos ausentes. Preserve os papéis de schema e adaptador. Corrija localmente diferenças de elaboração. Para consultar pendências use `node "{{SKILL_DIR}}/scripts/rascunhos.mjs" F --pendencias`. Antes de interromper uma autoria incompleta registre todas as devoluções identificadas com `node "{{SKILL_DIR}}/scripts/rascunhos.mjs" F --devolver ARQUIVO`. Use JSON com bloqueios contendo id estável, regra, classificacao (estrutural ou elaboração), responsavel (planejar-tasks ou gerar-tasks respectivamente), tasks, fonte, evidencia, problema, impacto, esperado, condicao e situacao. Em bloqueios estruturais, especifique em `campos` os campos afetados entre `camada`, `responsabilidades`, `limites`, `requisitos`, `entradas`, `saidas`, `dependencias`, `entregas`, `restricoes`, `divergencias`, `papeis` e `interfaces`. Preserve essa lista nas retomadas. Para registros sem lista, confira todos esses campos das tasks afetadas. Verifique se a mudança resolve a condição original e cite a evidência. Preserve IDs e condições anteriores. Reaproveite rascunhos corretos e revise dependentes afetados.
 
    **Auto-validação (antes de gerar):**
    - [ ] Todo `CT-XXX`, `ENV-XXX` e `SEC-XXX` da techspec está mapeado em ao menos uma task?

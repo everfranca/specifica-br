@@ -193,6 +193,8 @@ Leia e aplique o gate canônico em `{{SKILL_DIR}}/references/gate-qualidade.md` 
 
 ### PASSO 6: Geração
 
+Na §4 preserve o template local compatível. Identifique a tabela resumo com ID, Fronteira, Contrato, Protocolo, Origem e Seção Detalhe. Use Disponibilidade igual a feature por padrão. Para externo ou preexistente inclua Evidência com a referência verificável de disponibilidade. DESCOBERTO sozinho não comprova disponibilidade. Inclua configurações ENV e segredos SEC com referência à §4.8, sem valores sensíveis. Mantenha requisitos SEC fora do inventário. Uma referência isolada não define contrato. Inicie a descrição pelo ID ou use a tabela de metadados. Consolide todas as garantias em uma única linha Garantia e todas as pré-condições em uma única linha Pré-condições por ID. Identifique cada detalhe pelo ID e repita a mesma fronteira, protocolo e origem. Explicite Pré-condições e Garantia em linhas da tabela de metadados quando forem essenciais à interface. Sem contratos, escreva “Sem contratos” seguido do motivo concreto. Resolva todos os diagnósticos do inventário antes da aprovação. Reuse pesquisas e decisões somente para fontes e regras inalteradas.
+
 1. Leia o template efetivo conforme a Seção 2 e preencha cada seção com as decisões e contratos consolidados.
 2. **Saída limpa (obrigatório):** os comentários `<!-- ... -->` do template são só para autoria e NÃO devem aparecer no `techspec.md` final. Remova-os ao gerar o artefato (exceção: o comentário de metadata de status).
 3. **Validar contra o Gate de Qualidade do Passo 5.** Se algo falhar, corrigir a seção e reexecutar o gate.

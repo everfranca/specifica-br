@@ -562,6 +562,7 @@ const TECHSPEC_CONFORME = [
   '',
   '| Metadata | Details |',
   '|:---|:---|',
+  '| **ID** | CT-001 |',
   '| **Como Obtido** | PROPOSTO |',
   '',
   '### 4.2 Contrato Backend-Database',
@@ -649,7 +650,11 @@ const TECHSPEC_PARA_TASKS = [
   '| ENV-001 | Application-Environment | RECIBO_API_KEY | env | SOLICITADO | 4.8 |',
   '',
   '### 4.1 Contrato Client-Backend',
+  'CT-001 emite recibos',
   '### 4.2 Contrato Backend-Database',
+  'CT-002 persiste recibos',
+  '### 4.8 Configuração',
+  '| ENV-001 | RECIBO_API_KEY | string |',
   '## 7. Segurança & Compliance [Se aplicável]',
   'Requisito SEC-001 exige sanitização de entrada.'
 ].join('\n');
@@ -680,6 +685,7 @@ const TASKS_MD_CONFORME = [
   '|:---|:---|:---|:---|',
   '| CT-001 | Client-Backend | POST /api/v1/recibos | 4.1 |',
   '| CT-002 | Backend-Database | INSERT recibos | 4.2 |',
+  '| ENV-001 | Application-Environment | RECIBO_API_KEY | 4.8 |',
   '',
   '## Tarefas',
   '- [ ] task-1.md - Implementar endpoint de recibos (CT-001)',
@@ -759,7 +765,7 @@ function montarTaskConforme(id: string, titulo: string, corpoContratos: string[]
 const TASK_1_CONFORME = montarTaskConforme(
   '1',
   'Implementar endpoint de recibos',
-  ['- [ ] (CT-001) POST /api/v1/recibos - Seção 4.1 do techspec.md - origem: PROPOSTO'],
+  ['#### Contratos de Saída', '- [ ] (CT-001) POST /api/v1/recibos - Seção 4.1 do techspec.md - origem: PROPOSTO'],
   [
     'Resolução externa: COMPLETA',
     '- **context7**',
@@ -780,8 +786,10 @@ const TASK_2_CONFORME = montarTaskConforme(
   '2',
   'Criar migration de recibos',
   [
+    '#### Contratos de Saída',
     '- [ ] (CT-002) INSERT recibos - Seção 4.2 do techspec.md - origem: DESCOBERTO',
-    '- [ ] (ENV-001) RECIBO_API_KEY - obrigatória: sim'
+    '#### Contratos de Configuração',
+    '- [ ] (ENV-001) RECIBO_API_KEY - Seção 4.8 do techspec.md - origem: SOLICITADO - direção: saída - obrigatória: sim'
   ],
   [
     'Resolução externa: COMPLETA',
@@ -1760,20 +1768,32 @@ test('plano, revisão independente, correção e publicação exigem a mesma ver
       entregas: 'recibo', restricoes: 'autorização', divergencias: [],
     }));
     const template = readFileSync(path.join(DIRETORIO_SKILLS, 'planejar-tasks/assets/plano-tasks-template.md'), 'utf8');
+    let revisao = 1;
+    const interfaceSchema = { produtora: 'task-2.md', consumidora: 'task-4.md', contrato: 'CT-002',
+      assinatura: 'recibos(id)', garantia: 'id único' };
+    let escopo = 'Recibos';
     const propor = (ok: boolean): string => {
-      const blocos = [{ feature: dir, template: '1.0.0', revisao: 1 }, fontes, { decisoes: [], bloqueios: [] }, tasks,
+      const blocos = [{ feature: dir, template: '1.0.0', revisao }, fontes, { decisoes: [], bloqueios: [] }, tasks,
         { 'RF-001': ['task-1.md'], 'RNF-001': ['task-2.md'] },
         { 'CT-001': ['task-1.md'], 'SEC-001': ['task-1.md'],
           'CT-002': tasks.length > 2 ? ['task-2.md', 'task-4.md'] : ['task-2.md'], 'ENV-001': ['task-2.md'] },
-        { ordem: tasks.map(t => t.id), paralelas: [['task-1.md', 'task-2.md']] }, [],
+        { ordem: tasks.map(t => t.id), paralelas: [['task-1.md', 'task-2.md']] }, tasks.length > 2 ? [interfaceSchema] : [],
         { itens: [], selecionadas: [] }, { status: 'PROPOSTO' }];
-      escrever('proposta.md', template.replace(/\{\{Síntese.*$/m, 'Recibos').replace(/^```json\n.*$/gm,
+      escrever('proposta.md', template.replace(/\{\{Síntese.*$/m, escopo).replace(/^```json\n.*$/gm,
         () => '```json\n' + JSON.stringify(blocos.shift())));
       return rodar(ok, plano, 'propor', dir, 'proposta.md');
     };
     propor(false);
     tasks[3].dependencias.push('task-2.md');
     tasks[3].saidas.push('CT-002');
+    interfaceSchema.garantia = '';
+    propor(false);
+    interfaceSchema.garantia = 'id único';
+    tasks[0].camada = 'Frontend';
+    propor(false);
+    tasks[0].camada = 'Backend';
+    tasks[2].dependencias.push('task-2.md');
+    tasks[3].dependencias = ['task-3.md'];
     propor(true);
     tasks.splice(2);
     tasks[0].dependencias = ['task-2.md'];
@@ -1790,6 +1810,12 @@ test('plano, revisão independente, correção e publicação exigem a mesma ver
     propor(false);
     tasks[0].saidas.push('SEC-001');
     const chave = JSON.parse(propor(true)).assinatura;
+    escrever('invalida.md', ler('proposta.md').replace(JSON.stringify(fontes), 'null').replace('"camada":"Backend"', '"camada":"Outra"'));
+    const resultado = spawnSync(process.execPath, [path.join(DIRETORIO_SKILLS, plano), 'propor', dir, 'invalida.md'],
+      { cwd: raiz, encoding: 'utf8' });
+    assert.equal(resultado.status, 1);
+    assert.match(resultado.stderr, /inválido em refs/);
+    assert.match(resultado.stderr, /Camada inválida em task-1/);
     rodar(false, plano, 'aprovar', dir, 'proposta.md', chave, 'não');
     rodar(true, plano, 'aprovar', dir, 'proposta.md', chave, 'DE ACORDO');
     escrever('recibo/prd.md', 'RF-001 RNF-001 editado');
@@ -1805,6 +1831,16 @@ test('plano, revisão independente, correção e publicação exigem a mesma ver
       const source = id === 'delegado' ? { subagent: { thread_spawn: { parent_thread_id: 'autor' } } } : 'cli';
       escrever(registro(id), JSON.stringify({ type: 'session_meta', payload: { id, source } }));
     }
+    const primeira = ler(pasta + '/task-1.md');
+    escrever('recibo/task-1.md', primeira.replace('TODO |', 'DONE |'));
+    rodar(false, gerar, dir, registro('autor'));
+    assert.match(ler(pasta + '/revisao.md'), /Preserve a task DONE/);
+    rmSync(path.join(raiz, 'recibo/task-1.md'));
+    escrever(pasta + '/task-1.md', primeira.replace('de Saída', 'de Entrada').replace('origem: PROPOSTO', 'origem: SOLICITADO'));
+    rodar(false, gerar, dir, registro('autor'));
+    const pendentes = JSON.parse(rodar(true, gerar, dir, '--pendencias')).pendencias;
+    assert.ok(pendentes.length >= 2);
+    escrever(pasta + '/task-1.md', primeira);
     let autoria = JSON.parse(rodar(true, gerar, dir, registro('autor'))).autoria;
     assert.equal(JSON.parse(rodar(true, certificar, 'conferir', dir, '-')).estrategia, 'delegada');
     assert.equal(ler('recibo/tasks.md'), 'publicação anterior');
@@ -1815,7 +1851,7 @@ test('plano, revisão independente, correção e publicação exigem a mesma ver
     rodar(true, certificar, 'revisar', dir, 'parecer', registro('autor'), registro('delegado'));
     sessao = 'revisor';
     const revisar = (): string => rodar(true, certificar, 'revisar', dir, 'parecer', registro('revisor'));
-    const bloqueio = { id: 'B-1', classificacao: 'elaboração', responsavel: 'gerar-tasks', tasks: ['task-1.md'],
+    const bloqueio = { id: 'B-1', regra: 'validar valores negativos', classificacao: 'elaboração', responsavel: 'gerar-tasks', tasks: ['task-1.md'],
       fonte: 'Tech Spec §4', evidencia: 'CT-001', problema: 'teste ausente', impacto: 'regressão',
       esperado: 'rejeitar', condicao: 'teste de valor negativo', situacao: 'aberto' };
     pareceres[0].resultado = 'BLOQUEADO';
@@ -1828,6 +1864,16 @@ test('plano, revisão independente, correção e publicação exigem a mesma ver
     sessao = 'revisor';
     pareceres[0].resultado = 'APTO';
     escrever('parecer', JSON.stringify({ autoria, pareceres, bloqueios: [] }));
+    rodar(false, certificar, 'revisar', dir, 'parecer', registro('revisor'));
+    const fechamentos = [{ id: 'B-1', condicao: bloqueio.condicao, evidencia: 'task-1.md §6 testa valor negativo' }];
+    escrever('parecer', JSON.stringify({ autoria, pareceres, bloqueios: [], fechamentos }));
+    rodar(false, certificar, 'revisar', dir, 'parecer', registro('revisor'));
+    sessao = 'autor';
+    const corrigida = primeira.replace('O código compila sem erros.', 'Teste de valor negativo rejeita sem gravar.');
+    escrever(pasta + '/task-1.md', corrigida);
+    autoria = JSON.parse(rodar(true, gerar, dir, registro('autor'))).autoria;
+    sessao = 'revisor';
+    escrever('parecer', JSON.stringify({ autoria, pareceres, bloqueios: [], fechamentos }));
     const aprovado = revisar();
     assert.match(aprovado, /APTO/);
     let certificado = aprovado.match(/[a-f0-9]{64}/)![0];
@@ -1835,7 +1881,7 @@ test('plano, revisão independente, correção e publicação exigem a mesma ver
     escrever(pasta + '/task-1.md', TASK_1_CONFORME.replace('## 3.', 'RF-001 SEC-001 alterado\n## 3.'));
     publicar(false);
     assert.equal(ler('recibo/tasks.md'), 'publicação anterior');
-    escrever(pasta + '/task-1.md', TASK_1_CONFORME.replace('## 3.', 'RF-001 SEC-001\n## 3.'));
+    escrever(pasta + '/task-1.md', corrigida);
     publicar(false);
     rodar(false, certificar, 'revisar', dir, 'parecer', registro('revisor'));
     sessao = 'autor';
@@ -1848,7 +1894,205 @@ test('plano, revisão independente, correção e publicação exigem a mesma ver
     assert.equal(ler('recibo/tasks.md'), TASKS_MD_CONFORME);
     assert.match(ler(pasta + '/revisao.md'), /REVISÃO INCOMPLETA/);
     assert.match(ler(pasta + '/revisao.md'), /PUBLICADO/);
+    escrever('retorno', JSON.stringify({ bloqueios: [{ ...bloqueio, id: 'B-2', classificacao: 'estrutural', responsavel: 'planejar-tasks' }] }));
+    rodar(true, gerar, dir, '--devolver', 'retorno');
+    revisao++;
+    propor(false);
+    escopo += '.';
+    propor(false);
+    tasks[1].restricoes += ' adicional';
+    propor(false);
+    tasks[0].restricoes += '.';
+    propor(false);
+    tasks[0].restricoes = 'rejeitar valor negativo antes da gravação';
+    const nova = JSON.parse(propor(true)).assinatura;
+    rodar(true, plano, 'aprovar', dir, 'proposta.md', nova, 'DE ACORDO');
+    sessao = 'autor';
+    autoria = JSON.parse(rodar(true, gerar, dir, registro('autor'))).autoria;
+    sessao = 'revisor';
+    escrever('parecer', JSON.stringify({ autoria, pareceres, bloqueios: [] }));
+    rodar(false, certificar, 'revisar', dir, 'parecer', registro('revisor'));
+    escrever('parecer', JSON.stringify({ autoria, pareceres, bloqueios: [], fechamentos: [{ ...fechamentos[0], id: 'B-2' }] }));
+    assert.match(revisar(), /APTO/);
+    assert.ok(ler('recibo/plano-tasks-v1.md').includes(chave));
+    escrever('recibo/prd.md', 'RF-001 RNF-001 novo');
+    rodar(false, certificar, 'conferir', dir, registro('revisor'));
+    escrever('recibo/prd.md', 'RF-001 RNF-001');
+    rodar(false, certificar, 'revisar', dir, 'parecer', registro('revisor'));
   } finally {
     rmSync(raiz, { recursive: true, force: true });
   }
+});
+
+test('inventário distribuído aceita colunas locais, separa SEC e preserva a fronteira do resumo', async () => {
+  const { inventariar } = await import(path.join(RAIZ_PROJETO, 'dist/boilerplate/skills/gerar-techspec/scripts/contratos.mjs'));
+  const local = [
+    '## 4. Contratos',
+    '### Inventário',
+    '| ID | Nome | Fronteira | Origem | Protocolo | Seção | Disponibilidade | Evidência |',
+    '|---|---|---|---|---|---|---|---|',
+    '| CT-001 | Consultar | Client-Backend | DESCOBERTO | HTTP | §4.1 | preexistente | api.yaml:12 |',
+    '| CT-002 | Consultar | Backend-External | SOLICITADO | HTTP | 4.5 | externo | manual §2 |',
+    '| SEC-002 | CHAVE | Application-Environment | SOLICITADO | env | 4.8 | feature | |',
+    '### 4.1 Consulta',
+    '| **ID** | CT-001 |',
+    '| **Fronteira** | Client -> Backend |',
+    '| **Protocolo** | HTTP |',
+    '### 4.5 Terceiro',
+    'CT-002 consulta serviço externo',
+    '### 4.8 Configuração',
+    '| SEC-002 | CHAVE | string |',
+    '### Exemplos',
+    '| CT-001 | Backend-Database |',
+    '## 7. Segurança',
+    'SEC-001 exige sanitização',
+    '## Rastreabilidade',
+    '| CT-001 | Backend-Cache |'
+  ].join('\n');
+  const resultado = inventariar(local);
+  assert.deepEqual(resultado.erros, []);
+  assert.equal(resultado.itens['CT-001'].fronteira, 'Client-Backend');
+  assert.equal(resultado.itens['SEC-001'], undefined);
+  assert.ok(resultado.ids.includes('SEC-001'));
+  assert.equal(inventariar(local), resultado);
+  const divergente = inventariar(local.replace('api.yaml:12', '').replace('Client -> Backend', 'Backend-Cache')
+    .replace('4.5 | externo', '4.9 | externo').replace('SEC-002 | CHAVE | string', 'SEC-002 | OUTRA | string'));
+  assert.notEqual(divergente.chave, resultado.chave);
+  assert.ok(divergente.erros.length >= 4);
+  assert.match(inventariar(local.replace('CT-002 | Consultar', 'CT-001 | Consultar')).erros.join(), /duplicado/);
+  assert.deepEqual(inventariar('## 4. Contratos\nSem contratos por ser uma revisão editorial.').erros, []);
+  assert.ok(inventariar('## 4. Contratos\nNenhum contrato').erros.length);
+});
+
+test('vínculos distinguem disponibilidade, produção, consumo e garantias explícitas', async () => {
+  const { validarVinculos } = await import(path.join(RAIZ_PROJETO, 'dist/boilerplate/skills/planejar-tasks/scripts/vinculos.mjs'));
+  const item = { id: 'CT-001', tipo: 'feature', fronteira: 'Client-Backend', garantia: 'cancelamento sem gravação', precondicoes: 'autenticado' };
+  const produtora = { id: 'task-1.md', camada: 'Backend', entradas: [], saidas: [item.id] };
+  const consumidora = { id: 'task-2.md', camada: 'Frontend', entradas: [item.id], saidas: [] };
+  const interfaceHttp = { produtora: produtora.id, consumidora: consumidora.id, contrato: item.id,
+    assinatura: 'emitir()', garantia: item.garantia, precondicoes: item.precondicoes };
+  const verificar = (tipo: string, produz: boolean, depende: boolean, interfaces: object[]): string[] => {
+    const erros: string[] = [];
+    validarVinculos({ [item.id]: { ...item, tipo } }, produz ? [produtora, consumidora] : [consumidora],
+      new Map([[consumidora.id, new Set(depende ? [produtora.id] : [])]]), interfaces,
+      (ok: boolean, mensagem: string) => {
+        if (!ok) {
+          erros.push(mensagem);
+        }
+      });
+    return erros;
+  };
+  for (const tipo of ['externo', 'preexistente']) {
+    assert.deepEqual(verificar(tipo, false, false, []), []);
+    assert.ok(verificar(tipo, true, true, [interfaceHttp]).length);
+  }
+  assert.deepEqual(verificar('feature', true, true, [interfaceHttp]), []);
+  assert.match(verificar('feature', false, false, []).join(), /sem produtora/);
+  assert.match(verificar('feature', true, false, [interfaceHttp]).join(), /dependência/);
+  assert.match(verificar('feature', true, true, []).join(), /sem interface/);
+  assert.equal(verificar('feature', true, true, [{ ...interfaceHttp, garantia: 'sucesso', precondicoes: undefined }]).length, 2);
+});
+
+test('índice e declarações conferem configurações e ignoram menções contextuais', async () => {
+  const raiz = path.join(RAIZ_PROJETO, 'dist/boilerplate/skills');
+  const { inventariar } = await import(path.join(raiz, 'gerar-techspec/scripts/contratos.mjs'));
+  const { validarDeclaracoes, validarIndice } = await import(path.join(raiz, 'gerar-tasks/scripts/declaracoes.mjs'));
+  const tasks = [{ id: 'task-1.md', entradas: [], saidas: ['CT-001'] },
+    { id: 'task-2.md', entradas: [], saidas: ['CT-002', 'ENV-001'] }];
+  const plano = { tasks, inventario: inventariar(TECHSPEC_PARA_TASKS) };
+  const erros: string[] = [];
+  validarDeclaracoes(TASK_1_CONFORME + '\nConsultar CT-002.', tasks[0], plano, erros);
+  validarIndice(TASKS_MD_CONFORME, plano, erros);
+  assert.deepEqual(erros, []);
+  validarDeclaracoes(TASK_2_CONFORME.replace('4.8 do', '4.1 do').replace('direção: saída', 'direção: entrada'), tasks[1], plano, erros);
+  validarIndice(TASKS_MD_CONFORME.replace('CT-002, ENV-001', 'CT-002').replace('Client-Backend', 'Backend-Cache'), plano, erros);
+  assert.equal(erros.length, 4);
+});
+
+test('interface interna preserva a assinatura e a garantia do plano mesmo quando os rascunhos concordam entre si', async () => {
+  const { validarExecucao } = await import(path.join(RAIZ_PROJETO, 'dist/boilerplate/skills/gerar-tasks/scripts/execucao-sem-interacao.mjs'));
+  const interfaceInterna = { produtora: 'task-1.md', consumidora: 'task-2.md', assinatura: 'listar()', garantia: 'leitura atômica' };
+  const ausencia = '- Sem interfaces entre tasks: alteração isolada.';
+  const contrato = '`src/porta.ts` `listar() | leitura atômica`';
+  const documentos = new Map([
+    ['task-1.md', TASK_1_CONFORME.replace(ausencia, '- Entrega para task-2.md: ' + contrato)],
+    ['task-2.md', TASK_2_CONFORME.replace(ausencia, '- Consome de task-1.md: ' + contrato)
+      .replace('### 5.1 Arquivos de Leitura', '### 5.1 Arquivos de Leitura\n- `src/porta.ts`')]
+  ]);
+  const validar = (): string[] => validarExecucao(TECHSPEC_PARA_TASKS, [...documentos.keys()], documentos, [interfaceInterna]);
+  assert.deepEqual(validar(), []);
+  interfaceInterna.garantia = 'leitura atômica e cancelável';
+  assert.match(validar().join(), /Interface aprovada ausente/);
+});
+
+test('detalhes exigem definição, operação coerente e garantias sem sobrescrita', async () => {
+  const raiz = path.join(RAIZ_PROJETO, 'dist/boilerplate/skills/gerar-techspec/scripts');
+  const { inventariar } = await import(path.join(raiz, 'contratos.mjs'));
+  const { diagnosticos } = await import(path.join(raiz, 'diagnosticos.mjs'));
+  const validar = (detalhe: string): string[] => inventariar(TECHSPEC_PARA_TASKS.replace('CT-001 emite recibos', detalhe)).erros;
+  assert.match(validar('Consulte CT-001 em outro documento.').join(), /CT-001 ausente/);
+  assert.match(validar('| ID | CT-001 |').join(), /CT-001 ausente/);
+  const operacao = '| ID | CT-001 |\n| Operação | POST /api/v1/recibos |';
+  assert.deepEqual(validar(operacao), []);
+  assert.match(validar(operacao.replace('POST', 'DELETE')).join(), /divergência em Operação/);
+  assert.match(validar(operacao + '\n| Garantia | atômica |\n| Garantias | cancelável |').join(), /garantia/);
+  assert.match(validar(operacao + '\n| Pré-condições | |').join(), /precondicoes/);
+  const id = (campo: string, valor: string): string =>
+    diagnosticos(validar(operacao + '\n| ' + campo + ' | ' + valor + ' |'), 'gerar-techspec')[0].id;
+  assert.equal(id('Protocolo', 'SQL'), id('Protocolo', 'gRPC'));
+  assert.notEqual(id('Protocolo', 'SQL'), id('Origem', 'SQL'));
+});
+
+test('declarações validam nomes e a validação avulsa admite schema e adaptador', async () => {
+  const { validarTasks } = await import(path.join(RAIZ_PROJETO, 'dist/boilerplate/skills/gerar-tasks/scripts/validar-tasks.mjs'));
+  const validar = (a: string, b: string): string[] => validarTasks(TECHSPEC_PARA_TASKS, TASKS_MD_CONFORME,
+    new Map([['task-1.md', a], ['task-2.md', b]]));
+  const erros = validar(TASK_1_CONFORME.replace('(CT-001) POST', '(CT-001) DELETE'),
+    TASK_2_CONFORME.replace('(ENV-001) RECIBO_API_KEY', '(ENV-001) OUTRA'));
+  assert.match(erros.join(), /CT-001 esperado POST/);
+  assert.match(erros.join(), /ENV-001 esperado RECIBO_API_KEY/);
+  const entrada = '#### Contratos de Entrada\n- [ ] (CT-002) INSERT recibos - Seção 4.2 do techspec.md - origem: DESCOBERTO';
+  assert.deepEqual(validar(TASK_1_CONFORME, TASK_2_CONFORME.replace('#### Contratos de Saída', entrada + '\n#### Contratos de Saída')), []);
+});
+
+test('pendências respeitam APTO legado da autoria correta e mantêm ciclos abertos', async () => {
+  const raiz = path.join(RAIZ_PROJETO, 'dist/boilerplate/skills');
+  const { hash } = await import(path.join(raiz, 'gerar-techspec/scripts/contratos.mjs'));
+  const { pendencias, alvosEstruturais, mudouAlvo } = await import(path.join(raiz, 'planejar-tasks/scripts/bloqueios.mjs'));
+  const autor = { estado: 'AUTORIA', versao: 2 };
+  const eventos = [{ estado: 'AUTORIA', versao: 1 }, { estado: 'BLOQUEADO', bloqueios: [{ id: 'B-1' }] }, autor];
+  const apto = { estado: 'APTO', autoria: hash(JSON.stringify(autor)), versao: 2, bloqueios: [] };
+  assert.ok(pendencias(eventos).has('B-1'));
+  assert.ok(pendencias([...eventos, { ...apto, autoria: 'outra' }]).has('B-1'));
+  assert.ok(pendencias([...eventos, { ...apto, fechamentos: [] }]).has('B-1'));
+  assert.equal(pendencias([...eventos, apto, { estado: 'PUBLICADO' }]).size, 0);
+  const alvo = (revisao: number, restricoes: string) => ({ revisao,
+    alvos: alvosEstruturais([{ id: 'task-1.md', restricoes, limites: String(revisao) }], []) });
+  const bloqueio = { tasks: ['task-1.md'], campos: ['restricoes'] };
+  assert.equal(mudouAlvo(bloqueio, alvo(1, 'único'), alvo(2, 'único.')), false);
+  assert.equal(mudouAlvo(bloqueio, alvo(1, 'único'), alvo(2, 'atômico')), true);
+});
+
+test('retomada revalida vínculos afetados, fontes alteradas e ancestralidade', async () => {
+  const { validarVinculos } = await import(path.join(RAIZ_PROJETO, 'dist/boilerplate/skills/planejar-tasks/scripts/vinculos.mjs'));
+  const ids = ['CT-001', 'CT-002'];
+  const itens = Object.fromEntries(ids.map(id => [id, { id, fronteira: 'Client-Backend', tipo: 'feature' }]));
+  const tasks = ids.map((id, i) => ({ id: 'task-' + (i + 1) + '.md', camada: 'Backend', entradas: [], saidas: [id] }));
+  const verificadas: string[] = [];
+  const ancestrais = new Map<string, Set<string>>();
+  const conferir = (cache: object, fonte: string) => validarVinculos(itens, tasks, ancestrais, [],
+    (ok: boolean, mensagem: string) => {
+      assert.ok(ok, mensagem);
+      verificadas.push(mensagem);
+    }, cache, { prd: fonte });
+  const cache = conferir({}, 'v1');
+  verificadas.length = 0;
+  conferir(cache, 'v1');
+  assert.equal(verificadas.length, 0);
+  ancestrais.set('task-2.md', new Set(['task-1.md']));
+  conferir(cache, 'v1');
+  assert.match(verificadas.join(), /CT-002/);
+  assert.doesNotMatch(verificadas.join(), /CT-001/);
+  conferir(cache, 'v2');
+  assert.match(verificadas.join(), /CT-001/);
 });
